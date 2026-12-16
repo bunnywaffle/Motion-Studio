@@ -97,15 +97,12 @@ fn stock_uniform_colors(plugin: StockPlugin, colors: &[project::Color]) -> [[f32
     let slots = project::stock_color_slots(plugin);
     let mut out = [[0.0f32; 4]; 4];
     for (i, slot) in out.iter_mut().enumerate() {
-        let c = colors
-            .get(i)
-            .copied()
-            .unwrap_or_else(|| {
-                slots
-                    .get(i)
-                    .map(|s| project::stock_default_color(plugin, s))
-                    .unwrap_or(project::Color::WHITE)
-            });
+        let c = colors.get(i).copied().unwrap_or_else(|| {
+            slots
+                .get(i)
+                .map(|s| project::stock_default_color(plugin, s))
+                .unwrap_or(project::Color::WHITE)
+        });
         *slot = [c.r, c.g, c.b, c.a];
     }
     out
@@ -147,10 +144,7 @@ impl GpuEffectEngine {
     /// that dwarf the native CPU kernel â€” callers must prefer the CPU
     /// path when this is false.
     pub fn is_hardware(&self) -> bool {
-        !matches!(
-            self.gpu.adapter_info().device_type,
-            wgpu::DeviceType::Cpu
-        )
+        !matches!(self.gpu.adapter_info().device_type, wgpu::DeviceType::Cpu)
     }
 
     /// Ensure render targets match the given dimensions.
@@ -161,8 +155,11 @@ impl GpuEffectEngine {
         };
         if needs_new {
             let format = wgpu::TextureFormat::Rgba8Unorm;
-            self.targets = Some(DoubleBufferedTarget::with_format(&self.gpu, width, height, format)?);
-            self.intermediate_target = Some(RenderTarget::with_format(&self.gpu, width, height, format)?);
+            self.targets = Some(DoubleBufferedTarget::with_format(
+                &self.gpu, width, height, format,
+            )?);
+            self.intermediate_target =
+                Some(RenderTarget::with_format(&self.gpu, width, height, format)?);
             self.scratch = Some(RenderTarget::with_format(&self.gpu, width, height, format)?);
         }
         Ok(())
@@ -183,8 +180,8 @@ impl GpuEffectEngine {
     fn get_or_create_builtin_pass(&mut self, id: &'static str) -> Result<&FxPass, GpuError> {
         if !self.builtin_pass_cache.contains_key(id) {
             let format = wgpu::TextureFormat::Rgba8Unorm;
-            let pass = FxPass::for_builtin(&self.gpu, id, format)
-                .map_err(GpuError::ShaderCompilation)?;
+            let pass =
+                FxPass::for_builtin(&self.gpu, id, format).map_err(GpuError::ShaderCompilation)?;
             self.builtin_pass_cache.insert(id, pass);
         }
         Ok(&self.builtin_pass_cache[id])
@@ -266,8 +263,9 @@ impl GpuEffectEngine {
     fn get_or_create_bright_pass(&mut self) -> Result<&FxPass, GpuError> {
         if self.bright_pass.is_none() {
             let format = wgpu::TextureFormat::Rgba8Unorm;
-            self.bright_pass =
-                Some(FxPass::bright_extract(&self.gpu, format).map_err(GpuError::ShaderCompilation)?);
+            self.bright_pass = Some(
+                FxPass::bright_extract(&self.gpu, format).map_err(GpuError::ShaderCompilation)?,
+            );
         }
         Ok(self.bright_pass.as_ref().expect("just created"))
     }
@@ -309,9 +307,11 @@ impl GpuEffectEngine {
             });
         }
         let staging = &pool.as_ref().expect("pool just created").buf;
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Pooled Readback Encoder"),
-        });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Pooled Readback Encoder"),
+            });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: target.texture(),
@@ -393,10 +393,7 @@ impl GpuEffectEngine {
             }
             match &eff.effect_type {
                 compositor::EvaluatedEffectType::Stock { plugin, params, .. } => {
-                    if matches!(
-                        plugin,
-                        StockPlugin::EdgeDetect
-                    ) {
+                    if matches!(plugin, StockPlugin::EdgeDetect) {
                         saw_edge = true;
                     } else if saw_edge
                         && matches!(
@@ -443,7 +440,11 @@ impl GpuEffectEngine {
                     }
                     if *plugin == StockPlugin::BoxBlur || *plugin == StockPlugin::Defocus {
                         use compositor::fx::stock_p;
-                        let noop = if *plugin == StockPlugin::Defocus { 0.5 } else { 1.0 };
+                        let noop = if *plugin == StockPlugin::Defocus {
+                            0.5
+                        } else {
+                            1.0
+                        };
                         let r = if *plugin == StockPlugin::Defocus {
                             stock_p(*plugin, params, 0).clamp(0.0, 40.0)
                         } else {
@@ -479,9 +480,7 @@ impl GpuEffectEngine {
                     // Normal blend; exotic modes composite the aura
                     // through their own math and stay CPU).
                     if let compositor::EvaluatedEffectType::DropShadow {
-                        softness,
-                        opacity,
-                        ..
+                        softness, opacity, ..
                     } = eff_type
                     {
                         if aura_count > 1 || !aura_gpu_ok() || *softness > 8.0 {
@@ -499,9 +498,8 @@ impl GpuEffectEngine {
                         any = true;
                         continue;
                     }
-                    if let compositor::EvaluatedEffectType::OuterGlow {
-                        size, opacity, ..
-                    } = eff_type
+                    if let compositor::EvaluatedEffectType::OuterGlow { size, opacity, .. } =
+                        eff_type
                     {
                         if aura_count > 1 || !aura_gpu_ok() || *size > 8.0 {
                             return false;
@@ -559,7 +557,12 @@ impl GpuEffectEngine {
                     // Degenerate levels spans step per channel, which
                     // amplifies u8 inter-pass rounding into full 0/1 flips:
                     // keep those on the exact CPU path.
-                    if let compositor::EvaluatedEffectType::Levels { input_black, input_white, .. } = eff_type {
+                    if let compositor::EvaluatedEffectType::Levels {
+                        input_black,
+                        input_white,
+                        ..
+                    } = eff_type
+                    {
                         let ib = (input_black / 255.0).clamp(0.0, 1.0);
                         let iw = (input_white / 255.0).clamp(0.0, 1.0);
                         if (iw - ib).abs() < 1e-5 {
@@ -571,7 +574,17 @@ impl GpuEffectEngine {
                     // that hard edges amplify into visible flips: keep large
                     // offsets on the exact CPU path (empirically â‰ˆ0.0012
                     // error per px of offset on hard-edge content).
-                    if let compositor::EvaluatedEffectType::DisplacementMap { max_horizontal, max_vertical, source_mode, channel_h, channel_v, map_scale, wrap, .. } = eff_type {
+                    if let compositor::EvaluatedEffectType::DisplacementMap {
+                        max_horizontal,
+                        max_vertical,
+                        source_mode,
+                        channel_h,
+                        channel_v,
+                        map_scale,
+                        wrap,
+                        ..
+                    } = eff_type
+                    {
                         if max_horizontal.abs() > 8.0 || max_vertical.abs() > 8.0 {
                             return false;
                         }
@@ -649,15 +662,23 @@ impl GpuEffectEngine {
         }
 
         let targets = self.targets.as_mut().expect("targets allocated");
-        let intermediate = self.intermediate_target.as_ref().expect("intermediate allocated");
+        let intermediate = self
+            .intermediate_target
+            .as_ref()
+            .expect("intermediate allocated");
 
         // 1. Upload initial source pixels to read target
-        targets.read_target().write_texture_rgba(&self.gpu, src_rgba);
+        targets
+            .read_target()
+            .write_texture_rgba(&self.gpu, src_rgba);
 
         // 2. Encode all passes into a single CommandEncoder
-        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("GPU Effect Chain Encoder"),
-        });
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("GPU Effect Chain Encoder"),
+            });
 
         for eff in active_effects {
             match &eff.effect_type {
@@ -674,12 +695,19 @@ impl GpuEffectEngine {
                         targets.swap();
                     }
                 }
-                EvaluatedEffectType::Stock { plugin, params, colors } => {
+                EvaluatedEffectType::Stock {
+                    plugin,
+                    params,
+                    colors,
+                } => {
                     // Box blur / defocus: separable box compute passes
                     // (`box_blur` exact, defocus = box(r) then box(r*0.7)).
                     if *plugin == StockPlugin::BoxBlur || *plugin == StockPlugin::Defocus {
                         use compositor::fx::stock_p;
-                        let scratch = self.intermediate_target.as_ref().expect("intermediate allocated");
+                        let scratch = self
+                            .intermediate_target
+                            .as_ref()
+                            .expect("intermediate allocated");
                         if *plugin == StockPlugin::BoxBlur {
                             if self.box_pipeline.record_box(
                                 &self.gpu,
@@ -735,12 +763,17 @@ impl GpuEffectEngine {
                                     // Row-padded so the twin reads matrix
                                     // rows as params[0..2].xyz.
                                     let m = [
-                                        inv[0], inv[1], inv[2], 0.0,
-                                        inv[3], inv[4], inv[5], 0.0,
-                                        inv[6], inv[7], inv[8], 0.0,
-                                        0.0, 0.0, 0.0, 0.0,
+                                        inv[0], inv[1], inv[2], 0.0, inv[3], inv[4], inv[5], 0.0,
+                                        inv[6], inv[7], inv[8], 0.0, 0.0, 0.0, 0.0, 0.0,
                                     ];
-                                    let uniforms = FxUniforms::pack(&m, &stock_uniform_colors(*plugin, colors), time_s, width as f32, height as f32, 0.0);
+                                    let uniforms = FxUniforms::pack(
+                                        &m,
+                                        &stock_uniform_colors(*plugin, colors),
+                                        time_s,
+                                        width as f32,
+                                        height as f32,
+                                        0.0,
+                                    );
                                     pass.record_into(
                                         &self.gpu,
                                         &mut encoder,
@@ -769,12 +802,17 @@ impl GpuEffectEngine {
                             Card3dPlan::Project(inv) => {
                                 if let Some(pass) = self.fx_pass_cache.get(plugin) {
                                     let m = [
-                                        inv[0], inv[1], inv[2], 0.0,
-                                        inv[3], inv[4], inv[5], 0.0,
-                                        inv[6], inv[7], inv[8], 0.0,
-                                        0.0, 0.0, 0.0, 0.0,
+                                        inv[0], inv[1], inv[2], 0.0, inv[3], inv[4], inv[5], 0.0,
+                                        inv[6], inv[7], inv[8], 0.0, 0.0, 0.0, 0.0, 0.0,
                                     ];
-                                    let uniforms = FxUniforms::pack(&m, &stock_uniform_colors(*plugin, colors), time_s, width as f32, height as f32, 0.0);
+                                    let uniforms = FxUniforms::pack(
+                                        &m,
+                                        &stock_uniform_colors(*plugin, colors),
+                                        time_s,
+                                        width as f32,
+                                        height as f32,
+                                        0.0,
+                                    );
                                     pass.record_into(
                                         &self.gpu,
                                         &mut encoder,
@@ -833,7 +871,14 @@ impl GpuEffectEngine {
                                 &mut encoder,
                                 scratch.view(),
                                 targets.write_target(),
-                                FxUniforms::pack(&[], &[], time_s, width as f32, height as f32, 0.0),
+                                FxUniforms::pack(
+                                    &[],
+                                    &[],
+                                    time_s,
+                                    width as f32,
+                                    height as f32,
+                                    0.0,
+                                ),
                             );
                         }
                         if let Some(merge) = self.merge_pass_cache.get("shadow_under") {
@@ -860,7 +905,14 @@ impl GpuEffectEngine {
                                 &mut encoder,
                                 intermediate.view(),
                                 targets.read_target(),
-                                FxUniforms::pack(&[], &[], time_s, width as f32, height as f32, 0.0),
+                                FxUniforms::pack(
+                                    &[],
+                                    &[],
+                                    time_s,
+                                    width as f32,
+                                    height as f32,
+                                    0.0,
+                                ),
                             );
                         }
                         continue;
@@ -870,7 +922,14 @@ impl GpuEffectEngine {
                         // projects (shorter param vecs) match the CPU path,
                         // which reads the same defaults via stock_p.
                         let resolved = compositor::fx::stock_params_resolved(*plugin, params);
-                        let uniforms = FxUniforms::pack(&resolved, &stock_uniform_colors(*plugin, colors), time_s, width as f32, height as f32, 0.0);
+                        let uniforms = FxUniforms::pack(
+                            &resolved,
+                            &stock_uniform_colors(*plugin, colors),
+                            time_s,
+                            width as f32,
+                            height as f32,
+                            0.0,
+                        );
                         pass.record_into(
                             &self.gpu,
                             &mut encoder,
@@ -886,8 +945,7 @@ impl GpuEffectEngine {
                     // packed params (carried on the pass at compile time).
                     // Carried None or a declined graph never reaches here
                     // — supports_fx_chain gates the whole chain.
-                    if let (EvaluatedEffectType::NodeGraph {}, Some(graph)) =
-                        (eff_type, &eff.graph)
+                    if let (EvaluatedEffectType::NodeGraph {}, Some(graph)) = (eff_type, &eff.graph)
                     {
                         let key = crate::fx_pass::graph_key_of(graph);
                         let packed = self
@@ -971,7 +1029,14 @@ impl GpuEffectEngine {
                                     &mut encoder,
                                     scratch.view(),
                                     targets.write_target(),
-                                    FxUniforms::pack(&[], &[], time_s, width as f32, height as f32, 0.0),
+                                    FxUniforms::pack(
+                                        &[],
+                                        &[],
+                                        time_s,
+                                        width as f32,
+                                        height as f32,
+                                        0.0,
+                                    ),
                                 );
                             }
                             if let Some(merge) = self.merge_pass_cache.get("under_prem") {
@@ -997,7 +1062,14 @@ impl GpuEffectEngine {
                                     &mut encoder,
                                     intermediate.view(),
                                     targets.read_target(),
-                                    FxUniforms::pack(&[], &[], time_s, width as f32, height as f32, 0.0),
+                                    FxUniforms::pack(
+                                        &[],
+                                        &[],
+                                        time_s,
+                                        width as f32,
+                                        height as f32,
+                                        0.0,
+                                    ),
                                 );
                             }
                             set_aura_gpu_handled();
@@ -1064,7 +1136,14 @@ impl GpuEffectEngine {
                                     &mut encoder,
                                     intermediate.view(),
                                     targets.read_target(),
-                                    FxUniforms::pack(&[], &[], time_s, width as f32, height as f32, 0.0),
+                                    FxUniforms::pack(
+                                        &[],
+                                        &[],
+                                        time_s,
+                                        width as f32,
+                                        height as f32,
+                                        0.0,
+                                    ),
                                 );
                             }
                             set_aura_gpu_handled();
@@ -1076,11 +1155,17 @@ impl GpuEffectEngine {
                     if let EvaluatedEffectType::Sharpen { amount, radius } = eff_type {
                         let k = (*amount / 100.0).clamp(0.0, 2.0);
                         if k > 0.01 {
-                            if let (Some(merge), Some(scratch)) = (
-                                self.merge_pass_cache.get("unsharp"),
-                                self.scratch.as_ref(),
-                            ) {
-                                let uniforms = FxUniforms::pack(&[k], &[], time_s, width as f32, height as f32, 0.0);
+                            if let (Some(merge), Some(scratch)) =
+                                (self.merge_pass_cache.get("unsharp"), self.scratch.as_ref())
+                            {
+                                let uniforms = FxUniforms::pack(
+                                    &[k],
+                                    &[],
+                                    time_s,
+                                    width as f32,
+                                    height as f32,
+                                    0.0,
+                                );
                                 self.blur_pipeline.record_blur(
                                     &self.gpu,
                                     &mut encoder,
@@ -1107,101 +1192,331 @@ impl GpuEffectEngine {
                     // `FxPass::for_builtin`). Ten slots: two vec4s hold a
                     // full RGB pair, so `params[1].xyz` stays addressable.
                     let (id, params): (&'static str, [f32; 10]) = match eff_type {
-                        EvaluatedEffectType::BrightnessContrast { brightness, contrast } => {
-                            ("brightness_contrast", [*brightness, *contrast, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::Tint { map_black, map_white, amount } => (
+                        EvaluatedEffectType::BrightnessContrast {
+                            brightness,
+                            contrast,
+                        } => (
+                            "brightness_contrast",
+                            [
+                                *brightness,
+                                *contrast,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
+                        ),
+                        EvaluatedEffectType::Tint {
+                            map_black,
+                            map_white,
+                            amount,
+                        } => (
                             "tint",
-                            [*amount, map_black.r, map_black.g, map_black.b, map_white.r, map_white.g, map_white.b, 0.0, 0.0, 0.0],
+                            [
+                                *amount,
+                                map_black.r,
+                                map_black.g,
+                                map_black.b,
+                                map_white.r,
+                                map_white.g,
+                                map_white.b,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
                         ),
-                        EvaluatedEffectType::Levels { input_black, input_white, gamma, output_black, output_white } => (
+                        EvaluatedEffectType::Levels {
+                            input_black,
+                            input_white,
+                            gamma,
+                            output_black,
+                            output_white,
+                        } => (
                             "levels",
-                            [*input_black, *input_white, *gamma, *output_black, *output_white, 0.0, 0.0, 0.0, 0.0, 0.0],
+                            [
+                                *input_black,
+                                *input_white,
+                                *gamma,
+                                *output_black,
+                                *output_white,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
                         ),
-                        EvaluatedEffectType::HueSaturation { hue_shift, saturation, lightness } => (
+                        EvaluatedEffectType::HueSaturation {
+                            hue_shift,
+                            saturation,
+                            lightness,
+                        } => (
                             "hue_saturation",
-                            [*hue_shift, *saturation, *lightness, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                            [
+                                *hue_shift,
+                                *saturation,
+                                *lightness,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
                         ),
-                        EvaluatedEffectType::Invert { amount } => {
-                            ("invert", [*amount, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::Exposure { exposure } => {
-                            ("exposure", [*exposure, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::Vibrance { vibrance } => {
-                            ("vibrance", [*vibrance, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::ChromaKey { key_color, tolerance, feather } => (
+                        EvaluatedEffectType::Invert { amount } => (
+                            "invert",
+                            [*amount, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::Exposure { exposure } => (
+                            "exposure",
+                            [*exposure, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::Vibrance { vibrance } => (
+                            "vibrance",
+                            [*vibrance, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::ChromaKey {
+                            key_color,
+                            tolerance,
+                            feather,
+                        } => (
                             "chroma_key",
-                            [key_color.r, key_color.g, key_color.b, *tolerance, *feather, 0.0, 0.0, 0.0, 0.0, 0.0],
+                            [
+                                key_color.r,
+                                key_color.g,
+                                key_color.b,
+                                *tolerance,
+                                *feather,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
                         ),
-                        EvaluatedEffectType::LumaKey { threshold, feather } => {
-                            ("luma_key", [*threshold, *feather, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::SwapColor { from_color, to_color, tolerance, feather } => (
+                        EvaluatedEffectType::LumaKey { threshold, feather } => (
+                            "luma_key",
+                            [*threshold, *feather, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::SwapColor {
+                            from_color,
+                            to_color,
+                            tolerance,
+                            feather,
+                        } => (
                             "swap_color",
-                            [from_color.r, from_color.g, from_color.b, 0.0, to_color.r, to_color.g, to_color.b, 0.0, *tolerance, *feather],
+                            [
+                                from_color.r,
+                                from_color.g,
+                                from_color.b,
+                                0.0,
+                                to_color.r,
+                                to_color.g,
+                                to_color.b,
+                                0.0,
+                                *tolerance,
+                                *feather,
+                            ],
                         ),
-                        EvaluatedEffectType::Vignette { amount, softness } => {
-                            ("vignette", [*amount, *softness, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::DisplacementMap { max_horizontal, max_vertical, .. } => {
-                            ("displacement", [*max_horizontal, *max_vertical, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::Warp { amount, scale, .. } => {
-                            ("warp", [*amount, *scale, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint_amount, shadow_tint_amount, .. } => {
+                        EvaluatedEffectType::Vignette { amount, softness } => (
+                            "vignette",
+                            [*amount, *softness, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::DisplacementMap {
+                            max_horizontal,
+                            max_vertical,
+                            ..
+                        } => (
+                            "displacement",
+                            [
+                                *max_horizontal,
+                                *max_vertical,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
+                        ),
+                        EvaluatedEffectType::Warp { amount, scale, .. } => (
+                            "warp",
+                            [*amount, *scale, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::CelShading {
+                            levels,
+                            edge,
+                            highlight_intensity,
+                            shadow_intensity,
+                            highlight_tint_amount,
+                            shadow_tint_amount,
+                            ..
+                        } => {
                             // Scalars ride params[0..1]; tints ride the
                             // colors array (the 10-slot convention is full).
                             (
                                 "cel_shading",
-                                [*levels, *edge, *highlight_intensity, *shadow_intensity, *highlight_tint_amount, *shadow_tint_amount, 0.0, 0.0, 0.0, 0.0],
+                                [
+                                    *levels,
+                                    *edge,
+                                    *highlight_intensity,
+                                    *shadow_intensity,
+                                    *highlight_tint_amount,
+                                    *shadow_tint_amount,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                ],
                             )
                         }
-                        EvaluatedEffectType::OilPaint { radius, amount } => {
-                            ("oil_paint", [*radius, *amount, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::MatchColor { amount, src_mid, src_high, .. } => {
+                        EvaluatedEffectType::OilPaint { radius, amount } => (
+                            "oil_paint",
+                            [*radius, *amount, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::MatchColor {
+                            amount,
+                            src_mid,
+                            src_high,
+                            ..
+                        } => {
                             // Zone RGBs ride colors[0..3] + params (the 10
                             // scalar slots hold amount + src mid/high; see
                             // the colors match below).
-                            ("match_color", [*amount, src_mid.r, src_mid.g, src_mid.b, src_high.r, src_high.g, src_high.b, 0.0, 0.0, 0.0])
+                            (
+                                "match_color",
+                                [
+                                    *amount, src_mid.r, src_mid.g, src_mid.b, src_high.r,
+                                    src_high.g, src_high.b, 0.0, 0.0, 0.0,
+                                ],
+                            )
                         }
-                        EvaluatedEffectType::MatchLight { amount, src_mid, src_high, .. } => {
-                            ("match_light", [*amount, src_mid.r, src_mid.g, src_mid.b, src_high.r, src_high.g, src_high.b, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::InnerGlow { size, intensity, blend, .. } => {
-                            ("inner_glow", [*size, *intensity, blend.id(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::Dither { amount, levels } => {
-                            ("dither", [*amount, *levels, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-                        }
-                        EvaluatedEffectType::RimLight { mode, direction, width, intensity, blend, .. } => {
+                        EvaluatedEffectType::MatchLight {
+                            amount,
+                            src_mid,
+                            src_high,
+                            ..
+                        } => (
+                            "match_light",
+                            [
+                                *amount, src_mid.r, src_mid.g, src_mid.b, src_high.r, src_high.g,
+                                src_high.b, 0.0, 0.0, 0.0,
+                            ],
+                        ),
+                        EvaluatedEffectType::InnerGlow {
+                            size,
+                            intensity,
+                            blend,
+                            ..
+                        } => (
+                            "inner_glow",
+                            [
+                                *size,
+                                *intensity,
+                                blend.id(),
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
+                        ),
+                        EvaluatedEffectType::Dither { amount, levels } => (
+                            "dither",
+                            [*amount, *levels, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                        ),
+                        EvaluatedEffectType::RimLight {
+                            mode,
+                            direction,
+                            width,
+                            intensity,
+                            blend,
+                            ..
+                        } => {
                             let m = match mode {
                                 project::RimMode::Directional => 0.0,
                                 project::RimMode::Full => 1.0,
                             };
-                            ("rim_light", [m, *direction, *width, blend.id(), *intensity, 0.0, 0.0, 0.0, 0.0, 0.0])
+                            (
+                                "rim_light",
+                                [
+                                    m,
+                                    *direction,
+                                    *width,
+                                    blend.id(),
+                                    *intensity,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                    0.0,
+                                ],
+                            )
                         }
                         // NOTE: no OuterGlow branch on purpose (blit-stage
                         // effect; a chain pass would double-apply, see the
                         // for_builtin note). It falls to `_ => continue`
                         // below, declining the chain to the exact CPU path.
-                        EvaluatedEffectType::Checkerboard { size, color_a, color_b } => {
+                        EvaluatedEffectType::Checkerboard {
+                            size,
+                            color_a,
+                            color_b,
+                        } => {
                             let s = size.max(2.0);
                             let cx = (width as f32 / s).max(1.0);
                             let cy = (height as f32 / s).max(1.0);
-                            ("checkerboard", [cx, cy, 0.0, 0.0, color_a.r, color_a.g, color_a.b, color_b.r, color_b.g, color_b.b])
+                            (
+                                "checkerboard",
+                                [
+                                    cx, cy, 0.0, 0.0, color_a.r, color_a.g, color_a.b, color_b.r,
+                                    color_b.g, color_b.b,
+                                ],
+                            )
                         }
-                        EvaluatedEffectType::GradientRamp { gradient, fill_alpha, .. } => {
-                            let ca = gradient.stops.first().map(|s| s.color).unwrap_or(project::Color::BLACK);
-                            let cb = gradient.stops.last().map(|s| s.color).unwrap_or(project::Color::WHITE);
+                        EvaluatedEffectType::GradientRamp {
+                            gradient,
+                            fill_alpha,
+                            ..
+                        } => {
+                            let ca = gradient
+                                .stops
+                                .first()
+                                .map(|s| s.color)
+                                .unwrap_or(project::Color::BLACK);
+                            let cb = gradient
+                                .stops
+                                .last()
+                                .map(|s| s.color)
+                                .unwrap_or(project::Color::WHITE);
                             // params[0]=ca+pad, params[1]=cb+pad, params[2]=(angle, fill).
                             // Angle sits at params[2].x to match the twin call
                             // below (it used to land at params[1].w, which the
                             // twin never read â€” GPU ramps were always 0Â°).
-                            ("gradient_ramp", [ca.r, ca.g, ca.b, 0.0, cb.r, cb.g, cb.b, 0.0, gradient.angle.to_radians(), *fill_alpha as i32 as f32])
+                            (
+                                "gradient_ramp",
+                                [
+                                    ca.r,
+                                    ca.g,
+                                    ca.b,
+                                    0.0,
+                                    cb.r,
+                                    cb.g,
+                                    cb.b,
+                                    0.0,
+                                    gradient.angle.to_radians(),
+                                    *fill_alpha as i32 as f32,
+                                ],
+                            )
                         }
                         _ => continue,
                     };
@@ -1210,14 +1525,30 @@ impl GpuEffectEngine {
                     // slots (ref S/M/H + src shadow; src mid/high ride
                     // params); every other builtin uses none.
                     let tint_colors: [[f32; 4]; 4] = match eff_type {
-                        EvaluatedEffectType::CelShading { highlight_tint, shadow_tint, .. } => [
+                        EvaluatedEffectType::CelShading {
+                            highlight_tint,
+                            shadow_tint,
+                            ..
+                        } => [
                             [highlight_tint.r, highlight_tint.g, highlight_tint.b, 1.0],
                             [shadow_tint.r, shadow_tint.g, shadow_tint.b, 1.0],
                             [0.0; 4],
                             [0.0; 4],
                         ],
-                        EvaluatedEffectType::MatchColor { ref_shadow, ref_mid, ref_high, src_shadow, .. }
-                        | EvaluatedEffectType::MatchLight { ref_shadow, ref_mid, ref_high, src_shadow, .. } => [
+                        EvaluatedEffectType::MatchColor {
+                            ref_shadow,
+                            ref_mid,
+                            ref_high,
+                            src_shadow,
+                            ..
+                        }
+                        | EvaluatedEffectType::MatchLight {
+                            ref_shadow,
+                            ref_mid,
+                            ref_high,
+                            src_shadow,
+                            ..
+                        } => [
                             [ref_shadow.r, ref_shadow.g, ref_shadow.b, 1.0],
                             [ref_mid.r, ref_mid.g, ref_mid.b, 1.0],
                             [ref_high.r, ref_high.g, ref_high.b, 1.0],
@@ -1238,7 +1569,14 @@ impl GpuEffectEngine {
                         _ => [[0.0; 4]; 4],
                     };
                     if let Some(pass) = self.builtin_pass_cache.get(id) {
-                        let uniforms = FxUniforms::pack(&params, &tint_colors, time_s, width as f32, height as f32, 0.0);
+                        let uniforms = FxUniforms::pack(
+                            &params,
+                            &tint_colors,
+                            time_s,
+                            width as f32,
+                            height as f32,
+                            0.0,
+                        );
                         pass.record_into(
                             &self.gpu,
                             &mut encoder,
@@ -1285,18 +1623,29 @@ impl GpuEffectEngine {
         self.get_or_create_blit_pass()?;
 
         let targets = self.targets.as_mut().expect("targets allocated");
-        let intermediate = self.intermediate_target.as_ref().expect("intermediate allocated");
+        let intermediate = self
+            .intermediate_target
+            .as_ref()
+            .expect("intermediate allocated");
         let scratch = self.scratch.as_ref().expect("scratch allocated");
         let bright = self.bright_pass.as_ref().expect("bright allocated");
-        let screen = self.merge_pass_cache.get("screen").expect("screen allocated");
+        let screen = self
+            .merge_pass_cache
+            .get("screen")
+            .expect("screen allocated");
         let blit = self.blit_pass.as_ref().expect("blit allocated");
 
         // 1. Upload source to the chain cursor.
-        targets.read_target().write_texture_rgba(&self.gpu, src_rgba);
+        targets
+            .read_target()
+            .write_texture_rgba(&self.gpu, src_rgba);
 
-        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("GPU Bloom Encoder"),
-        });
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("GPU Bloom Encoder"),
+            });
         let uniforms = FxUniforms::pack(&[k], &[], 0.0, width as f32, height as f32, 0.0);
         // 2. Bright-pass into write.
         bright.record_into(
@@ -1367,8 +1716,12 @@ mod tests {
     /// additive rays must appear tinted (covers the uniform path).
     #[test]
     fn rays_engine_additive() {
-        let Ok(gpu) = GpuContext::new_headless() else { return };
-        let Ok(mut engine) = GpuEffectEngine::new(gpu) else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let Ok(mut engine) = GpuEffectEngine::new(gpu) else {
+            return;
+        };
         // Opaque dark field with a bright horizontal bar (rows 2-3).
         let mut src = vec![0u8; 8 * 8 * 4];
         for y in 0..8 {
@@ -1395,15 +1748,23 @@ mod tests {
             enabled: true,
             effect_type: EvaluatedEffectType::Stock {
                 plugin: StockPlugin::LightRays,
-                params: vec![50.0, 20.0, 90.0, 20.0, 12.0, 60.0, 96.0, 80.0, 24.0, 0.0, 0.0, 80.0],
+                params: vec![
+                    50.0, 20.0, 90.0, 20.0, 12.0, 60.0, 96.0, 80.0, 24.0, 0.0, 0.0, 80.0,
+                ],
                 colors: vec![project::Color::rgba(1.0, 0.9, 0.7, 1.0)],
             },
         };
         assert!(engine.supports_fx_chain(std::slice::from_ref(&eff)));
-        let out = engine.process_rgba_frame(&src, 8, 8, std::slice::from_ref(&eff), 0.0).expect("process");
+        let out = engine
+            .process_rgba_frame(&src, 8, 8, std::slice::from_ref(&eff), 0.0)
+            .expect("process");
         let j = (6 * 8 + 4) * 4;
         eprintln!("RAYS-ENGINE dark px={:?}", &out[j..j + 4]);
-        assert!(out[j] > 20, "rays must reach dark areas, got {:?}", &out[j..j + 4]);
+        assert!(
+            out[j] > 20,
+            "rays must reach dark areas, got {:?}",
+            &out[j..j + 4]
+        );
     }
 
     /// GPU compute blur vs the CPU fallback kernel on identical bytes:
@@ -1411,8 +1772,12 @@ mod tests {
     /// parity the multi-stage stock paths rely on).
     #[test]
     fn blur_paths_agree() {
-        let Ok(gpu) = GpuContext::new_headless() else { return };
-        let Ok(mut engine) = GpuEffectEngine::new(gpu) else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let Ok(mut engine) = GpuEffectEngine::new(gpu) else {
+            return;
+        };
         // White mask (64 gray) on transparent, 16x16 with a bright block.
         let mut src = vec![0u8; 16 * 16 * 4];
         for y in 4..12 {
@@ -1436,7 +1801,10 @@ mod tests {
                 at = i;
             }
         }
-        eprintln!("BLUR-PATHS worst={worst} at byte {at} cpu={} gpu={}", cpu_out[at], gpu_out[at]);
+        eprintln!(
+            "BLUR-PATHS worst={worst} at byte {at} cpu={} gpu={}",
+            cpu_out[at], gpu_out[at]
+        );
         assert!(worst <= 2, "blur paths must agree, worst {worst}");
     }
 
@@ -1445,8 +1813,12 @@ mod tests {
     /// twin reuses the same pointwise kernel both sides).
     #[test]
     fn node_graph_posterize_parity() {
-        let Ok(gpu) = GpuContext::new_headless() else { return };
-        let Ok(mut engine) = GpuEffectEngine::new(gpu) else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let Ok(mut engine) = GpuEffectEngine::new(gpu) else {
+            return;
+        };
         let graph = project::ModifierGraph {
             nodes: vec![
                 project::ModifierNode::new("in", 0.0, 0.0, project::NodeKind::BaseValueIn),
@@ -1489,7 +1861,9 @@ mod tests {
         let out = engine
             .process_rgba_frame(&src, w, h, std::slice::from_ref(&eff), 0.0)
             .expect("process");
-        fn resolver(_: &str, _: &str) -> f32 { 0.0 }
+        fn resolver(_: &str, _: &str) -> f32 {
+            0.0
+        }
         let mut worst = 0f32;
         let mut at = 0usize;
         for y in 0..h {
@@ -1522,8 +1896,12 @@ mod tests {
     /// instead of quietly grading the layer content.
     #[test]
     fn node_graph_unwired_content_is_black() {
-        let Ok(gpu) = GpuContext::new_headless() else { return };
-        let Ok(mut engine) = GpuEffectEngine::new(gpu) else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let Ok(mut engine) = GpuEffectEngine::new(gpu) else {
+            return;
+        };
         let graph = project::ModifierGraph {
             nodes: vec![
                 project::ModifierNode::new("in", 0.0, 0.0, project::NodeKind::BaseValueIn),
@@ -1567,11 +1945,17 @@ mod tests {
     #[test]
     fn node_graph_blend_parity() {
         use project::modifier::GraphBlendMode;
-        use project::{ConstantMode, ModifierNode, NodeConnection, NodeKind::*};
         use project::StockPlugin;
-        let Ok(gpu) = GpuContext::new_headless() else { return };
-        let Ok(mut engine) = GpuEffectEngine::new(gpu) else { return };
-        fn resolver(_: &str, _: &str) -> f32 { 0.0 }
+        use project::{ConstantMode, ModifierNode, NodeConnection, NodeKind::*};
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let Ok(mut engine) = GpuEffectEngine::new(gpu) else {
+            return;
+        };
+        fn resolver(_: &str, _: &str) -> f32 {
+            0.0
+        }
         let expects = [
             (GraphBlendMode::Screen, 96.0f32),
             (GraphBlendMode::Overlay, 128.0),
@@ -1597,15 +1981,32 @@ mod tests {
                         "th",
                         120.0,
                         0.0,
-                        StockOp { plugin: StockPlugin::Threshold, params: vec![40.0, 90.0] },
+                        StockOp {
+                            plugin: StockPlugin::Threshold,
+                            params: vec![40.0, 90.0],
+                        },
                     ),
                     ModifierNode::new(
                         "k",
                         60.0,
                         60.0,
-                        Constant { mode: ConstantMode::default(), value: lo / 255.0, g: 0.6, b: 0.2, a: 1.0 },
+                        Constant {
+                            mode: ConstantMode::default(),
+                            value: lo / 255.0,
+                            g: 0.6,
+                            b: 0.2,
+                            a: 1.0,
+                        },
                     ),
-                    ModifierNode::new("bl", 180.0, 120.0, Blend { mode, default_b: 0.0 }),
+                    ModifierNode::new(
+                        "bl",
+                        180.0,
+                        120.0,
+                        Blend {
+                            mode,
+                            default_b: 0.0,
+                        },
+                    ),
                     ModifierNode::new("out", 240.0, 60.0, Output),
                 ],
                 connections: vec![
@@ -1624,7 +2025,10 @@ mod tests {
                 enabled: true,
                 effect_type: EvaluatedEffectType::NodeGraph {},
             };
-            assert!(engine.supports_fx_chain(std::slice::from_ref(&eff)), "{mode:?}");
+            assert!(
+                engine.supports_fx_chain(std::slice::from_ref(&eff)),
+                "{mode:?}"
+            );
             let out = engine
                 .process_rgba_frame(&src, w, h, std::slice::from_ref(&eff), 0.0)
                 .expect("process");

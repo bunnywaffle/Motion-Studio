@@ -367,7 +367,13 @@ impl std::hash::Hash for NodeKind {
             | Self::MakeColor
             | Self::BreakColor
             | Self::Output => {}
-            Self::Constant { mode, value, g, b, a } => {
+            Self::Constant {
+                mode,
+                value,
+                g,
+                b,
+                a,
+            } => {
                 mode.hash(state);
                 f(state, *value);
                 f(state, *g);
@@ -378,7 +384,10 @@ impl std::hash::Hash for NodeKind {
                 op.hash(state);
                 f(state, *default_b);
             }
-            Self::Lerp { default_a, default_b } => {
+            Self::Lerp {
+                default_a,
+                default_b,
+            } => {
                 f(state, *default_a);
                 f(state, *default_b);
             }
@@ -386,7 +395,12 @@ impl std::hash::Hash for NodeKind {
                 f(state, *min);
                 f(state, *max);
             }
-            Self::Remap { in_min, in_max, out_min, out_max } => {
+            Self::Remap {
+                in_min,
+                in_max,
+                out_min,
+                out_max,
+            } => {
                 f(state, *in_min);
                 f(state, *in_max);
                 f(state, *out_min);
@@ -396,18 +410,29 @@ impl std::hash::Hash for NodeKind {
                 f(state, *edge0);
                 f(state, *edge1);
             }
-            Self::Noise { frequency, amplitude } => {
+            Self::Noise {
+                frequency,
+                amplitude,
+            } => {
                 f(state, *frequency);
                 f(state, *amplitude);
             }
-            Self::Wave { wave_type, frequency, amplitude, offset } => {
+            Self::Wave {
+                wave_type,
+                frequency,
+                amplitude,
+                offset,
+            } => {
                 wave_type.hash(state);
                 f(state, *frequency);
                 f(state, *amplitude);
                 f(state, *offset);
             }
             Self::Stepped { steps } => f(state, *steps),
-            Self::DriverLink { driver_layer_id, driver_prop_path } => {
+            Self::DriverLink {
+                driver_layer_id,
+                driver_prop_path,
+            } => {
                 driver_layer_id.hash(state);
                 driver_prop_path.hash(state);
             }
@@ -424,7 +449,12 @@ impl std::hash::Hash for NodeKind {
                 }
             }
             Self::Wgsl { code } => code.hash(state),
-            Self::Transform { x, y, scale, rotation } => {
+            Self::Transform {
+                x,
+                y,
+                scale,
+                rotation,
+            } => {
                 f(state, *x);
                 f(state, *y);
                 f(state, *scale);
@@ -438,7 +468,11 @@ impl std::hash::Hash for NodeKind {
                 f(state, *radius);
                 f(state, *intensity);
             }
-            Self::Bloom { threshold, radius, intensity } => {
+            Self::Bloom {
+                threshold,
+                radius,
+                intensity,
+            } => {
                 f(state, *threshold);
                 f(state, *radius);
                 f(state, *intensity);
@@ -509,12 +543,19 @@ impl NodeKind {
     /// The static socket-table half of [`Self::input_sockets`].
     fn static_input_sockets(&self) -> &'static [&'static str] {
         match self {
-            Self::GetLayerFactor | Self::BaseValueIn | Self::Constant { .. } | Self::DriverLink { .. } => &[],
+            Self::GetLayerFactor
+            | Self::BaseValueIn
+            | Self::Constant { .. }
+            | Self::DriverLink { .. } => &[],
             // Colour bus plus one drivable socket per OFX parameter slot
             // (`p0..pN`, in descriptor order). A wired socket overrides the
             // card's stored value for that parameter.
             Self::StockOp { plugin, .. } => {
-                &STOCK_INPUT_SOCKETS[..1 + plugin.descriptor().params.len().min(crate::stock::STOCK_MAX_PARAMS)]
+                &STOCK_INPUT_SOCKETS[..1 + plugin
+                    .descriptor()
+                    .params
+                    .len()
+                    .min(crate::stock::STOCK_MAX_PARAMS)]
             }
             Self::Math { .. } => &["a", "b"],
             Self::Lerp { .. } => &["a", "b", "weight"],
@@ -663,7 +704,12 @@ pub struct BaseComponents {
 impl BaseComponents {
     /// Fan a scalar binding: every component mirrors the base value.
     pub fn fan(base: f32) -> Self {
-        Self { x: base, y: base, z: base, w: base }
+        Self {
+            x: base,
+            y: base,
+            z: base,
+            w: base,
+        }
     }
 
     /// Read one signed channel by socket name ("value"/"x"/"r", "y"/"g",
@@ -683,9 +729,24 @@ impl BaseComponents {
 fn constant_comp(mode: ConstantMode, value: f32, g: f32, b: f32, a: f32) -> BaseComponents {
     match mode {
         ConstantMode::Float | ConstantMode::Int => BaseComponents::fan(value),
-        ConstantMode::Color => BaseComponents { x: value, y: g, z: b, w: a },
-        ConstantMode::Vec2 => BaseComponents { x: value, y: g, z: 0.0, w: 1.0 },
-        ConstantMode::Vec3 => BaseComponents { x: value, y: g, z: b, w: 1.0 },
+        ConstantMode::Color => BaseComponents {
+            x: value,
+            y: g,
+            z: b,
+            w: a,
+        },
+        ConstantMode::Vec2 => BaseComponents {
+            x: value,
+            y: g,
+            z: 0.0,
+            w: 1.0,
+        },
+        ConstantMode::Vec3 => BaseComponents {
+            x: value,
+            y: g,
+            z: b,
+            w: 1.0,
+        },
     }
 }
 
@@ -802,24 +863,28 @@ impl ModifierGraph {
         factor: f32,
         resolver: &dyn Fn(&str, &str) -> f32,
     ) -> f32 {
-        let out_node = match self.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)) {
+        let out_node = match self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+        {
             Some(n) => n,
             None => return base_value,
         };
 
         let comp = BaseComponents::fan(base_value);
-        let ctx = EvalCtx { base: base_value, comp: &comp, factor, resolver, channel: "value" };
+        let ctx = EvalCtx {
+            base: base_value,
+            comp: &comp,
+            factor,
+            resolver,
+            channel: "value",
+        };
         let mut memo: HashMap<(String, String, String), f32> = HashMap::new();
         let mut call_stack: HashSet<String> = HashSet::new();
 
-        self.resolve_input(
-            &out_node.id,
-            "result",
-            &ctx,
-            &mut memo,
-            &mut call_stack,
-        )
-        .unwrap_or(base_value)
+        self.resolve_input(&out_node.id, "result", &ctx, &mut memo, &mut call_stack)
+            .unwrap_or(base_value)
     }
 
     /// Evaluate the modifier graph given the target property's base value
@@ -840,7 +905,13 @@ impl ModifierGraph {
         factor: f32,
         resolver: &dyn Fn(&str, &str) -> f32,
     ) -> f32 {
-        let ctx = EvalCtx { base, comp, factor, resolver, channel: query };
+        let ctx = EvalCtx {
+            base,
+            comp,
+            factor,
+            resolver,
+            channel: query,
+        };
         let mut memo: HashMap<(String, String, String), f32> = HashMap::new();
         let mut call_stack: HashSet<String> = HashSet::new();
         self.resolve_input(out_id, "result", &ctx, &mut memo, &mut call_stack)
@@ -856,11 +927,20 @@ impl ModifierGraph {
         factor: f32,
         resolver: &dyn Fn(&str, &str) -> f32,
     ) -> (f32, f32) {
-        let out = match self.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)) {
+        let out = match self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+        {
             Some(n) => n.id.clone(),
             None => return (base_x, base_y),
         };
-        let comp = BaseComponents { x: base_x, y: base_y, z: 0.0, w: 1.0 };
+        let comp = BaseComponents {
+            x: base_x,
+            y: base_y,
+            z: 0.0,
+            w: 1.0,
+        };
         let x = self.evaluate_channel(&out, "x", base_x, &comp, factor, resolver);
         let y = self.evaluate_channel(&out, "y", base_y, &comp, factor, resolver);
         (x, y)
@@ -875,11 +955,20 @@ impl ModifierGraph {
         factor: f32,
         resolver: &dyn Fn(&str, &str) -> f32,
     ) -> (f32, f32, f32) {
-        let out = match self.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)) {
+        let out = match self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+        {
             Some(n) => n.id.clone(),
             None => return (base_x, base_y, base_z),
         };
-        let comp = BaseComponents { x: base_x, y: base_y, z: base_z, w: 1.0 };
+        let comp = BaseComponents {
+            x: base_x,
+            y: base_y,
+            z: base_z,
+            w: 1.0,
+        };
         let x = self.evaluate_channel(&out, "x", base_x, &comp, factor, resolver);
         let y = self.evaluate_channel(&out, "y", base_y, &comp, factor, resolver);
         let z = self.evaluate_channel(&out, "z", base_z, &comp, factor, resolver);
@@ -897,11 +986,20 @@ impl ModifierGraph {
         factor: f32,
         resolver: &dyn Fn(&str, &str) -> f32,
     ) -> [f32; 4] {
-        let out = match self.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)) {
+        let out = match self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+        {
             Some(n) => n.id.clone(),
             None => return [base_r, base_g, base_b, base_a],
         };
-        let comp = BaseComponents { x: base_r, y: base_g, z: base_b, w: base_a };
+        let comp = BaseComponents {
+            x: base_r,
+            y: base_g,
+            z: base_b,
+            w: base_a,
+        };
         [
             self.evaluate_channel(&out, "r", base_r, &comp, factor, resolver),
             self.evaluate_channel(&out, "g", base_g, &comp, factor, resolver),
@@ -916,7 +1014,11 @@ impl ModifierGraph {
     /// inputs stay twin-safe (B → stored default, weight → factor, A →
     /// the pixel itself); the renderer additionally caps uniform budget.
     pub fn is_color_clean(&self) -> bool {
-        let Some(out) = self.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)) else {
+        let Some(out) = self
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+        else {
             return false;
         };
         let mut stack = vec![out.id.clone()];
@@ -929,7 +1031,10 @@ impl ModifierGraph {
                 return false;
             };
             let ok = match &node.kind {
-                NodeKind::Output | NodeKind::BaseValueIn | NodeKind::Constant { .. } | NodeKind::Blend { .. } => true,
+                NodeKind::Output
+                | NodeKind::BaseValueIn
+                | NodeKind::Constant { .. }
+                | NodeKind::Blend { .. } => true,
                 NodeKind::StockOp { plugin, .. } => plugin.graph_capable(),
                 // User WGSL is pure per-pixel math — color-clean by design.
                 NodeKind::Wgsl { .. } => true,
@@ -985,7 +1090,9 @@ impl ModifierGraph {
             return Some(self.evaluate_node_output(
                 &conn.from_node,
                 &conn.from_socket,
-                ctx, memo, call_stack,
+                ctx,
+                memo,
+                call_stack,
             ));
         }
 
@@ -1140,7 +1247,13 @@ impl ModifierGraph {
                                 resolver,
                                 channel: query,
                             };
-                            self.evaluate_node_output(&src, &conn.from_socket, &sub, memo, call_stack)
+                            self.evaluate_node_output(
+                                &src,
+                                &conn.from_socket,
+                                &sub,
+                                memo,
+                                call_stack,
+                            )
                         }
                     }
                 } else {
@@ -1149,19 +1262,30 @@ impl ModifierGraph {
                     base_value
                 }
             }
-            NodeKind::Constant { mode, value, g, b, a } => {
-                let chan = if socket == "value" { ctx.channel } else { socket };
+            NodeKind::Constant {
+                mode,
+                value,
+                g,
+                b,
+                a,
+            } => {
+                let chan = if socket == "value" {
+                    ctx.channel
+                } else {
+                    socket
+                };
                 constant_comp(*mode, *value, *g, *b, *a).comp_value(chan)
             }
-            NodeKind::DriverLink { driver_layer_id, driver_prop_path } => {
-                resolver(driver_layer_id, driver_prop_path)
-            }
+            NodeKind::DriverLink {
+                driver_layer_id,
+                driver_prop_path,
+            } => resolver(driver_layer_id, driver_prop_path),
             NodeKind::Math { op, default_b } => {
                 let a = self
-                    .resolve_input(node_id, "a", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "a", ctx, memo, call_stack)
                     .unwrap_or(base_value);
                 let b = self
-                    .resolve_input(node_id, "b", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "b", ctx, memo, call_stack)
                     .unwrap_or(*default_b);
                 match op {
                     MathOp::Add => a + b,
@@ -1219,13 +1343,25 @@ impl ModifierGraph {
                         sum
                     }
                     MathOp::LessThan => {
-                        if a < b { 1.0 } else { 0.0 }
+                        if a < b {
+                            1.0
+                        } else {
+                            0.0
+                        }
                     }
                     MathOp::GreaterThan => {
-                        if a > b { 1.0 } else { 0.0 }
+                        if a > b {
+                            1.0
+                        } else {
+                            0.0
+                        }
                     }
                     MathOp::Equal => {
-                        if (a - b).abs() < 1e-6 { 1.0 } else { 0.0 }
+                        if (a - b).abs() < 1e-6 {
+                            1.0
+                        } else {
+                            0.0
+                        }
                     }
                 }
             }
@@ -1234,25 +1370,25 @@ impl ModifierGraph {
                 default_b,
             } => {
                 let a = self
-                    .resolve_input(node_id, "a", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "a", ctx, memo, call_stack)
                     .unwrap_or(*default_a);
                 let b = self
-                    .resolve_input(node_id, "b", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "b", ctx, memo, call_stack)
                     .unwrap_or(*default_b);
                 let w = self
-                    .resolve_input(node_id, "weight", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "weight", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 a + (b - a) * w
             }
             NodeKind::Clamp { min, max } => {
                 let val = self
-                    .resolve_input(node_id, "val", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "val", ctx, memo, call_stack)
                     .unwrap_or(base_value);
                 let mn = self
-                    .resolve_input(node_id, "min", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "min", ctx, memo, call_stack)
                     .unwrap_or(*min);
                 let mx = self
-                    .resolve_input(node_id, "max", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "max", ctx, memo, call_stack)
                     .unwrap_or(*max);
                 val.clamp(mn.min(mx), mn.max(mx))
             }
@@ -1263,19 +1399,19 @@ impl ModifierGraph {
                 out_max,
             } => {
                 let val = self
-                    .resolve_input(node_id, "val", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "val", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let imin = self
-                    .resolve_input(node_id, "in_min", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "in_min", ctx, memo, call_stack)
                     .unwrap_or(*in_min);
                 let imax = self
-                    .resolve_input(node_id, "in_max", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "in_max", ctx, memo, call_stack)
                     .unwrap_or(*in_max);
                 let omin = self
-                    .resolve_input(node_id, "out_min", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "out_min", ctx, memo, call_stack)
                     .unwrap_or(*out_min);
                 let omax = self
-                    .resolve_input(node_id, "out_max", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "out_max", ctx, memo, call_stack)
                     .unwrap_or(*out_max);
                 let span_in = (imax - imin).abs().max(1e-6);
                 let t = ((val - imin) / span_in).clamp(0.0, 1.0);
@@ -1283,13 +1419,13 @@ impl ModifierGraph {
             }
             NodeKind::Smoothstep { edge0, edge1 } => {
                 let val = self
-                    .resolve_input(node_id, "val", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "val", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let e0 = self
-                    .resolve_input(node_id, "edge0", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "edge0", ctx, memo, call_stack)
                     .unwrap_or(*edge0);
                 let e1 = self
-                    .resolve_input(node_id, "edge1", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "edge1", ctx, memo, call_stack)
                     .unwrap_or(*edge1);
                 let span = (e1 - e0).abs().max(1e-6);
                 let t = ((val - e0) / span).clamp(0.0, 1.0);
@@ -1300,13 +1436,13 @@ impl ModifierGraph {
                 amplitude,
             } => {
                 let f = self
-                    .resolve_input(node_id, "factor", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "factor", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let freq = self
-                    .resolve_input(node_id, "freq", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "freq", ctx, memo, call_stack)
                     .unwrap_or(*frequency);
                 let amp = self
-                    .resolve_input(node_id, "amp", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "amp", ctx, memo, call_stack)
                     .unwrap_or(*amplitude);
                 let x = f * freq;
                 let i0 = x.floor() as i64;
@@ -1326,20 +1462,24 @@ impl ModifierGraph {
                 offset,
             } => {
                 let f = self
-                    .resolve_input(node_id, "factor", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "factor", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let freq = self
-                    .resolve_input(node_id, "freq", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "freq", ctx, memo, call_stack)
                     .unwrap_or(*frequency);
                 let amp = self
-                    .resolve_input(node_id, "amp", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "amp", ctx, memo, call_stack)
                     .unwrap_or(*amplitude);
                 let phase = f * freq + *offset;
                 match wave_type {
                     WaveType::Sine => (phase * std::f32::consts::TAU).sin() * amp,
                     WaveType::Triangle => {
                         let t = phase.fract();
-                        let v = if t < 0.5 { t * 4.0 - 1.0 } else { 3.0 - t * 4.0 };
+                        let v = if t < 0.5 {
+                            t * 4.0 - 1.0
+                        } else {
+                            3.0 - t * 4.0
+                        };
                         v * amp
                     }
                     WaveType::Square => {
@@ -1351,23 +1491,23 @@ impl ModifierGraph {
             }
             NodeKind::Stepped { steps } => {
                 let val = self
-                    .resolve_input(node_id, "val", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "val", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let s = self
-                    .resolve_input(node_id, "steps", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "steps", ctx, memo, call_stack)
                     .unwrap_or(*steps)
                     .max(1.0);
                 (val * s).floor() / s
             }
             NodeKind::Blend { mode, default_b } => {
                 let a = self
-                    .resolve_input(node_id, "a", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "a", ctx, memo, call_stack)
                     .unwrap_or(base_value);
                 let b = self
-                    .resolve_input(node_id, "b", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "b", ctx, memo, call_stack)
                     .unwrap_or(*default_b);
                 let w = self
-                    .resolve_input(node_id, "weight", ctx, memo, call_stack,)
+                    .resolve_input(node_id, "weight", ctx, memo, call_stack)
                     .unwrap_or(factor);
                 let mixed = mode.mix(a, b);
                 a + (mixed - a) * w
@@ -1378,7 +1518,11 @@ impl ModifierGraph {
                 // sub-contexts (independent memos, so cross-channel make/
                 // break wiring stays correct), run the shared pointwise
                 // kernel, and answer this session's channel component.
-                let chan = if socket == "value" { ctx.channel } else { socket };
+                let chan = if socket == "value" {
+                    ctx.channel
+                } else {
+                    socket
+                };
                 let mut src = [0.0f32; 4];
                 for (i, ch) in ["r", "g", "b", "a"].iter().enumerate() {
                     let ch = *ch;
@@ -1388,7 +1532,8 @@ impl ModifierGraph {
                         factor: ctx.factor,
                         resolver: ctx.resolver,
                         channel: ch,
-                    };                    let mut sub_memo = HashMap::new();
+                    };
+                    let mut sub_memo = HashMap::new();
                     let mut sub_stack = HashSet::new();
                     src[i] = self
                         .resolve_input(node_id, "in", &sub, &mut sub_memo, &mut sub_stack)
@@ -1409,12 +1554,22 @@ impl ModifierGraph {
                     if c.to_node != node_id {
                         continue;
                     }
-                    let Some(i) = c.to_socket.strip_prefix('p').and_then(|s| s.parse::<usize>().ok()) else {
+                    let Some(i) = c
+                        .to_socket
+                        .strip_prefix('p')
+                        .and_then(|s| s.parse::<usize>().ok())
+                    else {
                         continue;
                     };
                     let mut pm = HashMap::new();
                     let mut ps = HashSet::new();
-                    let v = self.evaluate_node_output(&c.from_node, &c.from_socket, &pctx, &mut pm, &mut ps);
+                    let v = self.evaluate_node_output(
+                        &c.from_node,
+                        &c.from_socket,
+                        &pctx,
+                        &mut pm,
+                        &mut ps,
+                    );
                     if i < resolved.len() {
                         resolved[i] = v;
                     }
@@ -1436,7 +1591,11 @@ impl ModifierGraph {
                 // `for_graph`). CPU eval passes the color bus through
                 // byte-for-byte; running WGSL on CPU needs a naga-based
                 // interpreter. add when CPU-exact Wgsl export matters.
-                let chan = if socket == "value" { ctx.channel } else { socket };
+                let chan = if socket == "value" {
+                    ctx.channel
+                } else {
+                    socket
+                };
                 let mut src = [0.0f32; 4];
                 for (i, ch) in ["r", "g", "b", "a"].iter().enumerate() {
                     let ch = *ch;
@@ -1467,7 +1626,11 @@ impl ModifierGraph {
                 // Same GPU-only contract as Wgsl: sampling the source
                 // texture needs the raster pass; the CPU eval passes the
                 // color bus through (documented CPU/GPU divergence).
-                let chan = if socket == "value" { ctx.channel } else { socket };
+                let chan = if socket == "value" {
+                    ctx.channel
+                } else {
+                    socket
+                };
                 let mut src = [0.0f32; 4];
                 for (i, ch) in ["r", "g", "b", "a"].iter().enumerate() {
                     let ch = *ch;
@@ -1491,10 +1654,9 @@ impl ModifierGraph {
                     _ => src[3],
                 }
             }
-            NodeKind::Output => {
-                self.resolve_input(node_id, "result", ctx, memo, call_stack,)
-                    .unwrap_or(base_value)
-            }
+            NodeKind::Output => self
+                .resolve_input(node_id, "result", ctx, memo, call_stack)
+                .unwrap_or(base_value),
         };
 
         call_stack.remove(node_id);
@@ -1556,8 +1718,30 @@ mod tests {
         for (op, expected) in ops {
             let graph = ModifierGraph {
                 nodes: vec![
-                    ModifierNode::new("c1", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: 10.0, g: 0.0, b: 0.0, a: 1.0 }),
-                    ModifierNode::new("c2", 0.0, 50.0, NodeKind::Constant { mode: ConstantMode::Float, value: 5.0, g: 0.0, b: 0.0, a: 1.0 }),
+                    ModifierNode::new(
+                        "c1",
+                        0.0,
+                        0.0,
+                        NodeKind::Constant {
+                            mode: ConstantMode::Float,
+                            value: 10.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 1.0,
+                        },
+                    ),
+                    ModifierNode::new(
+                        "c2",
+                        0.0,
+                        50.0,
+                        NodeKind::Constant {
+                            mode: ConstantMode::Float,
+                            value: 5.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 1.0,
+                        },
+                    ),
                     ModifierNode::new("math", 100.0, 20.0, NodeKind::Math { op, default_b: 0.0 }),
                     ModifierNode::new("out", 200.0, 20.0, NodeKind::Output),
                 ],
@@ -1576,7 +1760,15 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("factor", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("lerp", 100.0, 0.0, NodeKind::Lerp { default_a: 10.0, default_b: 20.0 }),
+                ModifierNode::new(
+                    "lerp",
+                    100.0,
+                    0.0,
+                    NodeKind::Lerp {
+                        default_a: 10.0,
+                        default_b: 20.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1594,7 +1786,15 @@ mod tests {
         let graph_clamp = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("base", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("clamp", 100.0, 0.0, NodeKind::Clamp { min: 0.0, max: 100.0 }),
+                ModifierNode::new(
+                    "clamp",
+                    100.0,
+                    0.0,
+                    NodeKind::Clamp {
+                        min: 0.0,
+                        max: 100.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1609,7 +1809,17 @@ mod tests {
         let graph_remap = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("base", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("remap", 100.0, 0.0, NodeKind::Remap { in_min: 0.0, in_max: 10.0, out_min: 100.0, out_max: 200.0 }),
+                ModifierNode::new(
+                    "remap",
+                    100.0,
+                    0.0,
+                    NodeKind::Remap {
+                        in_min: 0.0,
+                        in_max: 10.0,
+                        out_min: 100.0,
+                        out_max: 200.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1627,7 +1837,15 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("factor", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("ss", 100.0, 0.0, NodeKind::Smoothstep { edge0: 0.0, edge1: 1.0 }),
+                ModifierNode::new(
+                    "ss",
+                    100.0,
+                    0.0,
+                    NodeKind::Smoothstep {
+                        edge0: 0.0,
+                        edge1: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1645,12 +1863,17 @@ mod tests {
         let graph_wave = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("factor", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("wave", 100.0, 0.0, NodeKind::Wave {
-                    wave_type: WaveType::Sine,
-                    frequency: 1.0,
-                    amplitude: 50.0,
-                    offset: 0.0,
-                }),
+                ModifierNode::new(
+                    "wave",
+                    100.0,
+                    0.0,
+                    NodeKind::Wave {
+                        wave_type: WaveType::Sine,
+                        frequency: 1.0,
+                        amplitude: 50.0,
+                        offset: 0.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1665,7 +1888,15 @@ mod tests {
         let graph_noise = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("factor", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("noise", 100.0, 0.0, NodeKind::Noise { frequency: 4.0, amplitude: 20.0 }),
+                ModifierNode::new(
+                    "noise",
+                    100.0,
+                    0.0,
+                    NodeKind::Noise {
+                        frequency: 4.0,
+                        amplitude: 20.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1702,8 +1933,24 @@ mod tests {
     fn test_cycle_protection() {
         let graph = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("n1", 0.0, 0.0, NodeKind::Math { op: MathOp::Add, default_b: 1.0 }),
-                ModifierNode::new("n2", 100.0, 0.0, NodeKind::Math { op: MathOp::Add, default_b: 1.0 }),
+                ModifierNode::new(
+                    "n1",
+                    0.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "n2",
+                    100.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -1763,8 +2010,27 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("addx", 40.0, 0.0, NodeKind::Math { op: MathOp::Add, default_b: 0.0 }),
-                ModifierNode::new("addc", 40.0, 60.0, NodeKind::Constant { mode: ConstantMode::Float, value: 25.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "addx",
+                    40.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "addc",
+                    40.0,
+                    60.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 25.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mk", 120.0, 0.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 220.0, 0.0, NodeKind::Output),
             ],
@@ -1783,13 +2049,36 @@ mod tests {
 
         // Rewire make.y via a subtract: only y is changed, x passes through.
         let mut g2 = graph.clone();
-        g2.connections.retain(|c| !(c.to_node == "mk" && c.to_socket == "x"));
-        g2.nodes.push(ModifierNode::new("c10", 60.0, 120.0, NodeKind::Constant { mode: ConstantMode::Float, value: 10.0, g: 0.0, b: 0.0, a: 1.0 }));
-        g2.nodes.push(ModifierNode::new("suby", 60.0, 180.0, NodeKind::Math { op: MathOp::Subtract, default_b: 0.0 }));
+        g2.connections
+            .retain(|c| !(c.to_node == "mk" && c.to_socket == "x"));
+        g2.nodes.push(ModifierNode::new(
+            "c10",
+            60.0,
+            120.0,
+            NodeKind::Constant {
+                mode: ConstantMode::Float,
+                value: 10.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            },
+        ));
+        g2.nodes.push(ModifierNode::new(
+            "suby",
+            60.0,
+            180.0,
+            NodeKind::Math {
+                op: MathOp::Subtract,
+                default_b: 0.0,
+            },
+        ));
         g2.connect("c10", "value", "suby", "b");
         g2.connect("suby", "result", "mk", "y");
         let (x, y) = g2.evaluate_vec2(100.0, 200.0, 0.5, &|_, _| 0.0);
-        assert!((x - 100.0).abs() < 1e-5, "unwired make channel defaults to comp.x, got {x}");
+        assert!(
+            (x - 100.0).abs() < 1e-5,
+            "unwired make channel defaults to comp.x, got {x}"
+        );
         assert!((y - 190.0).abs() < 1e-5, "wired make.y 200-10, got {y}");
     }
 
@@ -1824,8 +2113,24 @@ mod tests {
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
                 ModifierNode::new("brk", 60.0, 0.0, NodeKind::BreakVector { dims: 2 }),
                 ModifierNode::new("fac", 60.0, 120.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("mx", 130.0, 0.0, NodeKind::Math { op: MathOp::Multiply, default_b: 1.0 }),
-                ModifierNode::new("my", 130.0, 60.0, NodeKind::Math { op: MathOp::Multiply, default_b: 1.0 }),
+                ModifierNode::new(
+                    "mx",
+                    130.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "my",
+                    130.0,
+                    60.0,
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 1.0,
+                    },
+                ),
                 ModifierNode::new("mkp", 210.0, 30.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 290.0, 30.0, NodeKind::Output),
             ],
@@ -1858,7 +2163,10 @@ mod tests {
                     "mul",
                     120.0,
                     0.0,
-                    NodeKind::Math { op: MathOp::Multiply, default_b: 2.0 },
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 2.0,
+                    },
                 ),
                 ModifierNode::new("mkp", 210.0, 0.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 290.0, 0.0, NodeKind::Output),
@@ -1955,7 +2263,18 @@ mod tests {
     fn test_make_color_per_channel() {
         let graph = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("cc", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: 0.5, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "cc",
+                    0.0,
+                    0.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.5,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mk", 100.0, 0.0, NodeKind::MakeColor),
                 ModifierNode::new("out", 220.0, 0.0, NodeKind::Output),
             ],
@@ -2012,7 +2331,12 @@ mod tests {
             a: 1.0,
         });
         let fan = col.evaluate_color(0.0, 0.0, 0.0, 1.0, 0.5, &|_, _| 0.0);
-        assert!((fan[0] - 1.0).abs() < 1e-5 && (fan[1] - 0.0).abs() < 1e-5 && (fan[2] - 0.0).abs() < 1e-5 && (fan[3] - 1.0).abs() < 1e-5);
+        assert!(
+            (fan[0] - 1.0).abs() < 1e-5
+                && (fan[1] - 0.0).abs() < 1e-5
+                && (fan[2] - 0.0).abs() < 1e-5
+                && (fan[3] - 1.0).abs() < 1e-5
+        );
 
         // Int mode evaluates like Float.
         let int = graph_of(NodeKind::Constant {
@@ -2035,8 +2359,24 @@ mod tests {
         let vec_math = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("m2", 50.0, 0.0, NodeKind::Math { op: MathOp::Multiply, default_b: 2.0 }),
-                ModifierNode::new("a5", 50.0, 60.0, NodeKind::Math { op: MathOp::Add, default_b: 50.0 }),
+                ModifierNode::new(
+                    "m2",
+                    50.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 2.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "a5",
+                    50.0,
+                    60.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 50.0,
+                    },
+                ),
                 ModifierNode::new("mk", 140.0, 30.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 240.0, 30.0, NodeKind::Output),
             ],
@@ -2057,21 +2397,39 @@ mod tests {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
                 ModifierNode::new("red", 60.0, 60.0, NodeKind::MakeColor),
-                ModifierNode::new("one", 60.0, 120.0, NodeKind::Constant {
-                    mode: ConstantMode::Float,
-                    value: 1.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0,
-                }),
-                ModifierNode::new("w", 60.0, 180.0, NodeKind::Constant {
-                    mode: ConstantMode::Float,
-                    value: 0.25,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0,
-                }),
-                ModifierNode::new("lp", 140.0, 30.0, NodeKind::Lerp { default_a: 0.0, default_b: 1.0 }),
+                ModifierNode::new(
+                    "one",
+                    60.0,
+                    120.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 1.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "w",
+                    60.0,
+                    180.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.25,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "lp",
+                    140.0,
+                    30.0,
+                    NodeKind::Lerp {
+                        default_a: 0.0,
+                        default_b: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 30.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2085,7 +2443,11 @@ mod tests {
         // make.x wired: r = lerp(0, 1, 0.25) = 0.25; g/b/a channels unwired
         // on the make → pass through the per-channel base.
         let fan = color_lerp.evaluate_color(0.0, 0.0, 0.0, 1.0, 0.5, &|_, _| 0.0);
-        assert!((fan[0] - 0.25).abs() < 1e-5, "r lerp 0.25 → 0.25, got {}", fan[0]);
+        assert!(
+            (fan[0] - 0.25).abs() < 1e-5,
+            "r lerp 0.25 → 0.25, got {}",
+            fan[0]
+        );
         assert!((fan[1] - 0.0).abs() < 1e-5, "g passthrough");
         assert!((fan[2] - 0.0).abs() < 1e-5, "b passthrough");
         assert!((fan[3] - 1.0).abs() < 1e-5, "a passthrough");
@@ -2103,10 +2465,22 @@ mod tests {
             ],
         };
         let fan = clamped.evaluate_color(1.0, 0.75, 0.5, 1.0, 0.5, &|_, _| 0.0);
-        assert!((fan[0] - 0.5).abs() < 1e-5, "r clamped to 0.5, got {}", fan[0]);
-        assert!((fan[1] - 0.5).abs() < 1e-5, "g clamped to 0.5, got {}", fan[1]);
+        assert!(
+            (fan[0] - 0.5).abs() < 1e-5,
+            "r clamped to 0.5, got {}",
+            fan[0]
+        );
+        assert!(
+            (fan[1] - 0.5).abs() < 1e-5,
+            "g clamped to 0.5, got {}",
+            fan[1]
+        );
         assert!((fan[2] - 0.5).abs() < 1e-5, "b stays 0.5, got {}", fan[2]);
-        assert!((fan[3] - 0.5).abs() < 1e-5, "a clamped to 0.5, got {}", fan[3]);
+        assert!(
+            (fan[3] - 0.5).abs() < 1e-5,
+            "a clamped to 0.5, got {}",
+            fan[3]
+        );
     }
 
     #[test]
@@ -2116,15 +2490,39 @@ mod tests {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
                 ModifierNode::new("red", 60.0, 90.0, NodeKind::MakeColor),
-                ModifierNode::new("one", 60.0, 150.0, NodeKind::Constant {
-                    mode: ConstantMode::Float,
-                    value: 1.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 1.0,
-                }),
-                ModifierNode::new("mix", 140.0, 30.0, NodeKind::Blend { mode: GraphBlendMode::Linear, default_b: 0.0 }),
-                ModifierNode::new("w", 60.0, 200.0, NodeKind::Constant { mode: ConstantMode::Float, value: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "one",
+                    60.0,
+                    150.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 1.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "mix",
+                    140.0,
+                    30.0,
+                    NodeKind::Blend {
+                        mode: GraphBlendMode::Linear,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "w",
+                    60.0,
+                    200.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 1.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 30.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2147,8 +2545,27 @@ mod tests {
         let w_graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("half", 60.0, 140.0, NodeKind::Constant { mode: ConstantMode::Float, value: 0.5, g: 0.0, b: 0.0, a: 1.0 }),
-                ModifierNode::new("mix", 140.0, 30.0, NodeKind::Blend { mode: GraphBlendMode::Multiply, default_b: 2.0 }),
+                ModifierNode::new(
+                    "half",
+                    60.0,
+                    140.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.5,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "mix",
+                    140.0,
+                    30.0,
+                    NodeKind::Blend {
+                        mode: GraphBlendMode::Multiply,
+                        default_b: 2.0,
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 30.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2160,7 +2577,11 @@ mod tests {
         };
         let x = w_graph.evaluate_color(0.4, 0.4, 0.4, 0.4, 0.0, &|_, _| 0.0);
         // Multiply mixes toward the product a*b: 0.4 + (0.2 - 0.4) * 0.5 = 0.3.
-        assert!((x[0] - 0.3).abs() < 1e-5, "0.4 + (0.2-0.4)*0.5 = 0.3, got {}", x[0]);
+        assert!(
+            (x[0] - 0.3).abs() < 1e-5,
+            "0.4 + (0.2-0.4)*0.5 = 0.3, got {}",
+            x[0]
+        );
     }
 
     #[test]
@@ -2169,7 +2590,15 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("po", 120.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::Posterize, params: vec![2.0] }),
+                ModifierNode::new(
+                    "po",
+                    120.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Posterize,
+                        params: vec![2.0],
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2181,14 +2610,34 @@ mod tests {
         assert!(out[0] > 0.9, "r snaps 1, got {}", out[0]);
         assert!(out[1] < 0.1, "g snaps 0, got {}", out[1]);
         assert!(out[2] > 0.9, "b snaps 1, got {}", out[2]);
-        assert!((out[3] - 1.0).abs() < 1e-5, "alpha untouched, got {}", out[3]);
+        assert!(
+            (out[3] - 1.0).abs() < 1e-5,
+            "alpha untouched, got {}",
+            out[3]
+        );
 
         // Chained stock: Threshold then Posterize (nested color buses).
         let chain = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("th", 80.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::Threshold, params: vec![50.0, 0.0] }),
-                ModifierNode::new("po", 160.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::Posterize, params: vec![2.0] }),
+                ModifierNode::new(
+                    "th",
+                    80.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Threshold,
+                        params: vec![50.0, 0.0],
+                    },
+                ),
+                ModifierNode::new(
+                    "po",
+                    160.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Posterize,
+                        params: vec![2.0],
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2211,7 +2660,15 @@ mod tests {
         let stock = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("po", 120.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::Posterize, params: vec![] }),
+                ModifierNode::new(
+                    "po",
+                    120.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Posterize,
+                        params: vec![],
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2226,8 +2683,24 @@ mod tests {
         let mixed = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("math", 60.0, 90.0, NodeKind::Math { op: MathOp::Add, default_b: 0.0 }),
-                ModifierNode::new("mix", 140.0, 30.0, NodeKind::Blend { mode: GraphBlendMode::Linear, default_b: 0.0 }),
+                ModifierNode::new(
+                    "math",
+                    60.0,
+                    90.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "mix",
+                    140.0,
+                    30.0,
+                    NodeKind::Blend {
+                        mode: GraphBlendMode::Linear,
+                        default_b: 0.0,
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 30.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2242,7 +2715,15 @@ mod tests {
         let blurred = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("bb", 120.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::BoxBlur, params: vec![] }),
+                ModifierNode::new(
+                    "bb",
+                    120.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::BoxBlur,
+                        params: vec![],
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2258,7 +2739,15 @@ mod tests {
         let driven = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("dl", 60.0, 90.0, NodeKind::DriverLink { driver_layer_id: "L1".to_string(), driver_prop_path: "pos.y".to_string() }),
+                ModifierNode::new(
+                    "dl",
+                    60.0,
+                    90.0,
+                    NodeKind::DriverLink {
+                        driver_layer_id: "L1".to_string(),
+                        driver_prop_path: "pos.y".to_string(),
+                    },
+                ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("dl", "result", "out", "result")],
@@ -2272,8 +2761,24 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("blend", 100.0, 0.0, NodeKind::Blend { mode: GraphBlendMode::Screen, default_b: 0.4 }),
-                ModifierNode::new("po", 200.0, 0.0, NodeKind::StockOp { plugin: crate::StockPlugin::Posterize, params: vec![3.0, 5.0] }),
+                ModifierNode::new(
+                    "blend",
+                    100.0,
+                    0.0,
+                    NodeKind::Blend {
+                        mode: GraphBlendMode::Screen,
+                        default_b: 0.4,
+                    },
+                ),
+                ModifierNode::new(
+                    "po",
+                    200.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Posterize,
+                        params: vec![3.0, 5.0],
+                    },
+                ),
                 ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2309,10 +2814,7 @@ mod tests {
             ],
         };
         // Title + sockets: the body references no p0..p3, so none offered.
-        assert_eq!(
-            graph.get_node("wg").unwrap().kind.title(),
-            "Wgsl"
-        );
+        assert_eq!(graph.get_node("wg").unwrap().kind.title(), "Wgsl");
         assert_eq!(
             graph.get_node("wg").unwrap().kind.input_sockets(),
             vec!["color"]
@@ -2334,9 +2836,14 @@ mod tests {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
                 // The shader would tint everything red on the GPU...
-                ModifierNode::new("wg", 120.0, 0.0, NodeKind::Wgsl {
-                    code: "return vec4(1.0, 0.0, 0.0, 1.0);".to_string(),
-                }),
+                ModifierNode::new(
+                    "wg",
+                    120.0,
+                    0.0,
+                    NodeKind::Wgsl {
+                        code: "return vec4(1.0, 0.0, 0.0, 1.0);".to_string(),
+                    },
+                ),
                 ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2354,16 +2861,22 @@ mod tests {
     fn test_wgsl_param_sockets_derive_from_code_usage() {
         // Every referenced pN gets a socket, in fixed order; the palette
         // default ("return color;") offers none.
-        let kind = NodeKind::Wgsl { code: "let s = p2 * 0.5; return color * s + p0;".to_string() };
+        let kind = NodeKind::Wgsl {
+            code: "let s = p2 * 0.5; return color * s + p0;".to_string(),
+        };
         assert_eq!(kind.input_sockets(), vec!["color", "p0", "p2"]);
 
         // Identifier boundaries: p10 must not light up p1, and p-nested
         // names (xparam1, a_p2) are identifiers, not our params.
-        let tricky = NodeKind::Wgsl { code: "let q = p10 + xparam1 + a_p2; return color * q;".to_string() };
+        let tricky = NodeKind::Wgsl {
+            code: "let q = p10 + xparam1 + a_p2; return color * q;".to_string(),
+        };
         assert_eq!(tricky.input_sockets(), vec!["color"]);
 
         // A pN exactly at the code edges still counts.
-        let edges = NodeKind::Wgsl { code: "p3 * color".to_string() };
+        let edges = NodeKind::Wgsl {
+            code: "p3 * color".to_string(),
+        };
         assert_eq!(edges.input_sockets(), vec!["color", "p3"]);
     }
 
@@ -2377,15 +2890,28 @@ mod tests {
         }
         let mk = |code: &str, x: f32| ModifierGraph {
             nodes: vec![
-                ModifierNode::new("wg", x, 0.0, NodeKind::Wgsl { code: code.to_string() }),
+                ModifierNode::new(
+                    "wg",
+                    x,
+                    0.0,
+                    NodeKind::Wgsl {
+                        code: code.to_string(),
+                    },
+                ),
                 ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("wg", "value", "out", "result")],
         };
         // Same semantics, different positions (node drag) -> same key.
-        assert_eq!(key(&mk("return color;", 0.0)), key(&mk("return color;", 999.0)));
+        assert_eq!(
+            key(&mk("return color;", 0.0)),
+            key(&mk("return color;", 999.0))
+        );
         // Different shader code or connectivity -> different key.
-        assert_ne!(key(&mk("return color;", 0.0)), key(&mk("return color * 0.5;", 0.0)));
+        assert_ne!(
+            key(&mk("return color;", 0.0)),
+            key(&mk("return color * 0.5;", 0.0))
+        );
         let mut changed = mk("return color;", 0.0);
         changed.connections.clear();
         assert_ne!(key(&mk("return color;", 0.0)), key(&changed));
@@ -2405,13 +2931,22 @@ mod tests {
                     "k",
                     0.0,
                     80.0,
-                    NodeKind::Constant { mode: ConstantMode::Float, value: 10.0, g: 0.0, b: 0.0, a: 1.0 },
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 10.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
                 ),
                 ModifierNode::new(
                     "th",
                     120.0,
                     0.0,
-                    NodeKind::StockOp { plugin: StockPlugin::Threshold, params: vec![90.0, 10.0] },
+                    NodeKind::StockOp {
+                        plugin: StockPlugin::Threshold,
+                        params: vec![90.0, 10.0],
+                    },
                 ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
@@ -2447,7 +2982,10 @@ mod tests {
                     "po",
                     0.0,
                     0.0,
-                    NodeKind::StockOp { plugin: StockPlugin::Posterize, params: vec![3.0] },
+                    NodeKind::StockOp {
+                        plugin: StockPlugin::Posterize,
+                        params: vec![3.0],
+                    },
                 ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
@@ -2459,8 +2997,12 @@ mod tests {
             [0.0, 0.0, 0.0, 0.0]
         );
         // Wire Content and the same white passes through.
-        graph.nodes.insert(0, ModifierNode::new("in", 0.0, 80.0, NodeKind::BaseValueIn));
-        graph.connections.push(NodeConnection::new("in", "value", "po", "in"));
+        graph
+            .nodes
+            .insert(0, ModifierNode::new("in", 0.0, 80.0, NodeKind::BaseValueIn));
+        graph
+            .connections
+            .push(NodeConnection::new("in", "value", "po", "in"));
         assert_eq!(
             graph.evaluate_color(1.0, 1.0, 1.0, 1.0, 0.0, &resolver),
             [1.0, 1.0, 1.0, 1.0]
@@ -2479,21 +3021,49 @@ mod tests {
             0.0
         }
         // Sockets + titles. Every numeric field is also a drivable input.
-        assert_eq!(NodeKind::Transform { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0 }.title(), "Transform");
         assert_eq!(
-            NodeKind::Transform { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0 }.input_sockets(),
+            NodeKind::Transform {
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+                rotation: 0.0
+            }
+            .title(),
+            "Transform"
+        );
+        assert_eq!(
+            NodeKind::Transform {
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+                rotation: 0.0
+            }
+            .input_sockets(),
             vec!["x", "y", "scale", "rotation"]
         );
         assert_eq!(
-            NodeKind::Tile { repeat_x: 2.0, repeat_y: 2.0 }.input_sockets(),
+            NodeKind::Tile {
+                repeat_x: 2.0,
+                repeat_y: 2.0
+            }
+            .input_sockets(),
             vec!["repeat_x", "repeat_y"]
         );
         assert_eq!(
-            NodeKind::Glow { radius: 0.05, intensity: 1.0 }.input_sockets(),
+            NodeKind::Glow {
+                radius: 0.05,
+                intensity: 1.0
+            }
+            .input_sockets(),
             vec!["color", "radius", "intensity"]
         );
         assert_eq!(
-            NodeKind::Bloom { threshold: 0.7, radius: 0.05, intensity: 1.0 }.input_sockets(),
+            NodeKind::Bloom {
+                threshold: 0.7,
+                radius: 0.05,
+                intensity: 1.0
+            }
+            .input_sockets(),
             vec!["color", "threshold", "radius", "intensity"]
         );
         // GPU-twinable (color-clean) and CPU passes the bus through
@@ -2501,8 +3071,24 @@ mod tests {
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("glow", 120.0, 0.0, NodeKind::Glow { radius: 0.05, intensity: 2.0 }),
-                ModifierNode::new("tile", 240.0, 0.0, NodeKind::Tile { repeat_x: 3.0, repeat_y: 3.0 }),
+                ModifierNode::new(
+                    "glow",
+                    120.0,
+                    0.0,
+                    NodeKind::Glow {
+                        radius: 0.05,
+                        intensity: 2.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "tile",
+                    240.0,
+                    0.0,
+                    NodeKind::Tile {
+                        repeat_x: 3.0,
+                        repeat_y: 3.0,
+                    },
+                ),
                 ModifierNode::new("out", 360.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2518,7 +3104,12 @@ mod tests {
         let json = r#"{"nodes":[{"id":"t","title":"Transform","pos_x":0,"pos_y":0,"kind":{"type":"transform"}},{"id":"o","title":"Output","pos_x":0,"pos_y":0,"kind":{"type":"output"}}],"connections":[]}"#;
         let back: ModifierGraph = serde_json::from_str(json).unwrap();
         match &back.get_node("t").unwrap().kind {
-            NodeKind::Transform { x, y, scale, rotation } => {
+            NodeKind::Transform {
+                x,
+                y,
+                scale,
+                rotation,
+            } => {
                 assert_eq!((*x, *y, *scale, *rotation), (0.0, 0.0, 1.0, 0.0));
             }
             other => panic!("wrong kind: {other:?}"),

@@ -17,6 +17,7 @@ pub mod path;
 pub mod plugin;
 pub mod project;
 pub mod property;
+pub mod puppet;
 pub mod shader;
 pub mod shader_interp;
 pub mod stock;
@@ -25,7 +26,6 @@ pub mod trace;
 pub mod transform;
 pub mod vec2;
 pub mod warp;
-pub mod puppet;
 pub mod widget;
 
 // Re-export primary types at crate root for ergonomic use
@@ -36,36 +36,49 @@ pub use clock::{
 };
 pub use color::Color;
 pub use composition::Composition;
-pub use effect::{Effect, EffectType, GlowBlend, RimMode, TextSplitBy, TextSplitEasing, TextSplitOrder, TileCell, TileMode};
+pub use effect::{
+    Effect, EffectType, GlowBlend, RimMode, TextSplitBy, TextSplitEasing, TextSplitOrder, TileCell,
+    TileMode,
+};
 pub use error::{ColorError, ProjectError, TimeCodeError, ValidationError};
 pub use frame_rate::FrameRate;
 pub use keyframe::{
     evaluate_cubic_bezier, evaluate_keyframe_track, interpolate_keyframes, Extrapolation,
     Interpolate, Keyframe, KeyframeInterpolation, KeyframeTangent,
 };
-pub use layer::{FillGradient, GradientStop, GradientType, Layer, LayerSource, NullGizmo, PropertyLink, ShapeType, TextAlign};
+pub use layer::{
+    FillGradient, GradientStop, GradientType, Layer, LayerSource, NullGizmo, PropertyLink,
+    ShapeType, TextAlign,
+};
 pub use marker::Marker;
 pub use mask::{Mask, MaskMode, MaskShapeKind};
 pub use matte::TrackMatteMode;
-pub use modifier::{ConstantMode, MathOp, ModifierGraph, ModifierNode, NodeConnection, NodeKind, WaveType};
-pub use ofx::{ofx_in_category, ofx_lookup, OfxCategory, OfxEffectDescriptor, OfxParamDescriptor, OFX_SUITE};
-pub use path::{Path, PathBooleanOp, PathPoint, PathPointKind, ProfilePoint, sample_tone_curve, sample_width_profile};
+pub use modifier::{
+    ConstantMode, MathOp, ModifierGraph, ModifierNode, NodeConnection, NodeKind, WaveType,
+};
+pub use ofx::{
+    ofx_in_category, ofx_lookup, OfxCategory, OfxEffectDescriptor, OfxParamDescriptor, OFX_SUITE,
+};
+pub use path::{
+    sample_tone_curve, sample_width_profile, Path, PathBooleanOp, PathPoint, PathPointKind,
+    ProfilePoint,
+};
 pub use plugin::{InstalledEffect, OfxBundle, PluginRegistry};
-pub use trace::{AutoTraceOptions, TraceChannel, TraceRange, TracedContour};
 pub use project::{Project, ProjectSettings, CURRENT_FORMAT_VERSION};
 pub use property::{
     de_opt_property_or_value, de_property_or_value, de_vec_property_or_value, Property,
 };
+pub use puppet::{PuppetDeform, PuppetPin};
 pub use shader::{
     parse_shader_meta, parse_shader_params, ShaderParam, ShaderParamType, ShaderParamValue,
 };
 pub use stock::StockPlugin;
 pub use stock::{stock_color_slots, stock_default_color, stock_default_params, stock_from_id};
 pub use timecode::{drop_frame_smpte_to_frame, frame_to_drop_frame_smpte, TimeCode};
+pub use trace::{AutoTraceOptions, TraceChannel, TraceRange, TracedContour};
 pub use transform::Transform;
 pub use vec2::Vec2;
 pub use warp::{WarpPin, WARP_GRID, WARP_PIN_COUNT};
-pub use puppet::{PuppetDeform, PuppetPin};
 pub use widget::{ParamMeta, PropDecl, PropValue, WidgetKind};
 
 #[cfg(test)]
@@ -362,7 +375,9 @@ mod tests {
         assert_eq!(*transform.rotation, 0.0);
         assert!(transform.is_default());
 
-        transform.position.set_value(Vec2::new(1920.0 / 2.0, 1080.0 / 2.0));
+        transform
+            .position
+            .set_value(Vec2::new(1920.0 / 2.0, 1080.0 / 2.0));
         transform.rotation.set_value(45.0);
         assert!(!transform.is_default());
 
@@ -379,7 +394,11 @@ mod tests {
         assert!(asset1.is_image());
         assert_eq!(asset1.asset_type, AssetType::Image);
 
-        let asset2 = Asset::from_path("asset_bg", "Background Video", PathBuf::from("media/clip.mp4"));
+        let asset2 = Asset::from_path(
+            "asset_bg",
+            "Background Video",
+            PathBuf::from("media/clip.mp4"),
+        );
         assert!(asset2.is_video());
         assert_eq!(asset2.asset_type, AssetType::Video);
 
@@ -387,7 +406,12 @@ mod tests {
         project.add_asset(asset2).unwrap();
 
         // Adding duplicate asset ID errors
-        let duplicate = Asset::new("asset_logo", "Dup", PathBuf::from("dup.png"), AssetType::Image);
+        let duplicate = Asset::new(
+            "asset_logo",
+            "Dup",
+            PathBuf::from("dup.png"),
+            AssetType::Image,
+        );
         assert!(matches!(
             project.add_asset(duplicate),
             Err(ValidationError::DuplicateAssetId(..))
@@ -542,7 +566,16 @@ mod tests {
         let vid = Layer::video("v", "Video", "asset_2", tc0, tc0, tc100);
         assert!(matches!(vid.source, LayerSource::Video { .. }));
 
-        let txt = Layer::text("t", "Text", "Sample", "Arial", 32.0, Color::WHITE, tc0, tc100);
+        let txt = Layer::text(
+            "t",
+            "Text",
+            "Sample",
+            "Arial",
+            32.0,
+            Color::WHITE,
+            tc0,
+            tc100,
+        );
         assert!(matches!(txt.source, LayerSource::Text { .. }));
 
         let shape = Layer::shape(
@@ -570,7 +603,10 @@ mod tests {
         assert!(matches!(shape.source, LayerSource::Shape { .. }));
 
         let nested = Layer::nested_composition("nc", "PreComp", "comp_sub", tc0, tc100);
-        assert!(matches!(nested.source, LayerSource::NestedComposition { .. }));
+        assert!(matches!(
+            nested.source,
+            LayerSource::NestedComposition { .. }
+        ));
 
         let proc = Layer::procedural("p", "Fractal Noise", "fractal_noise", tc0, tc100);
         assert!(matches!(proc.source, LayerSource::Procedural { .. }));
@@ -579,8 +615,8 @@ mod tests {
     #[test]
     fn test_markers_on_compositions_and_layers() {
         let mut comp = Composition::hd_1080p_30fps("comp_m", "Marker Comp", 10.0);
-        let m1 = Marker::new("m1", TimeCode::from_frames(30, 30.0), "Beat drop")
-            .with_color(Color::RED);
+        let m1 =
+            Marker::new("m1", TimeCode::from_frames(30, 30.0), "Beat drop").with_color(Color::RED);
         let m2 = Marker::new("m2", TimeCode::from_frames(90, 30.0), "Transition")
             .with_duration(TimeCode::from_frames(15, 30.0));
 
@@ -611,7 +647,10 @@ mod tests {
 
         assert_eq!(BlendMode::from_name("multiply"), Some(BlendMode::Multiply));
         assert_eq!(BlendMode::from_name("SCREEN"), Some(BlendMode::Screen));
-        assert_eq!(BlendMode::from_name("Color Dodge"), Some(BlendMode::ColorDodge));
+        assert_eq!(
+            BlendMode::from_name("Color Dodge"),
+            Some(BlendMode::ColorDodge)
+        );
         assert_eq!(BlendMode::from_name("invalid_mode"), None);
     }
 
@@ -755,7 +794,8 @@ mod tests {
         project.add_composition(comp_0).unwrap();
 
         for i in 1..DEPTH {
-            let mut comp = Composition::hd_1080p_30fps(format!("comp_{i}"), format!("Comp {i}"), 5.0);
+            let mut comp =
+                Composition::hd_1080p_30fps(format!("comp_{i}"), format!("Comp {i}"), 5.0);
             comp.add_layer(Layer::nested_composition(
                 format!("nested_in_{i}"),
                 format!("Nested Ref {i}"),
@@ -857,14 +897,36 @@ mod tests {
         assert!(vid.is_video());
         assert_eq!(vid.source.type_name(), "Video");
 
-        let txt = Layer::text("txt", "Text", "Hello", "Roboto", 24.0, Color::WHITE, tc0, tc100);
+        let txt = Layer::text(
+            "txt",
+            "Text",
+            "Hello",
+            "Roboto",
+            24.0,
+            Color::WHITE,
+            tc0,
+            tc100,
+        );
         assert!(txt.is_text());
         assert_eq!(txt.source.type_name(), "Text");
 
         let shape = Layer::shape(
             "shp",
             "Shape",
-            ShapeType::Path { path_data: "M 0 0 L 10 10".to_string(), fill: Property::new("Fill", Color::WHITE), fill_gradient: None, stroke: Property::new("Stroke", Color::TRANSPARENT), stroke_width: Property::new("Stroke Width", 2.0), line_cap: "round".to_string(), line_join: "round".to_string(), stroke_position: "center".to_string(), dash: Property::new("Dash", 0.0), dash_gap: Property::new("Dash Gap", 0.0), dash_offset: Property::new("Dash Offset", 0.0), width_profile: Vec::new() },
+            ShapeType::Path {
+                path_data: "M 0 0 L 10 10".to_string(),
+                fill: Property::new("Fill", Color::WHITE),
+                fill_gradient: None,
+                stroke: Property::new("Stroke", Color::TRANSPARENT),
+                stroke_width: Property::new("Stroke Width", 2.0),
+                line_cap: "round".to_string(),
+                line_join: "round".to_string(),
+                stroke_position: "center".to_string(),
+                dash: Property::new("Dash", 0.0),
+                dash_gap: Property::new("Dash Gap", 0.0),
+                dash_offset: Property::new("Dash Offset", 0.0),
+                width_profile: Vec::new(),
+            },
             tc0,
             tc100,
         );
@@ -882,7 +944,8 @@ mod tests {
 
     #[test]
     fn test_asset_font_vector_and_project_layer_search() {
-        let font_asset = Asset::from_path("font_1", "Inter Font", PathBuf::from("fonts/inter.woff2"));
+        let font_asset =
+            Asset::from_path("font_1", "Inter Font", PathBuf::from("fonts/inter.woff2"));
         assert!(font_asset.is_font());
 
         let svg_asset = Asset::from_path("svg_1", "Icon", PathBuf::from("icons/logo.svg"));
@@ -892,8 +955,24 @@ mod tests {
         let mut comp1 = Composition::hd_1080p_30fps("c1", "Comp 1", 5.0);
         let mut comp2 = Composition::hd_1080p_30fps("c2", "Comp 2", 5.0);
 
-        let l1 = Layer::solid("l1", "L1", Color::RED, 10, 10, TimeCode::zero(30.0), TimeCode::from_frames(10, 30.0));
-        let l2 = Layer::solid("l2", "L2", Color::BLUE, 10, 10, TimeCode::zero(30.0), TimeCode::from_frames(10, 30.0));
+        let l1 = Layer::solid(
+            "l1",
+            "L1",
+            Color::RED,
+            10,
+            10,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(10, 30.0),
+        );
+        let l2 = Layer::solid(
+            "l2",
+            "L2",
+            Color::BLUE,
+            10,
+            10,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(10, 30.0),
+        );
 
         comp1.add_layer(l1).unwrap();
         comp2.add_layer(l2).unwrap();
@@ -937,12 +1016,17 @@ mod tests {
         project.add_asset(asset).unwrap();
 
         // Serialize to JSON
-        let json_str = project.to_json_pretty().expect("Failed to serialize project");
+        let json_str = project
+            .to_json_pretty()
+            .expect("Failed to serialize project");
 
         // Parse as generic JSON Value to verify Section 16 schema keys
         let v: serde_json::Value = serde_json::from_str(&json_str).expect("Valid JSON");
         assert_eq!(v["format_version"], 1);
-        assert!(v["project"].is_object(), "Top-level 'project' object missing");
+        assert!(
+            v["project"].is_object(),
+            "Top-level 'project' object missing"
+        );
         assert_eq!(v["project"]["id"], "proj_motion_01");
         assert_eq!(v["project"]["name"], "Neon Intro Sequence");
         assert!(v["compositions"].is_array(), "'compositions' array missing");
@@ -999,7 +1083,16 @@ mod tests {
         let l_vid = Layer::video("l_vid", "Video Layer", "a_vid", tc0, tc0, tc300);
 
         // Layer 4: Text
-        let mut l_text = Layer::text("l_text", "Text Layer", "Dynamic Title", "Helvetica", 72.0, Color::WHITE, tc0, tc300);
+        let mut l_text = Layer::text(
+            "l_text",
+            "Text Layer",
+            "Dynamic Title",
+            "Helvetica",
+            72.0,
+            Color::WHITE,
+            tc0,
+            tc300,
+        );
         l_text.blend_mode = BlendMode::Overlay;
 
         // Layer 5: Shape (Rectangle)
@@ -1074,11 +1167,13 @@ mod tests {
         );
 
         // Layer 8: Nested Composition
-        let mut l_nested = Layer::nested_composition("l_nested", "PreComp Layer", "comp_sub", tc0, tc300);
+        let mut l_nested =
+            Layer::nested_composition("l_nested", "PreComp Layer", "comp_sub", tc0, tc300);
         l_nested.set_parent(Some("l_solid"));
 
         // Layer 9: Procedural
-        let mut l_proc = Layer::procedural("l_proc", "Noise Generator", "simplex_noise", tc0, tc300);
+        let mut l_proc =
+            Layer::procedural("l_proc", "Noise Generator", "simplex_noise", tc0, tc300);
         l_proc.opacity.set_value(75.0);
         l_proc.blend_mode = BlendMode::Screen;
 
@@ -1105,7 +1200,10 @@ mod tests {
         // Verify specific values
         let restored_main = deserialized.get_composition("comp_main").unwrap();
         assert_eq!(restored_main.layers.len(), 9);
-        assert_eq!(restored_main.layers[7].parent_id.as_deref(), Some("l_solid"));
+        assert_eq!(
+            restored_main.layers[7].parent_id.as_deref(),
+            Some("l_solid")
+        );
         assert_eq!(restored_main.layers[3].blend_mode, BlendMode::Overlay);
         assert_eq!(restored_main.layers[8].blend_mode, BlendMode::Screen);
         assert_eq!(*restored_main.layers[8].opacity, 75.0);
@@ -1172,14 +1270,22 @@ mod tests {
     #[test]
     fn test_project_file_save_and_load_roundtrip() {
         let temp_dir = std::env::temp_dir();
-        let temp_file = temp_dir.join(format!("test_project_{}.json", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let temp_file = temp_dir.join(format!(
+            "test_project_{}.json",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
 
         let mut project = Project::new("proj_io_test", "File IO Verification");
         let comp = Composition::hd_1080p_30fps("comp_file", "File Comp", 2.0);
         project.add_composition(comp).unwrap();
 
         // Save to file
-        project.save_to_file(&temp_file).expect("Save to file succeeds");
+        project
+            .save_to_file(&temp_file)
+            .expect("Save to file succeeds");
 
         // Load from file
         let loaded = Project::load_from_file(&temp_file).expect("Load from file succeeds");
@@ -1209,8 +1315,16 @@ mod tests {
         let l_matte = Layer::solid("l_src", "Matte Source", Color::WHITE, 200, 200, tc0, tc100)
             .with_solo(true);
 
-        let l_masked = Layer::solid("l_target", "Masked Layer", Color::RED, 1920, 1080, tc0, tc100)
-            .with_matte(TrackMatteMode::AlphaInverted, Some("l_src"));
+        let l_masked = Layer::solid(
+            "l_target",
+            "Masked Layer",
+            Color::RED,
+            1920,
+            1080,
+            tc0,
+            tc100,
+        )
+        .with_matte(TrackMatteMode::AlphaInverted, Some("l_src"));
 
         comp.add_layer(l_matte).unwrap();
         comp.add_layer(l_masked).unwrap();
@@ -1286,16 +1400,34 @@ mod tests {
         let kfs = vec![k0, k1, k2];
 
         // Before 1.0s, value must hold at 10.0
-        assert_eq!(evaluate_keyframe_track(&kfs, 0.0, &0.0, Extrapolation::Hold, Extrapolation::Hold), 10.0);
-        assert_eq!(evaluate_keyframe_track(&kfs, 0.5, &0.0, Extrapolation::Hold, Extrapolation::Hold), 10.0);
-        assert_eq!(evaluate_keyframe_track(&kfs, 0.999, &0.0, Extrapolation::Hold, Extrapolation::Hold), 10.0);
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 0.0, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            10.0
+        );
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 0.5, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            10.0
+        );
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 0.999, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            10.0
+        );
 
         // Exactly at 1.0s, value steps to 20.0
-        assert_eq!(evaluate_keyframe_track(&kfs, 1.0, &0.0, Extrapolation::Hold, Extrapolation::Hold), 20.0);
-        assert_eq!(evaluate_keyframe_track(&kfs, 1.5, &0.0, Extrapolation::Hold, Extrapolation::Hold), 20.0);
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 1.0, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            20.0
+        );
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 1.5, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            20.0
+        );
 
         // Exactly at 2.0s, value steps to 30.0
-        assert_eq!(evaluate_keyframe_track(&kfs, 2.0, &0.0, Extrapolation::Hold, Extrapolation::Hold), 30.0);
+        assert_eq!(
+            evaluate_keyframe_track(&kfs, 2.0, &0.0, Extrapolation::Hold, Extrapolation::Hold),
+            30.0
+        );
 
         // Linear keyframes: [0s: 0.0] -> [1s: 100.0]
         let lin0 = Keyframe::linear(t0, 0.0f32);
@@ -1303,13 +1435,31 @@ mod tests {
         let lin_kfs = vec![lin0, lin1];
 
         // Exact intermediate points and arbitrary floating-point times
-        let v_mid = evaluate_keyframe_track(&lin_kfs, 0.5, &0.0, Extrapolation::Hold, Extrapolation::Hold);
+        let v_mid = evaluate_keyframe_track(
+            &lin_kfs,
+            0.5,
+            &0.0,
+            Extrapolation::Hold,
+            Extrapolation::Hold,
+        );
         assert!((v_mid - 50.0).abs() < 1e-5);
 
-        let v_quarter = evaluate_keyframe_track(&lin_kfs, 0.25, &0.0, Extrapolation::Hold, Extrapolation::Hold);
+        let v_quarter = evaluate_keyframe_track(
+            &lin_kfs,
+            0.25,
+            &0.0,
+            Extrapolation::Hold,
+            Extrapolation::Hold,
+        );
         assert!((v_quarter - 25.0).abs() < 1e-5);
 
-        let v_arb = evaluate_keyframe_track(&lin_kfs, 0.732, &0.0, Extrapolation::Hold, Extrapolation::Hold);
+        let v_arb = evaluate_keyframe_track(
+            &lin_kfs,
+            0.732,
+            &0.0,
+            Extrapolation::Hold,
+            Extrapolation::Hold,
+        );
         assert!((v_arb - 73.2).abs() < 1e-4);
     }
 
@@ -1342,7 +1492,10 @@ mod tests {
 
         // Slow finish (t = 0.8 must be significantly greater than 0.8)
         let slow_finish = evaluate_cubic_bezier(0.8, ease_out, ease_in);
-        assert!(slow_finish > 0.85, "Expected slow finish, got {slow_finish}");
+        assert!(
+            slow_finish > 0.85,
+            "Expected slow finish, got {slow_finish}"
+        );
 
         // Interpolate keyframes with Bezier
         let fps = 30.0;
@@ -1375,28 +1528,49 @@ mod tests {
         let kfs = vec![k0, k1];
 
         // 1. Hold Extrapolation
-        let pre_hold = evaluate_keyframe_track(&kfs, 0.0, &0.0, Extrapolation::Hold, Extrapolation::Hold);
+        let pre_hold =
+            evaluate_keyframe_track(&kfs, 0.0, &0.0, Extrapolation::Hold, Extrapolation::Hold);
         assert_eq!(pre_hold, 100.0);
-        let post_hold = evaluate_keyframe_track(&kfs, 5.0, &0.0, Extrapolation::Hold, Extrapolation::Hold);
+        let post_hold =
+            evaluate_keyframe_track(&kfs, 5.0, &0.0, Extrapolation::Hold, Extrapolation::Hold);
         assert_eq!(post_hold, 300.0);
 
         // 2. Linear Extrapolation
         // At t = 0.0s (1.0s before k0), value should project to 100 - (1.0 * 100) = 0.0
-        let pre_lin = evaluate_keyframe_track(&kfs, 0.0, &0.0, Extrapolation::Linear, Extrapolation::Linear);
+        let pre_lin = evaluate_keyframe_track(
+            &kfs,
+            0.0,
+            &0.0,
+            Extrapolation::Linear,
+            Extrapolation::Linear,
+        );
         assert!((pre_lin - 0.0).abs() < 1e-4);
 
         // At t = 4.0s (1.0s after k1), value should project to 300 + (1.0 * 100) = 400.0
-        let post_lin = evaluate_keyframe_track(&kfs, 4.0, &0.0, Extrapolation::Linear, Extrapolation::Linear);
+        let post_lin = evaluate_keyframe_track(
+            &kfs,
+            4.0,
+            &0.0,
+            Extrapolation::Linear,
+            Extrapolation::Linear,
+        );
         assert!((post_lin - 400.0).abs() < 1e-4);
 
         // 3. Cycle Extrapolation (Duration 2.0s, span [1.0, 3.0])
         // t = 3.5s -> wraps to 1.5s -> value 150.0
-        let cycle_val = evaluate_keyframe_track(&kfs, 3.5, &0.0, Extrapolation::Cycle, Extrapolation::Cycle);
+        let cycle_val =
+            evaluate_keyframe_track(&kfs, 3.5, &0.0, Extrapolation::Cycle, Extrapolation::Cycle);
         assert!((cycle_val - 150.0).abs() < 1e-3);
 
         // 4. PingPong Extrapolation
         // t = 4.0s -> 1.0s past end in first reflection -> moves from 300 back towards 100 -> value 200.0
-        let pingpong_val = evaluate_keyframe_track(&kfs, 4.0, &0.0, Extrapolation::PingPong, Extrapolation::PingPong);
+        let pingpong_val = evaluate_keyframe_track(
+            &kfs,
+            4.0,
+            &0.0,
+            Extrapolation::PingPong,
+            Extrapolation::PingPong,
+        );
         assert!((pingpong_val - 200.0).abs() < 1e-3);
     }
 
@@ -1492,9 +1666,18 @@ mod tests {
         let restored: Property<f32> = serde_json::from_str(&json).expect("Deserialize property");
         assert_eq!(prop, restored);
         assert_eq!(restored.keyframe_count(), 3);
-        assert_eq!(restored.keyframes()[0].interpolation, KeyframeInterpolation::Bezier);
-        assert_eq!(restored.keyframes()[1].interpolation, KeyframeInterpolation::Hold);
-        assert_eq!(restored.keyframes()[2].interpolation, KeyframeInterpolation::Linear);
+        assert_eq!(
+            restored.keyframes()[0].interpolation,
+            KeyframeInterpolation::Bezier
+        );
+        assert_eq!(
+            restored.keyframes()[1].interpolation,
+            KeyframeInterpolation::Hold
+        );
+        assert_eq!(
+            restored.keyframes()[2].interpolation,
+            KeyframeInterpolation::Linear
+        );
 
         // Backward compatibility: JSON with NO keyframes field deserializes into empty keyframes
         let legacy_json = r#"{
@@ -1503,7 +1686,8 @@ mod tests {
             "default_value": 100.0,
             "animated": false
         }"#;
-        let legacy_prop: Property<f32> = serde_json::from_str(legacy_json).expect("Deserialize legacy property");
+        let legacy_prop: Property<f32> =
+            serde_json::from_str(legacy_json).expect("Deserialize legacy property");
         assert_eq!(legacy_prop.name(), "Legacy Scale");
         assert_eq!(*legacy_prop, 100.0);
         assert!(legacy_prop.keyframes.is_empty());
@@ -1597,7 +1781,9 @@ mod tests {
             let tc_zero = TimeCode::from_frames(0, fps).with_drop_frame(is_drop);
             assert_eq!(tc_zero.to_timecode_str(), "00:00:00:00");
             assert_eq!(
-                TimeCode::from_timecode_str("00:00:00:00", fps).unwrap().frames(),
+                TimeCode::from_timecode_str("00:00:00:00", fps)
+                    .unwrap()
+                    .frames(),
                 0
             );
 
@@ -1606,7 +1792,9 @@ mod tests {
             let tc_1s = TimeCode::from_frames(frames_1s, fps).with_drop_frame(is_drop);
             assert_eq!(tc_1s.to_timecode_str(), "00:00:01:00");
             assert_eq!(
-                TimeCode::from_timecode_str("00:00:01:00", fps).unwrap().frames(),
+                TimeCode::from_timecode_str("00:00:01:00", fps)
+                    .unwrap()
+                    .frames(),
                 frames_1s
             );
 
@@ -1634,57 +1822,112 @@ mod tests {
         // Frame 0: 00;00;00;00
         let tc0 = TimeCode::from_frames(0, fps).with_drop_frame(true);
         assert_eq!(tc0.to_timecode_str(), "00:00:00;00");
-        assert_eq!(TimeCode::from_timecode_str("00:00:00;00", fps).unwrap().frames(), 0);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:00:00;00", fps)
+                .unwrap()
+                .frames(),
+            0
+        );
 
         // Frame 1799 (59 seconds, frame 29)
         let tc_1799 = TimeCode::from_frames(1799, fps).with_drop_frame(true);
         assert_eq!(tc_1799.to_timecode_str(), "00:00:59;29");
-        assert_eq!(TimeCode::from_timecode_str("00:00:59;29", fps).unwrap().frames(), 1799);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:00:59;29", fps)
+                .unwrap()
+                .frames(),
+            1799
+        );
 
         // Frame 1800: minute 1 mark! Drops frames 0 and 1, jumps directly to 00;01;00;02
         let tc_1800 = TimeCode::from_frames(1800, fps).with_drop_frame(true);
         assert_eq!(tc_1800.to_timecode_str(), "00:01:00;02");
-        assert_eq!(TimeCode::from_timecode_str("00:01:00;02", fps).unwrap().frames(), 1800);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:01:00;02", fps)
+                .unwrap()
+                .frames(),
+            1800
+        );
 
         // Frame 1801: 00;01;00;03
         let tc_1801 = TimeCode::from_frames(1801, fps).with_drop_frame(true);
         assert_eq!(tc_1801.to_timecode_str(), "00:01:00;03");
-        assert_eq!(TimeCode::from_timecode_str("00:01:00;03", fps).unwrap().frames(), 1801);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:01:00;03", fps)
+                .unwrap()
+                .frames(),
+            1801
+        );
 
         // Frame 3597: minute 1, 59 seconds, frame 29
         let tc_3597 = TimeCode::from_frames(3597, fps).with_drop_frame(true);
         assert_eq!(tc_3597.to_timecode_str(), "00:01:59;29");
-        assert_eq!(TimeCode::from_timecode_str("00:01:59;29", fps).unwrap().frames(), 3597);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:01:59;29", fps)
+                .unwrap()
+                .frames(),
+            3597
+        );
 
         // Frame 3598: minute 2 mark! Drops frames 0 and 1, jumps to 00;02;00;02
         let tc_3598 = TimeCode::from_frames(3598, fps).with_drop_frame(true);
         assert_eq!(tc_3598.to_timecode_str(), "00:02:00;02");
-        assert_eq!(TimeCode::from_timecode_str("00:02:00;02", fps).unwrap().frames(), 3598);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:02:00;02", fps)
+                .unwrap()
+                .frames(),
+            3598
+        );
 
         // Frame 17981: minute 9, 59 seconds, frame 29
         let tc_17981 = TimeCode::from_frames(17981, fps).with_drop_frame(true);
         assert_eq!(tc_17981.to_timecode_str(), "00:09:59;29");
-        assert_eq!(TimeCode::from_timecode_str("00:09:59;29", fps).unwrap().frames(), 17981);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:09:59;29", fps)
+                .unwrap()
+                .frames(),
+            17981
+        );
 
         // Frame 17982: minute 10 mark! Every 10th minute frames are NOT dropped!
         let tc_17982 = TimeCode::from_frames(17982, fps).with_drop_frame(true);
         assert_eq!(tc_17982.to_timecode_str(), "00:10:00;00");
-        assert_eq!(TimeCode::from_timecode_str("00:10:00;00", fps).unwrap().frames(), 17982);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:10:00;00", fps)
+                .unwrap()
+                .frames(),
+            17982
+        );
 
         // Frame 17983: 00;10;00;01 (present at minute 10!)
         let tc_17983 = TimeCode::from_frames(17983, fps).with_drop_frame(true);
         assert_eq!(tc_17983.to_timecode_str(), "00:10:00;01");
-        assert_eq!(TimeCode::from_timecode_str("00:10:00;01", fps).unwrap().frames(), 17983);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:10:00;01", fps)
+                .unwrap()
+                .frames(),
+            17983
+        );
 
         // Frame 17984: 00;10;00;02
         let tc_17984 = TimeCode::from_frames(17984, fps).with_drop_frame(true);
         assert_eq!(tc_17984.to_timecode_str(), "00:10:00;02");
-        assert_eq!(TimeCode::from_timecode_str("00:10:00;02", fps).unwrap().frames(), 17984);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:10:00;02", fps)
+                .unwrap()
+                .frames(),
+            17984
+        );
 
         // 1-hour mark: 6 * 17982 = 107892 frames -> 01;00;00;00 (minute 60 is a multiple of 10)
         let tc_1hour = TimeCode::from_frames(107892, fps).with_drop_frame(true);
         assert_eq!(tc_1hour.to_timecode_str(), "01:00:00;00");
-        assert_eq!(TimeCode::from_timecode_str("01:00:00;00", fps).unwrap().frames(), 107892);
+        assert_eq!(
+            TimeCode::from_timecode_str("01:00:00;00", fps)
+                .unwrap()
+                .frames(),
+            107892
+        );
     }
 
     #[test]
@@ -1694,37 +1937,72 @@ mod tests {
         // Frame 0: 00;00;00;00
         let tc0 = TimeCode::from_frames(0, fps).with_drop_frame(true);
         assert_eq!(tc0.to_timecode_str(), "00:00:00;00");
-        assert_eq!(TimeCode::from_timecode_str("00:00:00;00", fps).unwrap().frames(), 0);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:00:00;00", fps)
+                .unwrap()
+                .frames(),
+            0
+        );
 
         // Frame 3599 (59 seconds, frame 59)
         let tc_3599 = TimeCode::from_frames(3599, fps).with_drop_frame(true);
         assert_eq!(tc_3599.to_timecode_str(), "00:00:59;59");
-        assert_eq!(TimeCode::from_timecode_str("00:00:59;59", fps).unwrap().frames(), 3599);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:00:59;59", fps)
+                .unwrap()
+                .frames(),
+            3599
+        );
 
         // Frame 3600: minute 1 mark! Drops frames 0, 1, 2, 3 -> jumps directly to 00;01;00;04
         let tc_3600 = TimeCode::from_frames(3600, fps).with_drop_frame(true);
         assert_eq!(tc_3600.to_timecode_str(), "00:01:00;04");
-        assert_eq!(TimeCode::from_timecode_str("00:01:00;04", fps).unwrap().frames(), 3600);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:01:00;04", fps)
+                .unwrap()
+                .frames(),
+            3600
+        );
 
         // Frame 3601: 00;01;00;05
         let tc_3601 = TimeCode::from_frames(3601, fps).with_drop_frame(true);
         assert_eq!(tc_3601.to_timecode_str(), "00:01:00;05");
-        assert_eq!(TimeCode::from_timecode_str("00:01:00;05", fps).unwrap().frames(), 3601);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:01:00;05", fps)
+                .unwrap()
+                .frames(),
+            3601
+        );
 
         // Frame 35964: minute 10 mark at 59.94 DF! Not dropped!
         let tc_35964 = TimeCode::from_frames(35964, fps).with_drop_frame(true);
         assert_eq!(tc_35964.to_timecode_str(), "00:10:00;00");
-        assert_eq!(TimeCode::from_timecode_str("00:10:00;00", fps).unwrap().frames(), 35964);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:10:00;00", fps)
+                .unwrap()
+                .frames(),
+            35964
+        );
 
         // Frame 35965: 00;10;00;01 (present at minute 10!)
         let tc_35965 = TimeCode::from_frames(35965, fps).with_drop_frame(true);
         assert_eq!(tc_35965.to_timecode_str(), "00:10:00;01");
-        assert_eq!(TimeCode::from_timecode_str("00:10:00;01", fps).unwrap().frames(), 35965);
+        assert_eq!(
+            TimeCode::from_timecode_str("00:10:00;01", fps)
+                .unwrap()
+                .frames(),
+            35965
+        );
 
         // 1-hour mark: 6 * 35964 = 215784 frames
         let tc_1hour = TimeCode::from_frames(215784, fps).with_drop_frame(true);
         assert_eq!(tc_1hour.to_timecode_str(), "01:00:00;00");
-        assert_eq!(TimeCode::from_timecode_str("01:00:00;00", fps).unwrap().frames(), 215784);
+        assert_eq!(
+            TimeCode::from_timecode_str("01:00:00;00", fps)
+                .unwrap()
+                .frames(),
+            215784
+        );
     }
 
     #[test]
@@ -1764,7 +2042,10 @@ mod tests {
         assert!(matches!(dropped_colon, Err(TimeCodeError::DroppedFrame(_))));
 
         let dropped_colon_1 = TimeCode::from_smpte("00:01:00:01", df_rate);
-        assert!(matches!(dropped_colon_1, Err(TimeCodeError::DroppedFrame(_))));
+        assert!(matches!(
+            dropped_colon_1,
+            Err(TimeCodeError::DroppedFrame(_))
+        ));
 
         // Valid frame after drop parsed via colon syntax must produce frame 1800
         let parsed_first_valid = TimeCode::from_smpte("00:01:00:02", df_rate).unwrap();
@@ -1787,7 +2068,10 @@ mod tests {
         ));
 
         // WorkArea::new and set_work_area typed ValidationError
-        let wa_err = WorkArea::new(TimeCode::from_frames(100, 30.0), TimeCode::from_frames(50, 30.0));
+        let wa_err = WorkArea::new(
+            TimeCode::from_frames(100, 30.0),
+            TimeCode::from_frames(50, 30.0),
+        );
         assert!(matches!(
             wa_err,
             Err(ValidationError::InvalidWorkArea {
@@ -1797,7 +2081,10 @@ mod tests {
         ));
 
         let mut clock = PlaybackClock::default();
-        let set_wa_err = clock.set_work_area(TimeCode::from_frames(100, 30.0), TimeCode::from_frames(50, 30.0));
+        let set_wa_err = clock.set_work_area(
+            TimeCode::from_frames(100, 30.0),
+            TimeCode::from_frames(50, 30.0),
+        );
         assert!(matches!(
             set_wa_err,
             Err(ValidationError::InvalidWorkArea {
@@ -1814,7 +2101,10 @@ mod tests {
             let (hh, mm, ss, ff) = frame_to_drop_frame_smpte(frame, 30, 2);
             let back = drop_frame_smpte_to_frame(hh as i64, mm as i64, ss as i64, ff as i64, 30, 2)
                 .unwrap_or_else(|e| panic!("frame {frame} failed reverse conversion: {e}"));
-            assert_eq!(back, frame, "Frame mismatch at frame {frame} -> ({hh}:{mm}:{ss};{ff})");
+            assert_eq!(
+                back, frame,
+                "Frame mismatch at frame {frame} -> ({hh}:{mm}:{ss};{ff})"
+            );
         }
 
         // Full 10-minute cycle for 59.94 DF: all 35,964 frames must be 100% bijective
@@ -1822,7 +2112,10 @@ mod tests {
             let (hh, mm, ss, ff) = frame_to_drop_frame_smpte(frame, 60, 4);
             let back = drop_frame_smpte_to_frame(hh as i64, mm as i64, ss as i64, ff as i64, 60, 4)
                 .unwrap_or_else(|e| panic!("frame {frame} (59.94) failed reverse conversion: {e}"));
-            assert_eq!(back, frame, "59.94 Frame mismatch at frame {frame} -> ({hh}:{mm}:{ss};{ff})");
+            assert_eq!(
+                back, frame,
+                "59.94 Frame mismatch at frame {frame} -> ({hh}:{mm}:{ss};{ff})"
+            );
         }
     }
 
@@ -1922,7 +2215,7 @@ mod tests {
         // Reverse looping
         clock.set_speed(-1.0);
         clock.seek_frame(32); // 2 frames past in_point
-        // Advance 5 frames in reverse -> passes in_point (30) by 3 frames -> wraps to out_point (90) - 3 = 87
+                              // Advance 5 frames in reverse -> passes in_point (30) by 3 frames -> wraps to out_point (90) - 3 = 87
         let dt_5_frames = std::time::Duration::from_nanos(5 * 33_333_333);
         let res_rev = clock.tick(dt_5_frames);
         assert!(res_rev.looped);
@@ -1965,7 +2258,10 @@ mod tests {
         // Must complete instantaneously in O(1) time without looping or freezing.
         let mut clock = PlaybackClock::new(FrameRate::FPS_30, TimeCode::from_frames(300, 30.0));
         clock
-            .set_work_area(TimeCode::from_frames(10, 30.0), TimeCode::from_frames(12, 30.0))
+            .set_work_area(
+                TimeCode::from_frames(10, 30.0),
+                TimeCode::from_frames(12, 30.0),
+            )
             .unwrap();
         clock.set_loop_mode(LoopMode::PingPong);
         clock.seek_frame(10);
@@ -2038,7 +2334,10 @@ mod tests {
 
         // Work area 30..90
         clock
-            .set_work_area(TimeCode::from_frames(30, 30.0), TimeCode::from_frames(90, 30.0))
+            .set_work_area(
+                TimeCode::from_frames(30, 30.0),
+                TimeCode::from_frames(90, 30.0),
+            )
             .unwrap();
 
         // Step next frame
@@ -2086,8 +2385,16 @@ mod tests {
         let mut comp = Composition::hd_1080p_30fps("comp_clock", "Clock Test Comp", 10.0);
 
         // Add 2 composition markers
-        comp.add_marker(Marker::new("m1", TimeCode::from_frames(30, 30.0), "Marker 1"));
-        comp.add_marker(Marker::new("m2", TimeCode::from_frames(90, 30.0), "Marker 2"));
+        comp.add_marker(Marker::new(
+            "m1",
+            TimeCode::from_frames(30, 30.0),
+            "Marker 1",
+        ));
+        comp.add_marker(Marker::new(
+            "m2",
+            TimeCode::from_frames(90, 30.0),
+            "Marker 2",
+        ));
 
         // Add Layer 1 with opacity keyframes
         let mut layer1 = Layer::solid(
@@ -2099,9 +2406,15 @@ mod tests {
             TimeCode::from_frames(0, 30.0),
             TimeCode::from_frames(300, 30.0),
         );
-        layer1.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(10, 30.0), 0.0));
-        layer1.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(45, 30.0), 100.0));
-        layer1.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(120, 30.0), 50.0));
+        layer1
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(10, 30.0), 0.0));
+        layer1
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(45, 30.0), 100.0));
+        layer1
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(120, 30.0), 50.0));
 
         // Add Layer 2 with position keyframes and a layer marker
         let mut layer2 = Layer::solid(
@@ -2125,7 +2438,11 @@ mod tests {
             TimeCode::from_frames(100, 30.0),
             Vec2::new(200.0, 200.0),
         ));
-        layer2.add_marker(Marker::new("m_layer", TimeCode::from_frames(75, 30.0), "Layer Marker"));
+        layer2.add_marker(Marker::new(
+            "m_layer",
+            TimeCode::from_frames(75, 30.0),
+            "Layer Marker",
+        ));
 
         comp.add_layer(layer1).unwrap();
         comp.add_layer(layer2).unwrap();
@@ -2200,7 +2517,15 @@ mod tests {
     fn test_layer_effects_crud_and_serialization() {
         let tc0 = TimeCode::from_frames(0, 30.0);
         let tc100 = TimeCode::from_frames(100, 30.0);
-        let mut layer = Layer::solid("layer_fx", "Effects Layer", Color::RED, 1920, 1080, tc0, tc100);
+        let mut layer = Layer::solid(
+            "layer_fx",
+            "Effects Layer",
+            Color::RED,
+            1920,
+            1080,
+            tc0,
+            tc100,
+        );
         assert!(!layer.has_effects());
 
         // 1. Create Gaussian Blur
@@ -2243,7 +2568,9 @@ mod tests {
         // Test mutation
         let retrieved_mut = layer.get_effect_mut("fx_blur").expect("found blur mut");
         retrieved_mut.nudge_param("radius", 10.0);
-        if let EffectType::GaussianBlur { radius } = &layer.get_effect("fx_blur").unwrap().effect_type {
+        if let EffectType::GaussianBlur { radius } =
+            &layer.get_effect("fx_blur").unwrap().effect_type
+        {
             assert_eq!(radius.value, 35.0);
         } else {
             panic!("Expected GaussianBlur");

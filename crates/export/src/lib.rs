@@ -91,11 +91,23 @@ pub struct ExportJob {
 }
 impl ExportJob {
     pub fn for_comp(a: impl Into<String>, b: ExportFormat, c: PathBuf) -> Self {
-        Self { comp_id: a.into(), format: b, output: c,
-            start_frame: None, end_frame: None, gif_max_side: 640, gif_fps: 15.0 }
+        Self {
+            comp_id: a.into(),
+            format: b,
+            output: c,
+            start_frame: None,
+            end_frame: None,
+            gif_max_side: 640,
+            gif_fps: 15.0,
+        }
     }
-    pub fn range(&self, p: &Project) -> Result<(Composition, u32, u32, i64, i64, f64), ExportError> {
-        let comp = p.get_composition(&self.comp_id).cloned()
+    pub fn range(
+        &self,
+        p: &Project,
+    ) -> Result<(Composition, u32, u32, i64, i64, f64), ExportError> {
+        let comp = p
+            .get_composition(&self.comp_id)
+            .cloned()
             .ok_or_else(|| ExportError::UnknownComposition(self.comp_id.clone()))?;
         if comp.width == 0 || comp.height == 0 {
             return Err(ExportError::BadDimensions(comp.width, comp.height));
@@ -108,7 +120,11 @@ impl ExportJob {
         }
         let w = comp.width;
         let h = comp.height;
-        let fps = if comp.frame_rate > 0.0 { comp.frame_rate } else { 30.0 };
+        let fps = if comp.frame_rate > 0.0 {
+            comp.frame_rate
+        } else {
+            30.0
+        };
         Ok((comp, w, h, s, e, fps))
     }
 }
@@ -123,34 +139,59 @@ pub struct ExportResult {
     pub note: Option<String>,
     pub fallback: Option<PathBuf>,
 }
+/// Search PATH for an executable file name (e.g. "ffmpeg.exe").
+pub fn find_on_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|ps| {
+        std::env::split_paths(&ps).find_map(|d| {
+            let q = d.join(name);
+            if q.is_file() {
+                Some(q)
+            } else {
+                None
+            }
+        })
+    })
+}
+
 pub fn find_ffmpeg() -> Option<PathBuf> {
     if let Ok(v) = std::env::var("FFMPEG_PATH") {
         let b = PathBuf::from(v);
-        if b.is_file() { return Some(b); }
+        if b.is_file() {
+            return Some(b);
+        }
     }
-    let n = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
-    std::env::var_os("PATH").and_then(|ps| {
-        std::env::split_paths(&ps).find_map(|d| {
-            let q = d.join(n);
-            if q.is_file() { Some(q) } else { None }
-        })
+    find_on_path(if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
     })
 }
 fn png(p: &Path, w: u32, h: u32, b: &[u8]) -> Result<(), ExportError> {
     if let Some(par) = p.parent() {
-        if !par.as_os_str().is_empty() { std::fs::create_dir_all(par)?; }
+        if !par.as_os_str().is_empty() {
+            std::fs::create_dir_all(par)?;
+        }
     }
-    image::save_buffer(p, b, w, h, image::ColorType::Rgba8).map_err(|e| ExportError::Image(e.to_string()))
+    image::save_buffer(p, b, w, h, image::ColorType::Rgba8)
+        .map_err(|e| ExportError::Image(e.to_string()))
 }
 fn stem_of(j: &ExportJob) -> String {
-    j.output.file_stem().and_then(|s| s.to_str()).unwrap_or("frame").to_string()
+    j.output
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("frame")
+        .to_string()
 }
 fn seqdir_of(j: &ExportJob) -> PathBuf {
     let p = &j.output;
     if p.exists() && p.is_dir() {
         return p.clone();
     }
-    let em = p.extension().and_then(|x| x.to_str()).unwrap_or("zz").to_lowercase();
+    let em = p
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or("zz")
+        .to_lowercase();
     if em == "mp4" || em == "webm" || em == "gif" || em == "png" {
         let st = stem_of(j);
         if let Some(par) = p.parent() {
@@ -162,13 +203,40 @@ fn seqdir_of(j: &ExportJob) -> PathBuf {
     }
     p.clone()
 }
+/// Remove stem_NNNNN.png leftovers from a previous export into dir
+/// so a shorter re-export (or ffmpeg's %05d mux pattern, which reads
+/// every frame in the folder) never picks up stale frames.
+fn clear_stale_frames(dir: &Path, stem: &str) {
+    let prefix = format!("{stem}_");
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for e in entries.flatten() {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            let digits = name
+                .strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(".png"))
+                .unwrap_or("");
+            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
 fn withext_of(p: &Path, e: &str) -> PathBuf {
     match p.extension().and_then(|x| x.to_str()) {
         Some(c) if c.eq_ignore_ascii_case(e) => p.to_path_buf(),
         _ => p.with_extension(e),
     }
 }
-fn mux_one(ff: &Path, dir: &Path, st: &str, fps: f64, mv: &Path, webm: bool) -> Result<(), ExportError> {
+fn mux_one(
+    ff: &Path,
+    dir: &Path,
+    st: &str,
+    fps: f64,
+    mv: &Path,
+    webm: bool,
+) -> Result<(), ExportError> {
     let pat = dir.join(st.to_owned() + "_%05d.png");
     let rate = if fps > 0.0 { fps } else { 30.0 };
     let mut c = std::process::Command::new(ff);
@@ -201,13 +269,22 @@ pub fn render_job(
 ) -> Result<ExportResult, ExportError> {
     let (cp, w, h, s, e, fps) = j.range(p)?;
     let total = (e - s + 1).max(1) as usize;
-    let rep = |d: usize| { if let Some(c) = pg { c(d, total); } };
+    let rep = |d: usize| {
+        if let Some(c) = pg {
+            c(d, total);
+        }
+    };
     if j.format == ExportFormat::PngStill {
         let tc = TimeCode::from_frames(s, cp.frame_rate);
         let b = f(s, tc, w, h).map_err(|x| ExportError::FrameFailed(s, x))?;
         png(&j.output, w, h, &b)?;
         rep(total);
-        return Ok(ExportResult { primary: j.output.clone(), frames: 1, note: None, fallback: None });
+        return Ok(ExportResult {
+            primary: j.output.clone(),
+            frames: 1,
+            note: None,
+            fallback: None,
+        });
     }
     if j.format == ExportFormat::Gif {
         let mx = j.gif_max_side.clamp(64, 2048).max(1);
@@ -217,10 +294,15 @@ pub fn render_job(
         let want = if j.gif_fps > 0.0 { j.gif_fps } else { 15.0 };
         let step = ((fps / want).round() as i64).max(1);
         let path = withext_of(&j.output, "gif");
-        if let Some(par) = path.parent() { if !par.as_os_str().is_empty() { std::fs::create_dir_all(par)?; } }
+        if let Some(par) = path.parent() {
+            if !par.as_os_str().is_empty() {
+                std::fs::create_dir_all(par)?;
+            }
+        }
         let file = std::fs::File::create(&path)?;
         let mut enc = image::codecs::gif::GifEncoder::new_with_speed(file, 10);
-        enc.set_repeat(image::codecs::gif::Repeat::Infinite).map_err(|x| ExportError::Image(x.to_string()))?;
+        enc.set_repeat(image::codecs::gif::Repeat::Infinite)
+            .map_err(|x| ExportError::Image(x.to_string()))?;
         let mut done = 0usize;
         let mut fr = s;
         while fr <= e {
@@ -245,19 +327,30 @@ pub fn render_job(
             } else {
                 b.clone()
             };
-            let img = image::RgbaImage::from_raw(gw, gh, sm).ok_or_else(|| ExportError::Image("gif".into()))?;
-            let dl = ((step.max(1) as f64 / fps.max(1.0) * 100.0).round().clamp(2.0, 200.0)) as u32;
-            let fr2 = image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(dl * 10, 1));
-            enc.encode_frame(fr2).map_err(|x| ExportError::Image(x.to_string()))?;
+            let img = image::RgbaImage::from_raw(gw, gh, sm)
+                .ok_or_else(|| ExportError::Image("gif".into()))?;
+            let dl = ((step.max(1) as f64 / fps.max(1.0) * 100.0)
+                .round()
+                .clamp(2.0, 200.0)) as u32;
+            let fr2 =
+                image::Frame::from_parts(img, 0, 0, image::Delay::from_numer_denom_ms(dl * 10, 1));
+            enc.encode_frame(fr2)
+                .map_err(|x| ExportError::Image(x.to_string()))?;
             done += 1;
             rep(done);
             fr += step.max(1);
         }
-        return Ok(ExportResult { primary: path, frames: done, note: None, fallback: None });
+        return Ok(ExportResult {
+            primary: path,
+            frames: done,
+            note: None,
+            fallback: None,
+        });
     }
     let dir = seqdir_of(j);
     std::fs::create_dir_all(&dir)?;
     let st = stem_of(j);
+    clear_stale_frames(&dir, &st);
     let mut done = 0usize;
     let mut fr = s;
     while fr <= e {
@@ -271,18 +364,45 @@ pub fn render_job(
         fr += 1;
     }
     if j.format == ExportFormat::PngSequence {
-        return Ok(ExportResult { primary: dir, frames: done, note: None, fallback: None });
+        return Ok(ExportResult {
+            primary: dir,
+            frames: done,
+            note: None,
+            fallback: None,
+        });
     }
     let mv = withext_of(&j.output, j.format.extension());
-    if let Some(par) = mv.parent() { if !par.as_os_str().is_empty() { std::fs::create_dir_all(par)?; } }
+    if let Some(par) = mv.parent() {
+        if !par.as_os_str().is_empty() {
+            std::fs::create_dir_all(par)?;
+        }
+    }
     match find_ffmpeg() {
         Some(ff) => {
             let webm = j.format == ExportFormat::WebM;
             mux_one(&ff, &dir, &st, fps, &mv, webm)?;
-            Ok(ExportResult { primary: mv, frames: done, note: None, fallback: None })
+            // The frame folder was only mux staging: drop the PNGs (and
+            // the derived "_seq" dir itself, now that it is empty).
+            clear_stale_frames(&dir, &st);
+            if dir
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().ends_with("_seq"))
+            {
+                let _ = std::fs::remove_dir(&dir);
+            }
+            Ok(ExportResult {
+                primary: mv,
+                frames: done,
+                note: None,
+                fallback: None,
+            })
         }
-        None => Ok(ExportResult { primary: dir.clone(), frames: done,
-            note: Some("ffmpeg missing".into()), fallback: Some(dir) })
+        None => Ok(ExportResult {
+            primary: dir.clone(),
+            frames: done,
+            note: Some("ffmpeg missing".into()),
+            fallback: Some(dir),
+        }),
     }
 }
 
@@ -393,7 +513,10 @@ mod tests {
             withext_of(Path::new("a/b.mov"), "mp4"),
             PathBuf::from("a/b.mp4")
         );
-        assert_eq!(withext_of(Path::new("a/b"), "gif"), PathBuf::from("a/b.gif"));
+        assert_eq!(
+            withext_of(Path::new("a/b"), "gif"),
+            PathBuf::from("a/b.gif")
+        );
     }
 
     #[test]
@@ -449,6 +572,33 @@ mod tests {
     }
 
     #[test]
+    fn renders_png_sequence_drops_stale_frames_from_previous_export() {
+        let p = test_project(10);
+        let dir = tmp_dir("stale");
+        let out = dir.join("clip");
+        std::fs::create_dir_all(&out).expect("seq dir");
+        // A longer previous export left frame 7 behind; an unrelated
+        // file in the same folder must survive untouched.
+        std::fs::write(out.join("clip_00007.png"), b"stale").expect("seed stale");
+        std::fs::write(out.join("notes.txt"), b"keep").expect("seed notes");
+        let job = ExportJob {
+            comp_id: "comp_export".into(),
+            format: ExportFormat::PngSequence,
+            output: out.clone(),
+            start_frame: Some(0),
+            end_frame: Some(1),
+            gif_max_side: 640,
+            gif_fps: 15.0,
+        };
+        let res = render_job(&p, &job, frame_fn, None).expect("sequence render");
+        assert_eq!(res.frames, 2);
+        assert!(!out.join("clip_00007.png").exists(), "stale frame removed");
+        assert!(out.join("notes.txt").exists(), "unrelated file kept");
+        assert!(out.join("clip_00001.png").exists());
+        assert!(out.join("clip_00002.png").exists());
+    }
+
+    #[test]
     fn renders_animated_gif_and_reports_progress() {
         let p = test_project(10);
         let dir = tmp_dir("gif");
@@ -473,8 +623,15 @@ mod tests {
         assert!(std::fs::metadata(&res.primary).unwrap().len() > 0);
         let log = seen.lock().unwrap();
         assert!(!log.is_empty(), "progress callback fired");
-        assert_eq!(log.last().unwrap().0, 5, "final progress is the frame count");
-        assert!(log.windows(2).all(|w| w[0].0 <= w[1].0), "progress is monotonic");
+        assert_eq!(
+            log.last().unwrap().0,
+            5,
+            "final progress is the frame count"
+        );
+        assert!(
+            log.windows(2).all(|w| w[0].0 <= w[1].0),
+            "progress is monotonic"
+        );
     }
 
     #[test]

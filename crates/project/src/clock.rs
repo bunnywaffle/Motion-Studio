@@ -86,15 +86,24 @@ impl WorkArea {
                 out_point_frames: out_point.frames(),
             });
         }
-        Ok(Self { in_point, out_point })
+        Ok(Self {
+            in_point,
+            out_point,
+        })
     }
 
     /// Create a work area span, automatically swapping if in_point > out_point.
     pub fn from_span(a: TimeCode, b: TimeCode) -> Self {
         if a.frames() <= b.frames() {
-            Self { in_point: a, out_point: b }
+            Self {
+                in_point: a,
+                out_point: b,
+            }
         } else {
-            Self { in_point: b, out_point: a }
+            Self {
+                in_point: b,
+                out_point: a,
+            }
         }
     }
 
@@ -578,7 +587,11 @@ impl PlaybackClock {
     // --- Work Area Controls ---
 
     /// Set work area bounds. Validates `in_point <= out_point`.
-    pub fn set_work_area(&mut self, in_point: TimeCode, out_point: TimeCode) -> Result<(), ValidationError> {
+    pub fn set_work_area(
+        &mut self,
+        in_point: TimeCode,
+        out_point: TimeCode,
+    ) -> Result<(), ValidationError> {
         let wa = WorkArea::new(in_point, out_point)?;
         self.work_area = wa;
         Ok(())
@@ -644,8 +657,12 @@ impl PlaybackClock {
         };
         self.position_nanos += dt_nanos;
 
-        let in_nanos = self.frame_rate.frame_to_nanos(self.work_area.in_point.frames());
-        let out_nanos = self.frame_rate.frame_to_nanos(self.work_area.out_point.frames());
+        let in_nanos = self
+            .frame_rate
+            .frame_to_nanos(self.work_area.in_point.frames());
+        let out_nanos = self
+            .frame_rate
+            .frame_to_nanos(self.work_area.out_point.frames());
         let span_nanos = out_nanos - in_nanos;
 
         if span_nanos <= 0 {

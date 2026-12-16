@@ -22,10 +22,7 @@ pub const WARP_GRID_MAX: usize = 8;
 /// Resolve animated grid dims to clamped integer sides (single rule for
 /// raster, overlay, and evaluation).
 pub fn grid_dims(cols: f32, rows: f32) -> (usize, usize) {
-    let clamp_side = |v: f32| {
-        (v.round() as usize)
-            .clamp(WARP_GRID_MIN, WARP_GRID_MAX)
-    };
+    let clamp_side = |v: f32| (v.round() as usize).clamp(WARP_GRID_MIN, WARP_GRID_MAX);
     (clamp_side(cols), clamp_side(rows))
 }
 
@@ -52,7 +49,14 @@ impl WarpPin {
 
 /// Rest position of pin (`col`, `row`) inside a content box with `origin`
 /// (layer-local) and `size` (content dims) over a `cols` x `rows` grid.
-pub fn pin_base(col: usize, row: usize, cols: usize, rows: usize, origin: Vec2, size: Vec2) -> Vec2 {
+pub fn pin_base(
+    col: usize,
+    row: usize,
+    cols: usize,
+    rows: usize,
+    origin: Vec2,
+    size: Vec2,
+) -> Vec2 {
     let (cols, rows) = (cols.max(2), rows.max(2));
     Vec2::new(
         origin.x + col.min(cols - 1) as f32 / (cols - 1) as f32 * size.x,
@@ -73,8 +77,7 @@ pub fn pin_index(col: usize, row: usize, cols: usize, rows: usize) -> usize {
 /// entries behave as identity.
 pub fn sample_offset(pins: &[WarpPin], cols: usize, rows: usize, u: f32, v: f32) -> (f32, f32) {
     let at = |col: usize, row: usize| -> (f32, f32) {
-        pins
-            .get(pin_index(col, row, cols, rows))
+        pins.get(pin_index(col, row, cols, rows))
             .map(|p| (p.dx, p.dy))
             .unwrap_or((0.0, 0.0))
     };
@@ -101,9 +104,8 @@ pub fn sample_offset(pins: &[WarpPin], cols: usize, rows: usize, u: f32, v: f32)
 
 /// Largest absolute pin offset (bounds growth for render boxes).
 pub fn max_offset(pins: &[WarpPin]) -> f32 {
-    pins.iter().fold(0.0f32, |m, p| {
-        m.max(p.dx.abs()).max(p.dy.abs())
-    })
+    pins.iter()
+        .fold(0.0f32, |m, p| m.max(p.dx.abs()).max(p.dy.abs()))
 }
 
 #[cfg(test)]

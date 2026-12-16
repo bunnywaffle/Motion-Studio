@@ -6,7 +6,7 @@
 //! `renderer::effect_filters`. All three agree on param order (descriptor
 //! index) — see the parity notes on each kernel.
 
-use super::buffer::{FloatBuf, blur_buffer};
+use super::buffer::{blur_buffer, FloatBuf};
 use super::effects::RasterFx;
 use super::pixel::Px;
 use compositor::fx::stock_p;
@@ -14,7 +14,11 @@ use project::{Color, StockPlugin};
 
 /// Snapshot a buffer for read-while-write kernels.
 fn snap(buf: &FloatBuf) -> FloatBuf {
-    FloatBuf { w: buf.w, h: buf.h, px: buf.px.clone() }
+    FloatBuf {
+        w: buf.w,
+        h: buf.h,
+        px: buf.px.clone(),
+    }
 }
 
 /// Resample `buf` through an inverse map: `f(x, y)` returns the source
@@ -67,7 +71,12 @@ pub fn box_blur(buf: &mut FloatBuf, radius: f32) {
     };
     for y in 0..h {
         for x in 0..w {
-            let (x0, y0, x1, y1) = (x as i32 - r, y as i32 - r, x as i32 + r + 1, y as i32 + r + 1);
+            let (x0, y0, x1, y1) = (
+                x as i32 - r,
+                y as i32 - r,
+                x as i32 + r + 1,
+                y as i32 + r + 1,
+            );
             let a = at(x0, y0);
             let b = at(x1, y0);
             let c = at(x0, y1);
@@ -105,7 +114,12 @@ pub fn dir_blur(buf: &mut FloatBuf, angle_deg: f32, length: f32) {
                 acc.a += s.a;
             }
             let n = taps as f32;
-            buf.px[(y * buf.w + x) as usize] = Px { r: acc.r / n, g: acc.g / n, b: acc.b / n, a: acc.a / n };
+            buf.px[(y * buf.w + x) as usize] = Px {
+                r: acc.r / n,
+                g: acc.g / n,
+                b: acc.b / n,
+                a: acc.a / n,
+            };
         }
     }
 }
@@ -123,7 +137,12 @@ fn highlights(src: &FloatBuf, threshold: f32) -> FloatBuf {
         let l = pluma(s);
         if l > th {
             let k = ((l - th) / (1.0 - th).max(1e-3)).clamp(0.0, 1.0);
-            *d = Px { r: k * s.a, g: k * s.a, b: k * s.a, a: k * s.a };
+            *d = Px {
+                r: k * s.a,
+                g: k * s.a,
+                b: k * s.a,
+                a: k * s.a,
+            };
         }
     }
     m
@@ -154,7 +173,7 @@ pub fn hash2(x: f32, y: f32, seed: f32) -> f32 {
 /// march jitter where both paths must agree.
 pub fn ign(x: f32, y: f32) -> f32 {
     let d = x * 0.06711056 + y * 0.00583715;
-    (52.9829189 * (d - d.floor())).fract()
+    (52.982_918 * (d - d.floor())).fract()
 }
 
 /// Smooth value noise in [0, 1].
@@ -221,7 +240,11 @@ fn k_radial(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, zoom: bool) {
             for i in 0..taps {
                 let t = (i as f32 / (taps - 1) as f32 - 0.5) * strength;
                 // Zoom blurs along the ray; radial blurs around it.
-                let (ox, oy) = if zoom { (ux * t, uy * t) } else { (-uy * t, ux * t) };
+                let (ox, oy) = if zoom {
+                    (ux * t, uy * t)
+                } else {
+                    (-uy * t, ux * t)
+                };
                 let s = src.sample(x as f32 + ox, y as f32 + oy);
                 acc.r += s.r;
                 acc.g += s.g;
@@ -229,8 +252,12 @@ fn k_radial(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, zoom: bool) {
                 acc.a += s.a;
             }
             let n = taps as f32;
-            buf.px[(y * buf.w + x) as usize] =
-                Px { r: acc.r / n, g: acc.g / n, b: acc.b / n, a: acc.a / n };
+            buf.px[(y * buf.w + x) as usize] = Px {
+                r: acc.r / n,
+                g: acc.g / n,
+                b: acc.b / n,
+                a: acc.a / n,
+            };
         }
     }
 }
@@ -273,7 +300,12 @@ fn k_bilateral(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
         for y in 0..buf.h {
             for x in 0..buf.w {
                 let c = src.px[(y * buf.w + x) as usize];
-                let mut acc = Px { r: c.r, g: c.g, b: c.b, a: c.a };
+                let mut acc = Px {
+                    r: c.r,
+                    g: c.g,
+                    b: c.b,
+                    a: c.a,
+                };
                 let mut wsum = 1.0;
                 for i in -r..=r {
                     if i == 0 {
@@ -296,8 +328,12 @@ fn k_bilateral(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
                     acc.a += s.a * w;
                     wsum += w;
                 }
-                buf.px[(y * buf.w + x) as usize] =
-                    Px { r: acc.r / wsum, g: acc.g / wsum, b: acc.b / wsum, a: acc.a / wsum };
+                buf.px[(y * buf.w + x) as usize] = Px {
+                    r: acc.r / wsum,
+                    g: acc.g / wsum,
+                    b: acc.b / wsum,
+                    a: acc.a / wsum,
+                };
             }
         }
     }
@@ -319,7 +355,12 @@ fn glow_core(buf: &mut FloatBuf, intensity: f32, radius: f32, threshold: f32) {
 }
 
 fn k_glow(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    glow_core(buf, stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    glow_core(
+        buf,
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
 }
 
 /// Anamorphic-style streaks: long 1D smear of the highlights.
@@ -330,7 +371,11 @@ fn streak_layer(buf: &FloatBuf, length: f32, angle: f32, threshold: f32) -> Floa
 }
 
 fn k_glare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (inten, len, ang) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (inten, len, ang) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     if inten <= 0.01 {
         return;
     }
@@ -386,7 +431,12 @@ fn k_light_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
         let l = pluma(s);
         let m = ((l - th) / (knee / 100.0 + 1e-3) + 0.5).clamp(0.0, 1.0);
         let m = m * m * (3.0 - 2.0 * m);
-        *d = Px { r: m * s.a, g: m * s.a, b: m * s.a, a: m * s.a };
+        *d = Px {
+            r: m * s.a,
+            g: m * s.a,
+            b: m * s.a,
+            a: m * s.a,
+        };
     }
     let rad = ang.to_radians();
     let (dx, dy) = (rad.cos(), rad.sin());
@@ -396,7 +446,11 @@ fn k_light_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
         for x in 0..buf.w {
             // IGN-dithered march start kills banding at low sample counts
             // (warbell godrays.wgsl trick); sin-free so CPU and GPU agree.
-            let j = if jitter > 0.5 { ign(x as f32, y as f32) - 0.5 } else { 0.0 };
+            let j = if jitter > 0.5 {
+                ign(x as f32, y as f32) - 0.5
+            } else {
+                0.0
+            };
             let mut acc = 0.0;
             let mut wsum = 0.0;
             let mut wgt = 1.0;
@@ -454,7 +508,12 @@ fn k_god_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Colo
         let l = pluma(s);
         let m = ((l - th) / (knee / 100.0 + 1e-3) + 0.5).clamp(0.0, 1.0);
         let m = m * m * (3.0 - 2.0 * m);
-        *d = Px { r: m * s.a, g: m * s.a, b: m * s.a, a: m * s.a };
+        *d = Px {
+            r: m * s.a,
+            g: m * s.a,
+            b: m * s.a,
+            a: m * s.a,
+        };
     }
     let (w, h) = (buf.w as f32, buf.h as f32);
     let (cx, cy) = (w * ccx, h * ccy);
@@ -466,7 +525,11 @@ fn k_god_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Colo
         for x in 0..buf.w {
             let dx = x as f32 - cx;
             let dy = y as f32 - cy;
-            let j = if jitter > 0.5 { ign(x as f32, y as f32) - 0.5 } else { 0.0 };
+            let j = if jitter > 0.5 {
+                ign(x as f32, y as f32) - 0.5
+            } else {
+                0.0
+            };
             let mut acc = 0.0;
             let mut wsum = 0.0;
             let mut wgt = 1.0;
@@ -570,7 +633,9 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
                 ab += ring(dg + px);
             }
             let dc = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt() / min_d;
-            let halo = (-((dc - 0.30 * (0.5 + halo_w)) / (0.12 + halo_w * 0.2 + 1e-3)).powi(2)).exp() * halo_k;
+            let halo = (-((dc - 0.30 * (0.5 + halo_w)) / (0.12 + halo_w * 0.2 + 1e-3)).powi(2))
+                .exp()
+                * halo_k;
             ar += halo;
             ag += halo * 0.9;
             ab += halo * 0.8;
@@ -590,7 +655,11 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
 
 fn k_light_leak(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     use compositor::fx::process_color_stock;
-    let (inten, hue, pos) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (inten, hue, pos) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     let k = (inten / 100.0).clamp(0.0, 1.0);
     if k <= 0.001 {
         return;
@@ -628,7 +697,11 @@ fn k_light_leak(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_streaks(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (inten, len, ang) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (inten, len, ang) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     if inten <= 0.01 {
         return;
     }
@@ -637,7 +710,11 @@ fn k_streaks(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_halo(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (inten, radius, warmth) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (inten, radius, warmth) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     let k = (inten / 100.0).clamp(0.0, 1.0);
     if k <= 0.001 {
         return;
@@ -711,7 +788,11 @@ fn k_long_shadow(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[C
                 }
                 let m = mask.sample(x as f32 - dx * t, y as f32 - dy * t).a;
                 // Pixel-art stride quantizes the ray (ChocDino step size).
-                let tq = if stride > 1.0 { (t / stride).floor() * stride } else { t };
+                let tq = if stride > 1.0 {
+                    (t / stride).floor() * stride
+                } else {
+                    t
+                };
                 let fall = 1.0 - (tq / dist.max(1.0)).clamp(0.0, 1.0);
                 let v = m * fall.powf(exp);
                 if v > best {
@@ -763,13 +844,7 @@ fn k_long_shadow(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[C
 /// Saber: white-hot core from the alpha/luma mask OR procedural laser beam +
 /// two-tone bloom glow with turbulence distortion and timeline-driven flicker.
 /// Evolution is manual AND auto-advanced by the frame clock (both, per request).
-fn k_saber(
-    buf: &mut FloatBuf,
-    p: &[f32],
-    plugin: StockPlugin,
-    colors: &[Color],
-    ctx: &RasterFx,
-) {
+fn k_saber(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color], ctx: &RasterFx) {
     let core_w = stock_p(plugin, p, 0).clamp(0.0, 50.0);
     let glow_w = stock_p(plugin, p, 1).clamp(0.0, 200.0);
     let soft = (stock_p(plugin, p, 2) / 100.0).clamp(0.0, 1.0);
@@ -832,7 +907,8 @@ fn k_saber(
                 0.0
             };
             let ny = if d_amt > 0.001 {
-                (vnoise(x as f32 * s, y as f32 * s + evo * 0.05, evo * 0.01 + 5.0) - 0.5) * disp_limit
+                (vnoise(x as f32 * s, y as f32 * s + evo * 0.05, evo * 0.01 + 5.0) - 0.5)
+                    * disp_limit
             } else {
                 0.0
             };
@@ -855,7 +931,12 @@ fn k_saber(
                 val * val * (3.0 - 2.0 * val)
             };
 
-            core.px[(y * buf.w + x) as usize] = Px { r: m, g: m, b: m, a: m };
+            core.px[(y * buf.w + x) as usize] = Px {
+                r: m,
+                g: m,
+                b: m,
+                a: m,
+            };
         }
     }
 
@@ -921,7 +1002,11 @@ fn k_saber(
 // ---------------------------------------------------------------------------
 
 fn k_turbulent(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (amt, scale, seed) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (amt, scale, seed) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     let a = amt.clamp(0.0, 200.0);
     if a < 0.05 {
         return;
@@ -930,12 +1015,19 @@ fn k_turbulent(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     remap(buf, |x, y, w, h| {
         let nx = vnoise(x * s + seed * 7.0, y * s, seed);
         let ny = vnoise(x * s, y * s + seed * 3.0, seed + 5.0);
-        (x + (nx - 0.5) * a * w.min(h) * 0.02, y + (ny - 0.5) * a * w.min(h) * 0.02)
+        (
+            x + (nx - 0.5) * a * w.min(h) * 0.02,
+            y + (ny - 0.5) * a * w.min(h) * 0.02,
+        )
     });
 }
 
 fn k_wave(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (amp, wave, dir) = (stock_p(plugin, p, 0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (amp, wave, dir) = (
+        stock_p(plugin, p, 0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     if amp < 0.05 || wave < 2.0 {
         return;
     }
@@ -1055,14 +1147,22 @@ fn k_chromatic(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let o = amt * 0.15 * (0.25 + e);
             let r = src.sample(x as f32 + dx * o, y as f32 + dy * o);
             let b = src.sample(x as f32 - dx * o, y as f32 - dy * o);
-            buf.px[idx] = Px { r: r.r, g: d.g, b: b.b, a: d.a };
+            buf.px[idx] = Px {
+                r: r.r,
+                g: d.g,
+                b: b.b,
+                a: d.a,
+            };
         }
     }
 }
 
 fn k_mesh_warp(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (dens, warp, rip) =
-        (stock_p(plugin, p, 0).round().clamp(2.0, 8.0), stock_p(plugin, p, 1), stock_p(plugin, p, 2));
+    let (dens, warp, rip) = (
+        stock_p(plugin, p, 0).round().clamp(2.0, 8.0),
+        stock_p(plugin, p, 1),
+        stock_p(plugin, p, 2),
+    );
     if warp < 0.05 && rip < 0.05 {
         return;
     }
@@ -1138,7 +1238,12 @@ fn k_edge(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let mut e = sobel(&src, x, y);
             e = ((e - th) / 0.15f32.max(1e-3)).clamp(0.0, 1.0);
             e = e * (1.0 - inv) + (1.0 - e) * inv;
-            buf.px[idx] = Px { r: e * a, g: e * a, b: e * a, a };
+            buf.px[idx] = Px {
+                r: e * a,
+                g: e * a,
+                b: e * a,
+                a,
+            };
         }
     }
 }
@@ -1160,13 +1265,21 @@ fn k_cartoon(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let q = |v: f32| ((v * (levels - 1.0)).round() / (levels - 1.0)).clamp(0.0, 1.0);
             let e = sobel(&src, x, y);
             let ink = (1.0 - (e * (0.5 + edge * 2.0)).clamp(0.0, 1.0)) * d.a;
-            buf.px[idx] = Px { r: q(d.r * ia) * ink, g: q(d.g * ia) * ink, b: q(d.b * ia) * ink, a: d.a };
+            buf.px[idx] = Px {
+                r: q(d.r * ia) * ink,
+                g: q(d.g * ia) * ink,
+                b: q(d.b * ia) * ink,
+                a: d.a,
+            };
         }
     }
 }
 
 fn k_halftone(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (size, ang) = (stock_p(plugin, p, 0).clamp(2.0, 32.0), stock_p(plugin, p, 1).to_radians());
+    let (size, ang) = (
+        stock_p(plugin, p, 0).clamp(2.0, 32.0),
+        stock_p(plugin, p, 1).to_radians(),
+    );
     let (ca, sa) = (ang.cos(), ang.sin());
     let src = snap(buf);
     for y in 0..buf.h {
@@ -1182,7 +1295,12 @@ fn k_halftone(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let v = (x as f32 * sa + y as f32 * ca) / size;
             let cell = ((u - u.floor() - 0.5).powi(2) + (v - v.floor() - 0.5).powi(2)).sqrt() * 2.0;
             let dot = if cell < (1.0 - l) * 1.1 { 1.0 } else { 0.06 };
-            buf.px[idx] = Px { r: dot * d.a, g: dot * d.a, b: dot * d.a, a: d.a };
+            buf.px[idx] = Px {
+                r: dot * d.a,
+                g: dot * d.a,
+                b: dot * d.a,
+                a: d.a,
+            };
         }
     }
 }
@@ -1200,13 +1318,21 @@ fn k_sketch(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let e = sobel(&src, x, y);
             let mut v = 1.0 - (e * (0.5 + inten * 3.0)).clamp(0.0, 1.0);
             v = v * (1.0 - inv) + (1.0 - v) * inv;
-            buf.px[idx] = Px { r: v * a, g: v * a, b: v * a, a };
+            buf.px[idx] = Px {
+                r: v * a,
+                g: v * a,
+                b: v * a,
+                a,
+            };
         }
     }
 }
 
 fn k_emboss(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (stren, ang) = (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1).to_radians());
+    let (stren, ang) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1).to_radians(),
+    );
     if stren <= 0.001 {
         return;
     }
@@ -1222,7 +1348,12 @@ fn k_emboss(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             let l = |ox: f32, oy: f32| pluma(&src.sample(x as f32 + ox, y as f32 + oy));
             let d = (l(dx, dy) - l(-dx, -dy)) * stren * 2.0;
             let v = (0.5 + d).clamp(0.0, 1.0);
-            buf.px[idx] = Px { r: v * a, g: v * a, b: v * a, a };
+            buf.px[idx] = Px {
+                r: v * a,
+                g: v * a,
+                b: v * a,
+                a,
+            };
         }
     }
 }
@@ -1243,7 +1374,12 @@ fn k_pixelate(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, quantize: f32)
             if quantize >= 2.0 && s.a > 0.0 {
                 let ia = 1.0 / s.a.max(1e-6);
                 let q = |v: f32| ((v * (n - 1.0)).round() / (n - 1.0)).clamp(0.0, 1.0) * s.a;
-                s = Px { r: q(s.r * ia), g: q(s.g * ia), b: q(s.b * ia), a: s.a };
+                s = Px {
+                    r: q(s.r * ia),
+                    g: q(s.g * ia),
+                    b: q(s.b * ia),
+                    a: s.a,
+                };
             }
             buf.px[idx] = s;
         }
@@ -1251,8 +1387,11 @@ fn k_pixelate(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, quantize: f32)
 }
 
 fn k_vhs(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
-    let (track, noise_amt, chroma) =
-        (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1) / 100.0, stock_p(plugin, p, 2));
+    let (track, noise_amt, chroma) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1) / 100.0,
+        stock_p(plugin, p, 2),
+    );
     if track <= 0.001 && noise_amt <= 0.001 && chroma < 0.05 {
         return;
     }
@@ -1269,7 +1408,8 @@ fn k_vhs(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
             let yn = y as f32 / buf.h.max(1) as f32;
             // Tracking band: horizontal slice shift near the roll line.
             let band = ((yn - roll).abs() < 0.03 + track * 0.1) as u8 as f32;
-            let ox = band * (hash2(y as f32, ctx.frame as f32, 3.0) - 0.5) * buf.w as f32 * 0.2 * track;
+            let ox =
+                band * (hash2(y as f32, ctx.frame as f32, 3.0) - 0.5) * buf.w as f32 * 0.2 * track;
             let r = src.sample(x as f32 + ox + chroma, y as f32);
             let b = src.sample(x as f32 + ox - chroma, y as f32);
             let g = src.sample(x as f32 + ox, y as f32);
@@ -1301,18 +1441,30 @@ fn k_rgb_split(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             }
             let r = src.sample(x as f32 + dx * amt, y as f32 + dy * amt);
             let b = src.sample(x as f32 - dx * amt, y as f32 - dy * amt);
-            buf.px[idx] = Px { r: r.r, g: d.g, b: b.b, a: d.a };
+            buf.px[idx] = Px {
+                r: r.r,
+                g: d.g,
+                b: b.b,
+                a: d.a,
+            };
         }
     }
 }
 
 fn k_scanlines(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (size, inten) = (stock_p(plugin, p, 0).clamp(1.0, 16.0), stock_p(plugin, p, 1) / 100.0);
+    let (size, inten) = (
+        stock_p(plugin, p, 0).clamp(1.0, 16.0),
+        stock_p(plugin, p, 1) / 100.0,
+    );
     if inten <= 0.001 {
         return;
     }
     for y in 0..buf.h {
-        let m = if (y as f32 / size).floor() % 2.0 < 1.0 { 1.0 } else { 1.0 - inten * 0.85 };
+        let m = if (y as f32 / size).floor() % 2.0 < 1.0 {
+            1.0
+        } else {
+            1.0 - inten * 0.85
+        };
         for x in 0..buf.w {
             let px = &mut buf.px[(y * buf.w + x) as usize];
             px.r *= m;
@@ -1334,7 +1486,11 @@ fn k_glitch(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) 
         let band = (y as f32 / buf.h.max(1) as f32 * bands as f32).floor();
         let h = hash2(band, t.floor(), seed);
         let active = h < amt * 0.9;
-        let ox = if active { (hash2(band, t.floor() + 0.5, seed + 1.0) - 0.5) * buf.w as f32 * 0.3 * amt } else { 0.0 };
+        let ox = if active {
+            (hash2(band, t.floor() + 0.5, seed + 1.0) - 0.5) * buf.w as f32 * 0.3 * amt
+        } else {
+            0.0
+        };
         let shift_c = active && h < amt * 0.4;
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
@@ -1348,8 +1504,17 @@ fn k_glitch(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) 
             let r = src.sample(x as f32 + ox + if shift_c { 6.0 } else { 0.0 }, y as f32);
             let b = src.sample(x as f32 + ox - if shift_c { 6.0 } else { 0.0 }, y as f32);
             let inv = hash2(band * 3.1, t.floor(), 9.0) < amt * 0.15;
-            let (rr, gg, bb) = if inv { (1.0 - r.r, 1.0 - d.g, 1.0 - b.b) } else { (r.r, d.g, b.b) };
-            buf.px[idx] = Px { r: rr.min(1.0), g: gg.min(1.0), b: bb.min(1.0), a: d.a };
+            let (rr, gg, bb) = if inv {
+                (1.0 - r.r, 1.0 - d.g, 1.0 - b.b)
+            } else {
+                (r.r, d.g, b.b)
+            };
+            buf.px[idx] = Px {
+                r: rr.min(1.0),
+                g: gg.min(1.0),
+                b: bb.min(1.0),
+                a: d.a,
+            };
         }
     }
 }
@@ -1359,8 +1524,11 @@ fn k_glitch(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) 
 // ---------------------------------------------------------------------------
 
 fn k_film_grain(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
-    let (amt, size, mono) =
-        (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1).max(1.0), stock_p(plugin, p, 2) / 100.0);
+    let (amt, size, mono) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1).max(1.0),
+        stock_p(plugin, p, 2) / 100.0,
+    );
     if amt <= 0.001 {
         return;
     }
@@ -1397,7 +1565,15 @@ fn k_film_grain(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &Raster
     }
 }
 
-fn k_fractal_noise(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx, fill: bool, col_a: Color, col_b: Color) {
+fn k_fractal_noise(
+    buf: &mut FloatBuf,
+    p: &[f32],
+    plugin: StockPlugin,
+    ctx: &RasterFx,
+    fill: bool,
+    col_a: Color,
+    col_b: Color,
+) {
     let (scale, oct, seed, evo) = (
         stock_p(plugin, p, 0).clamp(0.1, 10.0),
         stock_p(plugin, p, 1).round().clamp(1.0, 8.0) as usize,
@@ -1412,7 +1588,12 @@ fn k_fractal_noise(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &Ras
             if !fill && d.a <= 0.0 {
                 continue;
             }
-            let n = fbm(x as f32 / buf.w.max(1) as f32 * 8.0 * scale + t, y as f32 / buf.h.max(1) as f32 * 8.0 * scale, oct, seed);
+            let n = fbm(
+                x as f32 / buf.w.max(1) as f32 * 8.0 * scale + t,
+                y as f32 / buf.h.max(1) as f32 * 8.0 * scale,
+                oct,
+                seed,
+            );
             if fill {
                 buf.px[idx] = Px {
                     r: (col_a.r + (col_b.r - col_a.r) * n),
@@ -1435,7 +1616,11 @@ fn k_fractal_noise(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &Ras
 }
 
 fn k_dust(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
-    let (amt, size, seed) = (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1).max(1.0), stock_p(plugin, p, 2));
+    let (amt, size, seed) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1).max(1.0),
+        stock_p(plugin, p, 2),
+    );
     if amt <= 0.001 {
         return;
     }
@@ -1458,7 +1643,12 @@ fn k_dust(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
                 if lx * lx + ly * ly < size * size * 0.25 {
                     let dark = hash2(cx + 7.0, cy, seed) > 0.5;
                     let v = if dark { 0.05 } else { 0.95 };
-                    buf.px[idx] = Px { r: v * d.a, g: v * d.a, b: v * d.a, a: d.a };
+                    buf.px[idx] = Px {
+                        r: v * d.a,
+                        g: v * d.a,
+                        b: v * d.a,
+                        a: d.a,
+                    };
                 }
             }
         }
@@ -1466,7 +1656,11 @@ fn k_dust(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
 }
 
 fn k_scratches(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterFx) {
-    let (amt, len, seed) = (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1) / 100.0, stock_p(plugin, p, 2));
+    let (amt, len, seed) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1) / 100.0,
+        stock_p(plugin, p, 2),
+    );
     if amt <= 0.001 {
         return;
     }
@@ -1478,7 +1672,8 @@ fn k_scratches(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, ctx: &RasterF
             let lh = (len * buf.h as f32).max(4.0);
             let bright = hash2(x as f32, 9.0, seed + 2.0) > 0.4;
             for y in 0..buf.h {
-                let dy = ((y as f32 - y0) % buf.h.max(1) as f32 + buf.h.max(1) as f32) % buf.h.max(1) as f32;
+                let dy = ((y as f32 - y0) % buf.h.max(1) as f32 + buf.h.max(1) as f32)
+                    % buf.h.max(1) as f32;
                 if dy < lh {
                     let idx = (y * buf.w + x) as usize;
                     let d = buf.px[idx];
@@ -1578,7 +1773,12 @@ fn morph_alpha(buf: &mut FloatBuf, radius: f32, dilate: bool) {
             }
             // Rescale stored color to the new alpha (preserve straight rgb).
             let ia = 1.0 / d.a.max(1e-6);
-            buf.px[idx] = Px { r: (d.r * ia).min(1.0) * v, g: (d.g * ia).min(1.0) * v, b: (d.b * ia).min(1.0) * v, a: v };
+            buf.px[idx] = Px {
+                r: (d.r * ia).min(1.0) * v,
+                g: (d.g * ia).min(1.0) * v,
+                b: (d.b * ia).min(1.0) * v,
+                a: v,
+            };
         }
     }
 }
@@ -1591,7 +1791,12 @@ fn blur_alpha(buf: &mut FloatBuf, radius: f32) {
     }
     let mut a = FloatBuf::clear(buf.w, buf.h);
     for (d, s) in a.px.iter_mut().zip(buf.px.iter()) {
-        *d = Px { r: s.a, g: s.a, b: s.a, a: 1.0 };
+        *d = Px {
+            r: s.a,
+            g: s.a,
+            b: s.a,
+            a: 1.0,
+        };
     }
     blur_buffer(&mut a, r);
     for (d, s) in buf.px.iter_mut().zip(a.px.iter()) {
@@ -1600,7 +1805,12 @@ fn blur_alpha(buf: &mut FloatBuf, radius: f32) {
         }
         let ia = 1.0 / d.a.max(1e-6);
         let na = s.r.clamp(0.0, 1.0);
-        *d = Px { r: (d.r * ia).min(1.0) * na, g: (d.g * ia).min(1.0) * na, b: (d.b * ia).min(1.0) * na, a: na };
+        *d = Px {
+            r: (d.r * ia).min(1.0) * na,
+            g: (d.g * ia).min(1.0) * na,
+            b: (d.b * ia).min(1.0) * na,
+            a: na,
+        };
     }
 }
 
@@ -1723,31 +1933,48 @@ fn k_card_3d(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_mirror(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (mode, center) = (stock_p(plugin, p, 0).round() as i32, stock_p(plugin, p, 1) / 100.0);
+    let (mode, center) = (
+        stock_p(plugin, p, 0).round() as i32,
+        stock_p(plugin, p, 1) / 100.0,
+    );
     if !(0..=2).contains(&mode) {
         return;
     }
     remap(buf, |x, y, w, h| {
         let cx = w * center;
         let cy = h * center;
-        let nx = if mode == 0 || mode == 2 { 2.0 * cx - x } else { x };
-        let ny = if mode == 1 || mode == 2 { 2.0 * cy - y } else { y };
+        let nx = if mode == 0 || mode == 2 {
+            2.0 * cx - x
+        } else {
+            x
+        };
+        let ny = if mode == 1 || mode == 2 {
+            2.0 * cy - y
+        } else {
+            y
+        };
         (nx, ny)
     });
 }
 
 fn k_repeat(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (tx, ty) = (stock_p(plugin, p, 0).round().max(1.0), stock_p(plugin, p, 1).round().max(1.0));
+    let (tx, ty) = (
+        stock_p(plugin, p, 0).round().max(1.0),
+        stock_p(plugin, p, 1).round().max(1.0),
+    );
     if tx <= 1.0 && ty <= 1.0 {
         return;
     }
     let src = snap(buf);
     for y in 0..buf.h {
         for x in 0..buf.w {
-            let sx = (((x as f32 * tx / buf.w.max(1) as f32) % 1.0 + 1.0) % 1.0 * buf.w as f32) as i32;
-            let sy = (((y as f32 * ty / buf.h.max(1) as f32) % 1.0 + 1.0) % 1.0 * buf.h as f32) as i32;
-            buf.px[(y * buf.w + x) as usize] =
-                src.px[(sy.clamp(0, buf.h as i32 - 1) as u32 * buf.w + sx.clamp(0, buf.w as i32 - 1) as u32) as usize];
+            let sx =
+                (((x as f32 * tx / buf.w.max(1) as f32) % 1.0 + 1.0) % 1.0 * buf.w as f32) as i32;
+            let sy =
+                (((y as f32 * ty / buf.h.max(1) as f32) % 1.0 + 1.0) % 1.0 * buf.h as f32) as i32;
+            buf.px[(y * buf.w + x) as usize] = src.px[(sy.clamp(0, buf.h as i32 - 1) as u32 * buf.w
+                + sx.clamp(0, buf.w as i32 - 1) as u32)
+                as usize];
         }
     }
 }
@@ -1776,7 +2003,10 @@ fn k_reframe(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     }
     remap(buf, move |x, y, w, h| {
         let (cx, cy) = (w * (0.5 + ox * 0.5), h * (0.5 + oy * 0.5));
-        (cx + (x - w * 0.5) / scale.max(0.1), cy + (y - h * 0.5) / scale.max(0.1))
+        (
+            cx + (x - w * 0.5) / scale.max(0.1),
+            cy + (y - h * 0.5) / scale.max(0.1),
+        )
     });
 }
 
@@ -1785,7 +2015,10 @@ fn k_reframe(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 // ---------------------------------------------------------------------------
 
 fn k_denoise(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (rad, stren) = (stock_p(plugin, p, 0).clamp(0.0, 10.0), stock_p(plugin, p, 1) / 100.0);
+    let (rad, stren) = (
+        stock_p(plugin, p, 0).clamp(0.0, 10.0),
+        stock_p(plugin, p, 1) / 100.0,
+    );
     if rad < 0.5 || stren <= 0.01 {
         return;
     }
@@ -1802,7 +2035,10 @@ fn k_denoise(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_deband(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (rad, th) = (stock_p(plugin, p, 0).clamp(0.0, 20.0), stock_p(plugin, p, 1) / 100.0);
+    let (rad, th) = (
+        stock_p(plugin, p, 0).clamp(0.0, 20.0),
+        stock_p(plugin, p, 1) / 100.0,
+    );
     if rad < 0.5 {
         return;
     }
@@ -1833,7 +2069,12 @@ fn k_degrain(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     for y in 0..buf.h {
         for x in 0..buf.w {
             let c = src.px[(y * buf.w + x) as usize];
-            let mut acc = Px { r: c.r, g: c.g, b: c.b, a: c.a };
+            let mut acc = Px {
+                r: c.r,
+                g: c.g,
+                b: c.b,
+                a: c.a,
+            };
             let mut n = 1.0;
             for dy in -r..=r {
                 for dx in -r..=r {
@@ -1871,7 +2112,10 @@ fn k_deblur(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_dust_removal(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (th, rad) = (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1).clamp(0.0, 10.0).max(1.0));
+    let (th, rad) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1).clamp(0.0, 10.0).max(1.0),
+    );
     if th <= 0.001 {
         return;
     }
@@ -1889,7 +2133,10 @@ fn k_dust_removal(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 }
 
 fn k_scratch_removal(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
-    let (th, width) = (stock_p(plugin, p, 0) / 100.0, stock_p(plugin, p, 1).clamp(1.0, 12.0) as i32);
+    let (th, width) = (
+        stock_p(plugin, p, 0) / 100.0,
+        stock_p(plugin, p, 1).clamp(1.0, 12.0) as i32,
+    );
     if th <= 0.001 {
         return;
     }
@@ -1950,7 +2197,12 @@ fn k_dead_pixel(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
                 acc.b += n.b * 0.25;
             }
             if votes == 4 {
-                buf.px[idx] = Px { r: acc.r, g: acc.g, b: acc.b, a: d.a };
+                buf.px[idx] = Px {
+                    r: acc.r,
+                    g: acc.g,
+                    b: acc.b,
+                    a: d.a,
+                };
             }
         }
     }
@@ -1970,7 +2222,12 @@ fn k_solid(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color])
     let c = stock_color(colors, 0, Color::WHITE);
     if fill {
         for px in buf.px.iter_mut() {
-            *px = Px { r: c.r * op, g: c.g * op, b: c.b * op, a: op };
+            *px = Px {
+                r: c.r * op,
+                g: c.g * op,
+                b: c.b * op,
+                a: op,
+            };
         }
         return;
     }
@@ -1982,24 +2239,43 @@ fn k_solid(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color])
             buf.put(
                 x as i32,
                 y as i32,
-                Px { r: c.r * op * dst.a, g: c.g * op * dst.a, b: c.b * op * dst.a, a: dst.a },
+                Px {
+                    r: c.r * op * dst.a,
+                    g: c.g * op * dst.a,
+                    b: c.b * op * dst.a,
+                    a: dst.a,
+                },
             );
         }
     }
 }
 
-fn k_fractal_gen(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color], ctx: &RasterFx) {
+fn k_fractal_gen(
+    buf: &mut FloatBuf,
+    p: &[f32],
+    plugin: StockPlugin,
+    colors: &[Color],
+    ctx: &RasterFx,
+) {
     let (scale, oct, seed, op) = (
         stock_p(plugin, p, 0).clamp(0.1, 10.0),
         stock_p(plugin, p, 1).round().clamp(1.0, 8.0) as usize,
         stock_p(plugin, p, 2),
         (stock_p(plugin, p, 3) / 100.0).clamp(0.0, 1.0),
     );
-    let (ca, cb) = (stock_color(colors, 0, Color::BLACK), stock_color(colors, 1, Color::rgb(0.2, 0.5, 1.0)));
+    let (ca, cb) = (
+        stock_color(colors, 0, Color::BLACK),
+        stock_color(colors, 1, Color::rgb(0.2, 0.5, 1.0)),
+    );
     let t = ctx.time_s * 0.05;
     for y in 0..buf.h {
         for x in 0..buf.w {
-            let n = fbm(x as f32 / buf.w.max(1) as f32 * 6.0 * scale + t, y as f32 / buf.h.max(1) as f32 * 6.0 * scale, oct, seed);
+            let n = fbm(
+                x as f32 / buf.w.max(1) as f32 * 6.0 * scale + t,
+                y as f32 / buf.h.max(1) as f32 * 6.0 * scale,
+                oct,
+                seed,
+            );
             buf.px[(y * buf.w + x) as usize] = Px {
                 r: (ca.r + (cb.r - ca.r) * n) * op,
                 g: (ca.g + (cb.g - ca.g) * n) * op,
@@ -2022,7 +2298,12 @@ fn k_grid(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color]) 
             let fx = (x as f32 % size).min(size - x as f32 % size);
             let fy = (y as f32 % size).min(size - y as f32 % size);
             if fx < line || fy < line {
-                buf.px[(y * buf.w + x) as usize] = Px { r: c.r * op, g: c.g * op, b: c.b * op, a: op };
+                buf.px[(y * buf.w + x) as usize] = Px {
+                    r: c.r * op,
+                    g: c.g * op,
+                    b: c.b * op,
+                    a: op,
+                };
             } else {
                 buf.px[(y * buf.w + x) as usize] = Px::clear();
             }
@@ -2046,12 +2327,17 @@ fn k_shapes(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color]
             let dx = (x as f32 - w * 0.5).abs();
             let dy = (y as f32 - h * 0.5).abs();
             let d = match shape {
-                1 => dx.max(dy) - r, // rect (SDF-ish)
+                1 => dx.max(dy) - r,                                          // rect (SDF-ish)
                 2 => ((dx * dx + dy * dy).sqrt() - r * 0.6).abs() - r * 0.18, // ring
-                _ => (dx * dx + dy * dy).sqrt() - r, // circle
+                _ => (dx * dx + dy * dy).sqrt() - r,                          // circle
             };
             let a = ((feather - d) / (2.0 * feather)).clamp(0.0, 1.0) * op;
-            buf.px[(y * buf.w + x) as usize] = Px { r: c.r * a, g: c.g * a, b: c.b * a, a };
+            buf.px[(y * buf.w + x) as usize] = Px {
+                r: c.r * a,
+                g: c.g * a,
+                b: c.b * a,
+                a,
+            };
         }
     }
 }
@@ -2062,13 +2348,17 @@ fn k_plasma(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color]
         stock_p(plugin, p, 1),
         (stock_p(plugin, p, 2) / 100.0).clamp(0.0, 1.0),
     );
-    let (ca, cb) = (stock_color(colors, 0, Color::rgb(0.05, 0.1, 0.4)), stock_color(colors, 1, Color::rgb(0.2, 0.9, 1.0)));
+    let (ca, cb) = (
+        stock_color(colors, 0, Color::rgb(0.05, 0.1, 0.4)),
+        stock_color(colors, 1, Color::rgb(0.2, 0.9, 1.0)),
+    );
     let t = ctx.time_s * speed * 0.05;
     for y in 0..buf.h {
         for x in 0..buf.w {
             let nx = x as f32 / buf.w.max(1) as f32 * 6.0 * scale;
             let ny = y as f32 / buf.h.max(1) as f32 * 6.0 * scale;
-            let v = (fbm(nx + t, ny, 4, 1.0) * 0.6 + fbm(nx * 1.7 - t, ny * 1.7, 4, 7.0) * 0.4).clamp(0.0, 1.0);
+            let v = (fbm(nx + t, ny, 4, 1.0) * 0.6 + fbm(nx * 1.7 - t, ny * 1.7, 4, 7.0) * 0.4)
+                .clamp(0.0, 1.0);
             // Cosine palette between the two colors.
             let m = 0.5 + 0.5 * (v * std::f32::consts::TAU).cos();
             buf.px[(y * buf.w + x) as usize] = Px {
@@ -2081,7 +2371,13 @@ fn k_plasma(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color]
     }
 }
 
-fn k_particles(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color], ctx: &RasterFx) {
+fn k_particles(
+    buf: &mut FloatBuf,
+    p: &[f32],
+    plugin: StockPlugin,
+    colors: &[Color],
+    ctx: &RasterFx,
+) {
     let (count, size, speed) = (
         stock_p(plugin, p, 0).round().clamp(1.0, 500.0) as usize,
         stock_p(plugin, p, 1).clamp(1.0, 16.0),
@@ -2143,15 +2439,25 @@ pub fn apply_stock(
     match plugin {
         // Per-pixel kernels resolve through process_color (shared with
         // adjustment layers and headless evaluation).
-        S::Curves | S::ColorBalance | S::ColorWheels | S::TemperatureTint | S::Posterize
-        | S::Threshold | S::DifferenceKey | S::SpillSuppress => {
+        S::Curves
+        | S::ColorBalance
+        | S::ColorWheels
+        | S::TemperatureTint
+        | S::Posterize
+        | S::Threshold
+        | S::DifferenceKey
+        | S::SpillSuppress => {
             // Resolve descriptor defaults once per layer (not per pixel).
             let vals = compositor::fx::stock_params_resolved(plugin, params);
             for px in buf.px.iter_mut() {
                 if px.a <= 0.0 {
                     continue;
                 }
-                *px = Px::from_color(compositor::fx::process_color_stock_resolved(plugin, &vals, px.to_color()));
+                *px = Px::from_color(compositor::fx::process_color_stock_resolved(
+                    plugin,
+                    &vals,
+                    px.to_color(),
+                ));
             }
         }
         // Blur
@@ -2199,8 +2505,12 @@ pub fn apply_stock(
         S::Glitch => k_glitch(buf, params, plugin, ctx),
         // Noise / film
         S::FilmGrain => k_film_grain(buf, params, plugin, ctx),
-        S::FractalNoise => k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE),
-        S::Turbulence => k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE),
+        S::FractalNoise => {
+            k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
+        }
+        S::Turbulence => {
+            k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
+        }
         S::Dust => k_dust(buf, params, plugin, ctx),
         S::Scratches => k_scratches(buf, params, plugin, ctx),
         S::FilmDamage => k_film_damage(buf, params, plugin, ctx),
@@ -2231,13 +2541,7 @@ pub fn apply_stock(
         S::DeadPixel => k_dead_pixel(buf, params, plugin),
         // Generators
         S::Solid => k_solid(buf, params, plugin, colors),
-        S::FractalGen => k_fractal_gen(
-            buf,
-            params,
-            plugin,
-            colors,
-            ctx,
-        ),
+        S::FractalGen => k_fractal_gen(buf, params, plugin, colors, ctx),
         S::GridGen => k_grid(buf, params, plugin, colors),
         S::Shapes => k_shapes(buf, params, plugin, colors),
         S::PlasmaGen => k_plasma(buf, params, plugin, colors, ctx),
@@ -2273,7 +2577,12 @@ mod tests {
         for y in 0..48 {
             for x in 0..48 {
                 let v = (x as f32 / 48.0 * 0.8 + 0.1 + (y as f32 / 48.0) * 0.1).min(1.0);
-                buf.px[(y * 48 + x) as usize] = Px { r: v, g: v * 0.7, b: v * 0.4, a: 1.0 };
+                buf.px[(y * 48 + x) as usize] = Px {
+                    r: v,
+                    g: v * 0.7,
+                    b: v * 0.4,
+                    a: 1.0,
+                };
             }
         }
         // Transparent corner exercises alpha guards.
@@ -2301,7 +2610,12 @@ mod tests {
         let base = |buf: &mut FloatBuf| {
             for y in 4..8 {
                 for x in 4..8 {
-                    buf.px[(y * 16 + x) as usize] = Px { r: 0.0, g: 0.0, b: 0.0, a: 0.5 };
+                    buf.px[(y * 16 + x) as usize] = Px {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 0.5,
+                    };
                 }
             }
         };
@@ -2316,16 +2630,27 @@ mod tests {
         let mut buf = FloatBuf::clear(16, 16);
         base(&mut buf);
         apply_stock(&mut buf, StockPlugin::Solid, &[100.0, 0.0], &[red], &ctx);
-        assert!(buf.px[0].a <= 1e-6, "no fill outside coverage: {}", buf.px[0].a);
+        assert!(
+            buf.px[0].a <= 1e-6,
+            "no fill outside coverage: {}",
+            buf.px[0].a
+        );
         let inside = buf.px[(4 * 16 + 4) as usize];
-        assert!((inside.a - 0.5).abs() < 1e-6, "kept dest alpha: {}", inside.a);
+        assert!(
+            (inside.a - 0.5).abs() < 1e-6,
+            "kept dest alpha: {}",
+            inside.a
+        );
         assert!((inside.r - 0.5).abs() < 1e-6, "premult rgb: {}", inside.r);
         // Legacy projects (missing fill param) fall back to the descriptor
         // default: fill on.
         let mut buf = FloatBuf::clear(16, 16);
         base(&mut buf);
         apply_stock(&mut buf, StockPlugin::Solid, &[100.0], &[red], &ctx);
-        assert!((buf.px[0].a - 1.0).abs() < 1e-6, "legacy default fills alpha");
+        assert!(
+            (buf.px[0].a - 1.0).abs() < 1e-6,
+            "legacy default fills alpha"
+        );
     }
 
     #[test]
@@ -2361,7 +2686,11 @@ mod tests {
         // Identity corner pin is a pass-through.
         let mut buf = test_buf();
         let snapshot: Vec<f32> = buf.px.iter().map(|p| p.r).collect();
-        k_corner_pin(&mut buf, &[0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], StockPlugin::CornerPin);
+        k_corner_pin(
+            &mut buf,
+            &[0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0],
+            StockPlugin::CornerPin,
+        );
         let after: Vec<f32> = buf.px.iter().map(|p| p.r).collect();
         assert_eq!(buf.px.len(), snapshot.len());
         for (a, b) in snapshot.iter().zip(after.iter()) {
@@ -2403,10 +2732,16 @@ mod tests {
                 // Inverse maps pinned corners back near unit corners.
                 let map = |ux: f32, uy: f32| {
                     let w = inv[6] * ux + inv[7] * uy + inv[8];
-                    ((inv[0] * ux + inv[1] * uy + inv[2]) / w, (inv[3] * ux + inv[4] * uy + inv[5]) / w)
+                    (
+                        (inv[0] * ux + inv[1] * uy + inv[2]) / w,
+                        (inv[3] * ux + inv[4] * uy + inv[5]) / w,
+                    )
                 };
                 let (sx, sy) = map(0.05, 0.02);
-                assert!((sx - 0.0).abs() < 1e-3 && (sy - 0.0).abs() < 1e-3, "{sx} {sy}");
+                assert!(
+                    (sx - 0.0).abs() < 1e-3 && (sy - 0.0).abs() < 1e-3,
+                    "{sx} {sy}"
+                );
             }
             other => panic!("expected Project, got {other:?}"),
         }
@@ -2414,12 +2749,17 @@ mod tests {
 
     #[test]
     fn long_shadow_extends_and_saber_adds_light() {
-        use project::{stock_default_color, stock_color_slots};
+        use project::{stock_color_slots, stock_default_color};
         // Opaque 8x8 block top-left of a 32x32 buffer; shadow at 0° (+x).
         let mut buf = FloatBuf::clear(32, 32);
         for y in 4..12 {
             for x in 4..12 {
-                buf.px[(y * 32 + x) as usize] = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+                buf.px[(y * 32 + x) as usize] = Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                };
             }
         }
         let cols: Vec<Color> = stock_color_slots(StockPlugin::LongShadow)
@@ -2428,19 +2768,39 @@ mod tests {
             .collect();
         // angle=0, distance=16, steps=16, fade=0, opacity=100, soft=0,
         // expand=0, mode=behind, strength=100, stride=1.
-        apply_stock(&mut buf, StockPlugin::LongShadow, &[0.0, 16.0, 16.0, 0.0, 100.0, 0.0, 0.0, 0.0, 100.0, 1.0], &cols, &ctx_for(0));
+        apply_stock(
+            &mut buf,
+            StockPlugin::LongShadow,
+            &[0.0, 16.0, 16.0, 0.0, 100.0, 0.0, 0.0, 0.0, 100.0, 1.0],
+            &cols,
+            &ctx_for(0),
+        );
         // Source block intact, shadow present to its right, far corner clean.
         assert!(buf.px[(8 * 32 + 8) as usize].a > 0.9);
-        assert!(buf.px[(8 * 32 + 20) as usize].a > 0.05, "shadow must extend +x");
+        assert!(
+            buf.px[(8 * 32 + 20) as usize].a > 0.05,
+            "shadow must extend +x"
+        );
         assert!(buf.px[(31 * 32 + 31) as usize].a < 0.01);
         // Shadow-only mode clears the source but keeps the tail.
         let mut only = FloatBuf::clear(32, 32);
         for y in 4..12 {
             for x in 4..12 {
-                only.px[(y * 32 + x) as usize] = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+                only.px[(y * 32 + x) as usize] = Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                };
             }
         }
-        apply_stock(&mut only, StockPlugin::LongShadow, &[0.0, 16.0, 16.0, 0.0, 100.0, 0.0, 0.0, 2.0, 100.0, 1.0], &cols, &ctx_for(0));
+        apply_stock(
+            &mut only,
+            StockPlugin::LongShadow,
+            &[0.0, 16.0, 16.0, 0.0, 100.0, 0.0, 0.0, 2.0, 100.0, 1.0],
+            &cols,
+            &ctx_for(0),
+        );
         // Shadow-only: no source compositing — the extrusion volume covers
         // the source footprint too, while far pixels stay clean.
         assert!(only.px[(8 * 32 + 8) as usize].a > 0.05);
@@ -2449,14 +2809,27 @@ mod tests {
         // Saber on a mid-gray card must not dim it (additive-style glow).
         let mut card = FloatBuf::clear(24, 24);
         for p in card.px.iter_mut() {
-            *p = Px { r: 0.4, g: 0.4, b: 0.4, a: 1.0 };
+            *p = Px {
+                r: 0.4,
+                g: 0.4,
+                b: 0.4,
+                a: 1.0,
+            };
         }
         let scol: Vec<Color> = stock_color_slots(StockPlugin::Saber)
             .iter()
             .map(|s| stock_default_color(StockPlugin::Saber, s))
             .collect();
         let before: f32 = card.px.iter().map(|p| p.r).sum();
-        apply_stock(&mut card, StockPlugin::Saber, &[6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0], &scol, &ctx_for(3));
+        apply_stock(
+            &mut card,
+            StockPlugin::Saber,
+            &[
+                6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0,
+            ],
+            &scol,
+            &ctx_for(3),
+        );
         let after: f32 = card.px.iter().map(|p| p.r).sum();
         assert!(after >= before, "saber must not dim the card");
         assert_finite(&card, StockPlugin::Saber);

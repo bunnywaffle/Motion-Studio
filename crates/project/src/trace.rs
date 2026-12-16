@@ -146,7 +146,11 @@ pub fn trace_field(w: u32, h: u32, field: &[f32], opts: &AutoTraceOptions) -> Ve
     }
     let (w, h) = (w as usize, h as usize);
     let field = field.to_vec();
-    let field = if opts.blur { box_blur(&field, w, h) } else { field };
+    let field = if opts.blur {
+        box_blur(&field, w, h)
+    } else {
+        field
+    };
     let thr = (opts.threshold_pct.clamp(0.0, 100.0) / 100.0).clamp(0.0, 1.0);
     let inside: Vec<bool> = field
         .iter()
@@ -167,7 +171,11 @@ pub fn trace_field(w: u32, h: u32, field: &[f32], opts: &AutoTraceOptions) -> Ve
         if poly.len() < 3 {
             continue;
         }
-        contours.push(TracedContour { points: poly, is_hole: false, area: comp.area });
+        contours.push(TracedContour {
+            points: poly,
+            is_hole: false,
+            area: comp.area,
+        });
     }
     // Background holes (components not touching the image border).
     let fg_polys: Vec<Vec<Vec2>> = contours.iter().map(|c| c.points.clone()).collect();
@@ -191,7 +199,11 @@ pub fn trace_field(w: u32, h: u32, field: &[f32], opts: &AutoTraceOptions) -> Ve
             .map(|(i, _)| {
                 let x = i % w;
                 let y = i / w;
-                x >= comp.min_x && x <= comp.max_x && y >= comp.min_y && y <= comp.max_y && !inside[i]
+                x >= comp.min_x
+                    && x <= comp.max_x
+                    && y >= comp.min_y
+                    && y <= comp.max_y
+                    && !inside[i]
             })
             .collect();
         let hole_comp = Component {
@@ -210,7 +222,11 @@ pub fn trace_field(w: u32, h: u32, field: &[f32], opts: &AutoTraceOptions) -> Ve
         if poly.len() < 3 {
             continue;
         }
-        contours.push(TracedContour { points: poly, is_hole: true, area: comp.area });
+        contours.push(TracedContour {
+            points: poly,
+            is_hole: true,
+            area: comp.area,
+        });
     }
     // Islands first (Add), holes after (Subtract) — combination order.
     contours.sort_by_key(|a| a.is_hole as u8);
@@ -295,10 +311,24 @@ fn connected_components(inside: &[bool], w: usize, h: usize, target: bool) -> Ve
         }
         let area = pixels.len() as f32;
         let (seed_x, seed_y) = ((pixels[0] as usize) % w, (pixels[0] as usize) / w);
-        out.push(Component { pixels, area, min_x, min_y, max_x, max_y, seed_x, seed_y, touches_border });
+        out.push(Component {
+            pixels,
+            area,
+            min_x,
+            min_y,
+            max_x,
+            max_y,
+            seed_x,
+            seed_y,
+            touches_border,
+        });
     }
     // Big islands first (stable mask order).
-    out.sort_by(|a, b| b.area.partial_cmp(&a.area).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|a, b| {
+        b.area
+            .partial_cmp(&a.area)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     out
 }
 
@@ -449,7 +479,12 @@ fn douglas_peucker(pts: &[Vec2], eps: f32) -> Vec<Vec2> {
             stack.push((idx, b));
         }
     }
-    ordered.into_iter().enumerate().filter(|(i, _)| keep[*i]).map(|(_, p)| p).collect()
+    ordered
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| keep[*i])
+        .map(|(_, p)| p)
+        .collect()
 }
 
 fn point_seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
@@ -527,8 +562,14 @@ mod tests {
             mny = mny.min(p.y);
             mxy = mxy.max(p.y);
         }
-        assert!((mnx - 10.0).abs() <= 2.0 && (mxx - 39.0).abs() <= 2.0, "{mnx} {mxx}");
-        assert!((mny - 12.0).abs() <= 2.0 && (mxy - 43.0).abs() <= 2.0, "{mny} {mxy}");
+        assert!(
+            (mnx - 10.0).abs() <= 2.0 && (mxx - 39.0).abs() <= 2.0,
+            "{mnx} {mxx}"
+        );
+        assert!(
+            (mny - 12.0).abs() <= 2.0 && (mxy - 43.0).abs() <= 2.0,
+            "{mny} {mxy}"
+        );
         assert!(cs[0].to_path().closed);
     }
 
@@ -543,7 +584,10 @@ mod tests {
         }
         let cs = trace_field(64, 64, &f, &AutoTraceOptions::default());
         assert_eq!(cs.len(), 2, "{cs:?}");
-        assert!(!cs[0].is_hole && cs[1].is_hole, "islands first, holes after");
+        assert!(
+            !cs[0].is_hole && cs[1].is_hole,
+            "islands first, holes after"
+        );
     }
 
     #[test]

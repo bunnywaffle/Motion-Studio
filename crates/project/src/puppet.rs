@@ -22,15 +22,26 @@ pub struct PuppetPin {
     /// Rest position, layer px.
     pub x: f32,
     pub y: f32,
-    #[serde(deserialize_with = "de_property_or_value", default = "default_pin_component")]
+    #[serde(
+        deserialize_with = "de_property_or_value",
+        default = "default_pin_component"
+    )]
     pub dx: crate::Property<f32>,
-    #[serde(deserialize_with = "de_property_or_value", default = "default_pin_component")]
+    #[serde(
+        deserialize_with = "de_property_or_value",
+        default = "default_pin_component"
+    )]
     pub dy: crate::Property<f32>,
 }
 
 impl PuppetPin {
     pub fn new(x: f32, y: f32) -> Self {
-        Self { x, y, dx: default_pin_component(), dy: default_pin_component() }
+        Self {
+            x,
+            y,
+            dx: default_pin_component(),
+            dy: default_pin_component(),
+        }
     }
 
     /// Rest tip (offset applied) in layer px.
@@ -50,8 +61,7 @@ pub struct PuppetDeform {
 
 /// Largest absolute pin offset (render-box padding + effect hashing).
 pub fn max_offset(pins: &[PuppetDeform]) -> f32 {
-    pins
-        .iter()
+    pins.iter()
         .map(|p| p.dx.abs().max(p.dy.abs()))
         .fold(0.0f32, f32::max)
 }
@@ -104,7 +114,10 @@ mod tests {
     #[test]
     fn identity_when_empty_or_zero() {
         assert_eq!(sample_offset(&[], 2.0, 0.0, 10.0, 20.0), (0.0, 0.0));
-        assert_eq!(sample_offset(&[pin(0.0, 0.0, 0.0, 0.0)], 2.0, 0.0, 50.0, 50.0), (0.0, 0.0));
+        assert_eq!(
+            sample_offset(&[pin(0.0, 0.0, 0.0, 0.0)], 2.0, 0.0, 50.0, 50.0),
+            (0.0, 0.0)
+        );
         assert_eq!(max_offset(&[]), 0.0);
     }
 

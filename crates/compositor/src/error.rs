@@ -54,7 +54,10 @@ impl fmt::Display for SceneGraphError {
                 write!(f, "invalid composition dimensions: {width}x{height}")
             }
             Self::InvalidFrameRate(fps) => write!(f, "invalid composition frame rate: {fps}"),
-            Self::CircularNestedComposition { composition_id, cycle } => {
+            Self::CircularNestedComposition {
+                composition_id,
+                cycle,
+            } => {
                 write!(
                     f,
                     "circular nested composition detected for '{composition_id}': {}",
@@ -70,6 +73,5 @@ impl fmt::Display for SceneGraphError {
         }
     }
 }
-
 
 impl std::error::Error for SceneGraphError {}

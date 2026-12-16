@@ -279,10 +279,18 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             }
             continue;
         }
-        if c.is_ascii_digit() || (c == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_digit()) {
+        if c.is_ascii_digit() || (c == '.' && i + 1 < chars.len() && chars[i + 1].is_ascii_digit())
+        {
             let start = i;
             let mut is_float = false;
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.' || chars[i] == 'e' || chars[i] == 'E' || chars[i] == '+' || chars[i] == '-') {
+            while i < chars.len()
+                && (chars[i].is_ascii_digit()
+                    || chars[i] == '.'
+                    || chars[i] == 'e'
+                    || chars[i] == 'E'
+                    || chars[i] == '+'
+                    || chars[i] == '-')
+            {
                 // Stop a leading +/- confusion: only allow sign right after e/E.
                 if (chars[i] == '+' || chars[i] == '-')
                     && !(i > start && (chars[i - 1] == 'e' || chars[i - 1] == 'E'))
@@ -801,7 +809,10 @@ fn eval_constructor(name: &str, args: &[IVal]) -> Result<IVal, String> {
                 comps.extend(a.components());
             }
             if comps.len() != want {
-                return Err(format!("{name}() needs {want} components, got {}", comps.len()));
+                return Err(format!(
+                    "{name}() needs {want} components, got {}",
+                    comps.len()
+                ));
             }
             IVal::from_comps(&comps)
         }
@@ -840,7 +851,9 @@ pub fn parse_program(source: &str) -> Result<ParsedProg, String> {
             p.expect_punct(";")?;
             continue;
         }
-        let ty = p.next_ident().map_err(|_| "expected declaration".to_string())?;
+        let ty = p
+            .next_ident()
+            .map_err(|_| "expected declaration".to_string())?;
         if !is_glsl_type(&ty) {
             return Err(format!("unknown type '{ty}' (arrays/structs unsupported)"));
         }
@@ -913,7 +926,11 @@ enum Flow {
 
 impl<'a> Interp<'a> {
     fn new(prog: &'a ParsedProg) -> Self {
-        Self { prog, scopes: vec![HashMap::new()], depth: 0 }
+        Self {
+            prog,
+            scopes: vec![HashMap::new()],
+            depth: 0,
+        }
     }
 
     fn get(&self, name: &str) -> Option<IVal> {
@@ -986,7 +1003,8 @@ impl<'a> Interp<'a> {
                     vals.push(self.eval_expr(a)?);
                 }
                 // Constructors / casts first.
-                if ["float", "int", "uint", "bool", "vec2", "vec3", "vec4"].contains(&name.as_str()) {
+                if ["float", "int", "uint", "bool", "vec2", "vec3", "vec4"].contains(&name.as_str())
+                {
                     return eval_constructor(name, &vals);
                 }
                 if let Some(r) = eval_builtin(name, &vals)? {
@@ -1066,7 +1084,9 @@ impl<'a> Interp<'a> {
                 Ok(Flow::Next)
             }
             Stmt::Assign(name, op, rhs) => {
-                let cur = self.get(name).ok_or_else(|| format!("assign to undeclared '{name}'"))?;
+                let cur = self
+                    .get(name)
+                    .ok_or_else(|| format!("assign to undeclared '{name}'"))?;
                 let rv = self.eval_expr(rhs)?;
                 let next = match op.as_str() {
                     "=" => rv,
@@ -1122,7 +1142,9 @@ impl<'a> Interp<'a> {
 
 fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
     let one = |i: usize| -> Result<f32, String> {
-        args.get(i).ok_or_else(|| format!("{name}() missing arg"))?.as_f32()
+        args.get(i)
+            .ok_or_else(|| format!("{name}() missing arg"))?
+            .as_f32()
     };
     let apply1 = |f: fn(f32) -> f32| -> Result<Option<IVal>, String> {
         if args.len() != 1 {
@@ -1155,7 +1177,15 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
         "sqrt" => apply1(|v| v.sqrt().max(0.0)),
         "inversesqrt" => apply1(|v| 1.0 / v.sqrt().max(1e-6)),
         "abs" => apply1(|v| v.abs()),
-        "sign" => apply1(|v| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 }),
+        "sign" => apply1(|v| {
+            if v > 0.0 {
+                1.0
+            } else if v < 0.0 {
+                -1.0
+            } else {
+                0.0
+            }
+        }),
         "floor" => apply1(|v| v.floor()),
         "ceil" => apply1(|v| v.ceil()),
         "fract" => apply1(|v| v - v.floor()),
@@ -1187,7 +1217,9 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
             if a.len() != b.len() {
                 return Err("dot() width mismatch".to_string());
             }
-            Ok(Some(IVal::F(a.iter().zip(b.iter()).map(|(x, y)| x * y).sum())))
+            Ok(Some(IVal::F(
+                a.iter().zip(b.iter()).map(|(x, y)| x * y).sum(),
+            )))
         }
         "normalize" => {
             if args.len() != 1 {
@@ -1195,7 +1227,9 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
             }
             let c = args[0].components();
             let len: f32 = c.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-6);
-            Ok(Some(IVal::from_comps(&c.iter().map(|v| v / len).collect::<Vec<_>>())?))
+            Ok(Some(IVal::from_comps(
+                &c.iter().map(|v| v / len).collect::<Vec<_>>(),
+            )?))
         }
         "min" | "max" => {
             if args.len() != 2 {
@@ -1204,7 +1238,11 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
             let (a, b) = (&args[0], &args[1]);
             if a.dim() == 1 && b.dim() == 1 {
                 let (x, y) = (a.as_f32()?, b.as_f32()?);
-                return Ok(Some(IVal::F(if name == "min" { x.min(y) } else { x.max(y) })));
+                return Ok(Some(IVal::F(if name == "min" {
+                    x.min(y)
+                } else {
+                    x.max(y)
+                })));
             }
             if a.dim() == b.dim() {
                 let (ac, bc) = (a.components(), b.components());
@@ -1216,7 +1254,11 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
                 return Ok(Some(IVal::from_comps(&out)?));
             }
             // Scalar-vector form.
-            let (vec, s) = if !a.is_scalar() { (a, b.as_f32()?) } else { (b, a.as_f32()?) };
+            let (vec, s) = if !a.is_scalar() {
+                (a, b.as_f32()?)
+            } else {
+                (b, a.as_f32()?)
+            };
             let out: Vec<f32> = vec
                 .components()
                 .iter()
@@ -1264,7 +1306,11 @@ fn eval_builtin(name: &str, args: &[IVal]) -> Result<Option<IVal>, String> {
                 .zip(yc.iter())
                 .enumerate()
                 .map(|(i, (a, b))| {
-                    let k = if tc.len() == 1 { tc[0] } else { tc.get(i).copied().unwrap_or(tc[0]) };
+                    let k = if tc.len() == 1 {
+                        tc[0]
+                    } else {
+                        tc.get(i).copied().unwrap_or(tc[0])
+                    };
                     a + (b - a) * k.clamp(0.0, 1.0)
                 })
                 .collect();
@@ -1365,10 +1411,7 @@ pub fn eval_prog(
     interp.decl("time", IVal::F(env.time));
     interp.decl("frame", IVal::F(env.frame));
     interp.decl("duration", IVal::F(env.duration));
-    interp.decl(
-        "resolution",
-        IVal::V2([env.resolution.0, env.resolution.1]),
-    );
+    interp.decl("resolution", IVal::V2([env.resolution.0, env.resolution.1]));
     let out = interp.run_entry(uv, [color.r, color.g, color.b, color.a])?;
     Ok(out)
 }
@@ -1387,8 +1430,15 @@ fn param_value_to_ival(v: &ShaderParamValue) -> IVal {
 
 /// Convenience: probe a shader on a color with default env (`time` = 0).
 /// Returns `None` when the source uses unsupported constructs.
-pub fn preview_color(source: &str, values: &HashMap<String, ShaderParamValue>, color: Color) -> Option<Color> {
-    let env = PreviewEnv { values: values.clone(), ..Default::default() };
+pub fn preview_color(
+    source: &str,
+    values: &HashMap<String, ShaderParamValue>,
+    color: Color,
+) -> Option<Color> {
+    let env = PreviewEnv {
+        values: values.clone(),
+        ..Default::default()
+    };
     match eval_effect(source, &env, (0.5, 0.5), color) {
         Ok([r, g, b, a]) => Some(Color::rgba(r, g, b, a)),
         Err(_) => None,
@@ -1406,7 +1456,13 @@ mod tests {
 
     #[test]
     fn grade_identity_by_default() {
-        let out = eval_effect(presets::GRADE, &env(), (0.5, 0.5), Color::rgba(0.2, 0.4, 0.6, 1.0)).unwrap();
+        let out = eval_effect(
+            presets::GRADE,
+            &env(),
+            (0.5, 0.5),
+            Color::rgba(0.2, 0.4, 0.6, 1.0),
+        )
+        .unwrap();
         for (a, b) in [out[0], out[1], out[2]].iter().zip([0.2, 0.4, 0.6]) {
             assert!((a - b).abs() < 1e-4, "{out:?}");
         }
@@ -1416,8 +1472,17 @@ mod tests {
     fn grade_brightness_lifts() {
         let mut values = HashMap::new();
         values.insert("brightness".to_string(), ShaderParamValue::Float(0.5));
-        let e = PreviewEnv { values, ..Default::default() };
-        let out = eval_effect(presets::GRADE, &e, (0.5, 0.5), Color::rgba(0.2, 0.2, 0.2, 1.0)).unwrap();
+        let e = PreviewEnv {
+            values,
+            ..Default::default()
+        };
+        let out = eval_effect(
+            presets::GRADE,
+            &e,
+            (0.5, 0.5),
+            Color::rgba(0.2, 0.2, 0.2, 1.0),
+        )
+        .unwrap();
         assert!((out[0] - 0.7).abs() < 1e-4, "{out:?}");
     }
 
@@ -1442,9 +1507,21 @@ mod tests {
 
     #[test]
     fn duotone_maps_luminance() {
-        let black = eval_effect(presets::DUOTONE, &env(), (0.5, 0.5), Color::rgba(0.0, 0.0, 0.0, 1.0)).unwrap();
+        let black = eval_effect(
+            presets::DUOTONE,
+            &env(),
+            (0.5, 0.5),
+            Color::rgba(0.0, 0.0, 0.0, 1.0),
+        )
+        .unwrap();
         assert!(black[0] < 0.15 && black[2] > 0.15, "{black:?}");
-        let white = eval_effect(presets::DUOTONE, &env(), (0.5, 0.5), Color::rgba(1.0, 1.0, 1.0, 1.0)).unwrap();
+        let white = eval_effect(
+            presets::DUOTONE,
+            &env(),
+            (0.5, 0.5),
+            Color::rgba(1.0, 1.0, 1.0, 1.0),
+        )
+        .unwrap();
         assert!(white[0] > 0.85, "{white:?}");
     }
 
@@ -1452,8 +1529,13 @@ mod tests {
     fn rejects_unsupported_constructs() {
         assert!(parse_program("void main() {}").is_err());
         assert!(parse_program("vec4 effect(vec2 uv, vec4 c) { return true ? c : c; }").is_err());
-        assert!(parse_program("vec4 effect(vec2 uv, vec4 c) { for (int i = 0; i < 3; i++) {} return c; }").is_err());
-        assert!(parse_program("vec4 effect(vec2 uv, vec4 c) { c.rgb = vec3(1.0); return c; }").is_err());
+        assert!(parse_program(
+            "vec4 effect(vec2 uv, vec4 c) { for (int i = 0; i < 3; i++) {} return c; }"
+        )
+        .is_err());
+        assert!(
+            parse_program("vec4 effect(vec2 uv, vec4 c) { c.rgb = vec3(1.0); return c; }").is_err()
+        );
     }
 
     #[test]

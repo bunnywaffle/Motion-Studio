@@ -211,7 +211,11 @@ impl Mask {
     /// Rename (blank names fall back to "Mask").
     pub fn rename(&mut self, name: &str) {
         let clean = name.trim();
-        self.name = if clean.is_empty() { "Mask".to_string() } else { clean.to_string() };
+        self.name = if clean.is_empty() {
+            "Mask".to_string()
+        } else {
+            clean.to_string()
+        };
     }
 
     /// Retrieve a scalar param property by name for keyframing/scrubbing.
@@ -244,13 +248,16 @@ impl Mask {
     /// unknown names.
     pub fn nudge_param(&mut self, name: &str, delta: f32) -> bool {
         if name.eq_ignore_ascii_case("opacity") {
-            self.opacity.set_value((self.opacity.value + delta).clamp(0.0, 100.0));
+            self.opacity
+                .set_value((self.opacity.value + delta).clamp(0.0, 100.0));
             true
         } else if name.eq_ignore_ascii_case("feather") {
-            self.feather.set_value((self.feather.value + delta).max(0.0));
+            self.feather
+                .set_value((self.feather.value + delta).max(0.0));
             true
         } else if name.eq_ignore_ascii_case("expansion") {
-            self.expansion.set_value((self.expansion.value + delta).clamp(-500.0, 500.0));
+            self.expansion
+                .set_value((self.expansion.value + delta).clamp(-500.0, 500.0));
             true
         } else {
             false
@@ -328,7 +335,11 @@ impl Mask {
         match name.to_lowercase().as_str() {
             "position.x" | "position.y" => {
                 let p = &mut self.transform.position;
-                let cur = if p.is_animated() { p.evaluate_at(time) } else { p.value };
+                let cur = if p.is_animated() {
+                    p.evaluate_at(time)
+                } else {
+                    p.value
+                };
                 let new_val = if name.ends_with(".x") {
                     Vec2::new(cur.x + delta, cur.y)
                 } else {
@@ -342,7 +353,11 @@ impl Mask {
             }
             "rotation" => {
                 let p = &mut self.transform.rotation;
-                let cur = if p.is_animated() { p.evaluate_at(time) } else { p.value };
+                let cur = if p.is_animated() {
+                    p.evaluate_at(time)
+                } else {
+                    p.value
+                };
                 p.set_value(cur + delta);
                 if p.is_animated() {
                     p.add_keyframe(Keyframe::new(*time, cur + delta));
@@ -351,7 +366,11 @@ impl Mask {
             }
             "scale.x" | "scale.y" => {
                 let p = &mut self.transform.scale;
-                let cur = if p.is_animated() { p.evaluate_at(time) } else { p.value };
+                let cur = if p.is_animated() {
+                    p.evaluate_at(time)
+                } else {
+                    p.value
+                };
                 let new_val = if name.ends_with(".x") {
                     Vec2::new((cur.x + delta).max(0.1), cur.y)
                 } else {
@@ -400,19 +419,45 @@ mod tests {
     #[test]
     fn combine_modes_behave() {
         // Start empty: first Add sets, first Subtract inverts.
-        assert_eq!(combine_mask_coverage(MaskMode::Add, 1.0, 0.4, false), (0.4, true));
-        assert_eq!(combine_mask_coverage(MaskMode::Subtract, 1.0, 0.4, false), (0.6, true));
-        assert_eq!(combine_mask_coverage(MaskMode::Intersect, 1.0, 0.4, false), (0.4, true));
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Add, 1.0, 0.4, false),
+            (0.4, true)
+        );
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Subtract, 1.0, 0.4, false),
+            (0.6, true)
+        );
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Intersect, 1.0, 0.4, false),
+            (0.4, true)
+        );
         // Accumulation.
-        assert_eq!(combine_mask_coverage(MaskMode::Add, 0.3, 0.7, true), (0.7, true));
-        assert_eq!(combine_mask_coverage(MaskMode::Subtract, 0.8, 0.3, true), (0.7, true));
-        assert_eq!(combine_mask_coverage(MaskMode::Intersect, 0.8, 0.3, true), (0.3, true));
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Add, 0.3, 0.7, true),
+            (0.7, true)
+        );
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Subtract, 0.8, 0.3, true),
+            (0.7, true)
+        );
+        assert_eq!(
+            combine_mask_coverage(MaskMode::Intersect, 0.8, 0.3, true),
+            (0.3, true)
+        );
         let (d, _) = combine_mask_coverage(MaskMode::Difference, 0.8, 0.3, true);
         assert!((d - 0.5).abs() < 1e-6);
         // None never constrains.
-        assert_eq!(combine_mask_coverage(MaskMode::None, 0.5, 1.0, false), (0.5, false));
+        assert_eq!(
+            combine_mask_coverage(MaskMode::None, 0.5, 1.0, false),
+            (0.5, false)
+        );
         // Neutrals are true no-ops.
-        for mode in [MaskMode::Add, MaskMode::Subtract, MaskMode::Intersect, MaskMode::Difference] {
+        for mode in [
+            MaskMode::Add,
+            MaskMode::Subtract,
+            MaskMode::Intersect,
+            MaskMode::Difference,
+        ] {
             let n = mode.neutral();
             let (v, has) = combine_mask_coverage(mode, 0.62, n, true);
             assert!((v - 0.62).abs() < 1e-6, "{mode:?}");

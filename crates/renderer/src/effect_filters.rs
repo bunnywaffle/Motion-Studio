@@ -44,13 +44,19 @@ pub struct UvFilter {
 
 macro_rules! color_filter {
     ($id:literal, $src:literal) => {
-        ColorFilter { id: $id, wgsl: $src }
+        ColorFilter {
+            id: $id,
+            wgsl: $src,
+        }
     };
 }
 
 macro_rules! uv_filter {
     ($id:literal, $src:literal) => {
-        UvFilter { id: $id, wgsl: $src }
+        UvFilter {
+            id: $id,
+            wgsl: $src,
+        }
     };
 }
 
@@ -3014,7 +3020,10 @@ pub fn validate_all() -> Result<(), String> {
         chain_src.push('\n');
     }
     chain_src.push_str(&compose_chain(
-        &["fx_uv_tiler(uv, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)", "fx_uv_warp(uv, 30.0, 1.0)"],
+        &[
+            "fx_uv_tiler(uv, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)",
+            "fx_uv_warp(uv, 30.0, 1.0)",
+        ],
         &[
             "fx_tint(uv, color, vec3<f32>(0.0), vec3<f32>(1.0), 80.0)",
             "fx_exposure(uv, color, 1.0)",
@@ -3022,7 +3031,8 @@ pub fn validate_all() -> Result<(), String> {
             "fx_bloom(uv, color, vec3<f32>(0.4), 40.0)",
         ],
     ));
-    naga::front::wgsl::parse_str(&chain_src).map_err(|e| format!("composed chain invalid: {e:?}"))?;
+    naga::front::wgsl::parse_str(&chain_src)
+        .map_err(|e| format!("composed chain invalid: {e:?}"))?;
     Ok(())
 }
 
@@ -3081,7 +3091,9 @@ mod tests {
         let by_id: std::collections::HashMap<&str, &str> =
             twins.iter().map(|f| (f.id, f.wgsl)).collect();
         for (id, call) in calls {
-            let wgsl = by_id.get(id).unwrap_or_else(|| panic!("no resample twin {id}"));
+            let wgsl = by_id
+                .get(id)
+                .unwrap_or_else(|| panic!("no resample twin {id}"));
             let call = call.replace("RES", res);
             let src = format!(
                 "{FX_VERT}\n{FX_BINDINGS_WGSL}\n{FX_RESAMPLE_WGSL}\n{wgsl}\n@fragment\nfn fs_main(in: VsOut) -> @location(0) vec4<f32> {{\n    var uv = in.uv;\n    var color = textureSample(src_tex, src_sampler, uv);\n    color = {call};\n    return color;\n}}\n"
@@ -3172,12 +3184,8 @@ mod tests {
         let uv_pos = src.find("fx_uv_tiler").unwrap();
         let col_pos = src.find("fx_exposure").unwrap();
         assert!(uv_pos < col_pos);
-        naga::front::wgsl::parse_str(&format!(
-            "{}\n{}\n{src}",
-            tiler().wgsl,
-            exposure().wgsl
-        ))
-        .expect("chain parses");
+        naga::front::wgsl::parse_str(&format!("{}\n{}\n{src}", tiler().wgsl, exposure().wgsl))
+            .expect("chain parses");
     }
 
     #[test]

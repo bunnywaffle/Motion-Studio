@@ -222,10 +222,7 @@ impl AffineTransform2D {
 
     /// Transform a 2D vector (direction/offset without translation).
     pub fn transform_vector(&self, v: Vec2) -> Vec2 {
-        Vec2::new(
-            self.a * v.x + self.c * v.y,
-            self.b * v.x + self.d * v.y,
-        )
+        Vec2::new(self.a * v.x + self.c * v.y, self.b * v.x + self.d * v.y)
     }
 
     /// Transform an axis-aligned bounding box by this transform, returning the enclosing AABB.
@@ -255,9 +252,7 @@ impl AffineTransform2D {
     /// Convert to a flat array of 9 elements in row-major order.
     pub fn to_matrix_3x3_flat(&self) -> [f32; 9] {
         [
-            self.a, self.c, self.tx,
-            self.b, self.d, self.ty,
-            0.0, 0.0, 1.0,
+            self.a, self.c, self.tx, self.b, self.d, self.ty, 0.0, 0.0, 1.0,
         ]
     }
 
@@ -540,8 +535,7 @@ impl EvaluatedTransform {
     ) -> Self {
         let local_matrix =
             AffineTransform2D::from_transform_components(position, scale, rotation, anchor_point);
-        let carrier_frame =
-            AffineTransform2D::from_translation(position)
+        let carrier_frame = AffineTransform2D::from_translation(position)
             * AffineTransform2D::from_rotation_degrees(rotation)
             * AffineTransform2D::from_scale(scale / 100.0);
         let world_matrix = match parent_world_matrix {
@@ -633,49 +627,120 @@ impl TransformResolver {
             HashMap::with_capacity(eval_order.len());
 
         for node in eval_order {
-            let (mut anchor, mut position, mut scale, mut rotation) = node.transform.evaluate_at(time);
+            let (mut anchor, mut position, mut scale, mut rotation) =
+                node.transform.evaluate_at(time);
 
             // Resolve any Property Links driving transform channels
             if !node.property_links.is_empty() {
                 let mut visited = HashSet::new();
-                if let Some(link) = node.property_links.get("transform.anchor_point.x").or_else(|| node.property_links.get("anchor_x")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.anchor_point.x")
+                    .or_else(|| node.property_links.get("anchor_x"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         anchor.x = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.anchor_point.y").or_else(|| node.property_links.get("anchor_y")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.anchor_point.y")
+                    .or_else(|| node.property_links.get("anchor_y"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         anchor.y = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.position.x").or_else(|| node.property_links.get("pos_x")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.position.x")
+                    .or_else(|| node.property_links.get("pos_x"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         position.x = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.position.y").or_else(|| node.property_links.get("pos_y")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.position.y")
+                    .or_else(|| node.property_links.get("pos_y"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         position.y = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.scale.x").or_else(|| node.property_links.get("scale_x")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.scale.x")
+                    .or_else(|| node.property_links.get("scale_x"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         scale.x = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.scale.y").or_else(|| node.property_links.get("scale_y")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.scale.y")
+                    .or_else(|| node.property_links.get("scale_y"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         scale.y = v;
                     }
                 }
                 visited.clear();
-                if let Some(link) = node.property_links.get("transform.rotation").or_else(|| node.property_links.get("rotation")) {
-                    if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(link) = node
+                    .property_links
+                    .get("transform.rotation")
+                    .or_else(|| node.property_links.get("rotation"))
+                {
+                    if let Some(v) = resolve_property_link_value(
+                        graph,
+                        &link.driver_layer_id,
+                        &link.driver_prop_path,
+                        time,
+                        &mut visited,
+                    ) {
                         rotation = v;
                     }
                 }
@@ -685,7 +750,8 @@ impl TransformResolver {
                 let factor = node.progression_factor(time);
                 let resolver = |d_lid: &str, d_prop: &str| {
                     let mut visited = HashSet::new();
-                    resolve_property_link_value(graph, d_lid, d_prop, time, &mut visited).unwrap_or(0.0)
+                    resolve_property_link_value(graph, d_lid, d_prop, time, &mut visited)
+                        .unwrap_or(0.0)
                 };
                 // Whole-path vector graphs first (make/break capable: the
                 // Output node's x/y/z inputs bound per channel), then
@@ -702,40 +768,22 @@ impl TransformResolver {
                     let (sx, sy) = mg.evaluate_vec2(scale.x, scale.y, factor, &resolver);
                     scale = Vec2::new(sx, sy);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.anchor_point.x")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.anchor_point.x") {
                     anchor.x = mg.evaluate_with_resolver(anchor.x, factor, &resolver);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.anchor_point.y")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.anchor_point.y") {
                     anchor.y = mg.evaluate_with_resolver(anchor.y, factor, &resolver);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.position.x")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.position.x") {
                     position.x = mg.evaluate_with_resolver(position.x, factor, &resolver);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.position.y")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.position.y") {
                     position.y = mg.evaluate_with_resolver(position.y, factor, &resolver);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.scale.x")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.scale.x") {
                     scale.x = mg.evaluate_with_resolver(scale.x, factor, &resolver);
                 }
-                if let Some(mg) = node
-                    .modifier_graphs
-                    .get("transform.scale.y")
-                {
+                if let Some(mg) = node.modifier_graphs.get("transform.scale.y") {
                     scale.y = mg.evaluate_with_resolver(scale.y, factor, &resolver);
                 }
                 if let Some(mg) = node.modifier_graphs.get("transform.rotation") {
@@ -746,18 +794,18 @@ impl TransformResolver {
             let local_matrix =
                 AffineTransform2D::from_transform_components(position, scale, rotation, anchor);
 
-            let node_frame =
-                AffineTransform2D::from_translation(position)
+            let node_frame = AffineTransform2D::from_translation(position)
                 * AffineTransform2D::from_rotation_degrees(rotation)
                 * AffineTransform2D::from_scale(scale / 100.0);
 
             let (carrier_frame, world_matrix) = if let Some(ref parent_id) = node.parent_id {
-                let parent_eval = resolved.get(parent_id).ok_or_else(|| {
-                    SceneGraphError::ParentNotFound {
-                        node_id: node.id.clone(),
-                        parent_id: parent_id.clone(),
-                    }
-                })?;
+                let parent_eval =
+                    resolved
+                        .get(parent_id)
+                        .ok_or_else(|| SceneGraphError::ParentNotFound {
+                            node_id: node.id.clone(),
+                            parent_id: parent_id.clone(),
+                        })?;
                 let carrier = parent_eval.carrier_frame * node_frame;
                 let world = parent_eval.world_matrix * local_matrix;
                 (carrier, world)
@@ -797,8 +845,8 @@ mod tests {
 
     fn roundtrip(pos: Vec2, scale: Vec2, rot: f32, anchor: Vec2) {
         let m = AffineTransform2D::from_transform_components(pos, scale, rot, anchor);
-        let (p2, s2, r2) = AffineTransform2D::decompose_components(m, anchor)
-            .expect("decompose must succeed");
+        let (p2, s2, r2) =
+            AffineTransform2D::decompose_components(m, anchor).expect("decompose must succeed");
         assert!((p2.x - pos.x).abs() < 1e-3, "pos.x {p2:?} vs {pos:?}");
         assert!((p2.y - pos.y).abs() < 1e-3, "pos.y {p2:?} vs {pos:?}");
         assert!((s2.x - scale.x).abs() < 1e-2, "scale.x {s2:?} vs {scale:?}");
@@ -825,9 +873,24 @@ mod tests {
     #[test]
     fn decompose_roundtrips_transforms() {
         roundtrip(Vec2::ZERO, Vec2::new(100.0, 100.0), 0.0, Vec2::ZERO);
-        roundtrip(Vec2::new(120.0, -40.0), Vec2::new(100.0, 100.0), 30.0, Vec2::new(50.0, 25.0));
-        roundtrip(Vec2::new(-300.0, 200.0), Vec2::new(50.0, 200.0), -135.0, Vec2::new(10.0, 10.0));
-        roundtrip(Vec2::new(5.0, 5.0), Vec2::new(250.0, 33.0), 359.0, Vec2::ZERO);
+        roundtrip(
+            Vec2::new(120.0, -40.0),
+            Vec2::new(100.0, 100.0),
+            30.0,
+            Vec2::new(50.0, 25.0),
+        );
+        roundtrip(
+            Vec2::new(-300.0, 200.0),
+            Vec2::new(50.0, 200.0),
+            -135.0,
+            Vec2::new(10.0, 10.0),
+        );
+        roundtrip(
+            Vec2::new(5.0, 5.0),
+            Vec2::new(250.0, 33.0),
+            359.0,
+            Vec2::ZERO,
+        );
     }
 
     #[test]
@@ -850,8 +913,12 @@ mod tests {
         // Simulate AE parenting: child world must be identical after
         // rewriting locals through the new parent.
         let anchor = Vec2::new(20.0, 10.0);
-        let child_local =
-            AffineTransform2D::from_transform_components(Vec2::new(30.0, 40.0), Vec2::new(100.0, 100.0), 15.0, anchor);
+        let child_local = AffineTransform2D::from_transform_components(
+            Vec2::new(30.0, 40.0),
+            Vec2::new(100.0, 100.0),
+            15.0,
+            anchor,
+        );
         let parent_world = AffineTransform2D::from_transform_components(
             Vec2::new(200.0, -100.0),
             Vec2::new(150.0, 150.0),
@@ -861,10 +928,8 @@ mod tests {
         let child_world = parent_world * child_local;
         // Unparent: new local must equal the old world (identity parent).
         let new_local = AffineTransform2D::IDENTITY.inverse().unwrap() * child_world;
-        let (pos, scale, rot) =
-            AffineTransform2D::decompose_components(new_local, anchor).unwrap();
-        let rebuilt =
-            AffineTransform2D::from_transform_components(pos, scale, rot, anchor);
+        let (pos, scale, rot) = AffineTransform2D::decompose_components(new_local, anchor).unwrap();
+        let rebuilt = AffineTransform2D::from_transform_components(pos, scale, rot, anchor);
         let probe = Vec2::new(7.0, -3.0);
         let a = child_world.transform_point(probe);
         let b = rebuilt.transform_point(probe);

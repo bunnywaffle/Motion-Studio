@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{h_flex, v_flex, IndexPath, Positioner, StyledExt, TestSupportExt};
-use gpui_kit::component::combobox::{Combobox, ComboboxEvent, ComboboxState};
 use gpui_kit::component::collapsible::Collapsible;
+use gpui_kit::component::combobox::{Combobox, ComboboxEvent, ComboboxState};
 use gpui_kit::component::dock::{BasePanel, DockPlacement, Panel, PanelEvent, PanelId};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::searchable_list::SearchableVec;
@@ -12,8 +12,8 @@ use gpui_kit::*;
 use project::modifier::{
     ConstantMode, GraphBlendMode, MathOp, ModifierGraph, ModifierNode, NodeKind, WaveType,
 };
+use project::ofx::{ofx_lookup, OfxCategory};
 use project::StockPlugin;
-use project::ofx::{OfxCategory, ofx_lookup};
 
 use crate::state::EditorState;
 
@@ -322,6 +322,9 @@ pub struct ModifierGraphView {
     context_menu: Option<GraphNodeMenu>,
 }
 
+/// Action behind a context-menu row.
+type MenuAction = Box<dyn Fn(&mut ModifierGraphView, &mut Context<ModifierGraphView>)>;
+
 /// Right-click context menu state for the graph canvas.
 #[derive(Clone)]
 pub(crate) struct GraphNodeMenu {
@@ -385,9 +388,9 @@ impl ModifierGraphView {
         self.layer_id = layer_id.to_string();
         self.prop_path = prop_path.to_string();
         self.is_effect_graph = prop_path.starts_with("graph:");
-        self.graph = self
-            .editor_state
-            .update(cx, |s, _| s.ensure_layer_modifier_graph(layer_id, prop_path));
+        self.graph = self.editor_state.update(cx, |s, _| {
+            s.ensure_layer_modifier_graph(layer_id, prop_path)
+        });
         // Per-target editor state cannot survive the swap: node ids, wires
         // and the in-flight param editor all belong to the old graph.
         self.selected_node = None;
@@ -453,8 +456,7 @@ impl ModifierGraphView {
             if self.math_combos.contains_key(id) {
                 continue;
             }
-            let labels: Vec<String> =
-                MathOp::ALL.iter().map(|m| m.label().to_string()).collect();
+            let labels: Vec<String> = MathOp::ALL.iter().map(|m| m.label().to_string()).collect();
             let idx = self
                 .graph
                 .get_node(id)
@@ -464,7 +466,12 @@ impl ModifierGraphView {
                 })
                 .unwrap_or(0);
             let st = cx.new(|cx| {
-                ComboboxState::new(SearchableVec::new(labels), vec![IndexPath::new(idx)], window, cx)
+                ComboboxState::new(
+                    SearchableVec::new(labels),
+                    vec![IndexPath::new(idx)],
+                    window,
+                    cx,
+                )
             });
             let view = cx.entity().clone();
             let nid = id.clone();
@@ -531,7 +538,12 @@ impl ModifierGraphView {
                 })
                 .unwrap_or(0);
             let st = cx.new(|cx| {
-                ComboboxState::new(SearchableVec::new(labels), vec![IndexPath::new(idx)], window, cx)
+                ComboboxState::new(
+                    SearchableVec::new(labels),
+                    vec![IndexPath::new(idx)],
+                    window,
+                    cx,
+                )
             });
             let view = cx.entity().clone();
             let nid = id.clone();
@@ -581,7 +593,11 @@ impl ModifierGraphView {
             _ => None,
         };
         let count = self.graph.nodes.len() + 1;
-        let id = format!("node_{}_{}", kind.title().to_lowercase().replace(' ', "_"), count);
+        let id = format!(
+            "node_{}_{}",
+            kind.title().to_lowercase().replace(' ', "_"),
+            count
+        );
         // Position staggered in canvas view
         let offset_x = 220.0 + ((self.graph.nodes.len() as f32 % 5.0) * 40.0) - self.pan_offset.0;
         let offset_y = 120.0 + ((self.graph.nodes.len() as f32 % 5.0) * 35.0) - self.pan_offset.1;
@@ -604,7 +620,8 @@ impl ModifierGraphView {
                     .find(|c| c.to_node == out_id && c.to_socket == "result")
                     .map(|c| (c.from_node.clone(), c.from_socket.clone()));
                 if let Some((from_node, from_socket)) = prev {
-                    self.graph.connect(from_node, from_socket, id.clone(), in_socket);
+                    self.graph
+                        .connect(from_node, from_socket, id.clone(), in_socket);
                 }
                 self.graph.connect(id, "value", out_id, "result");
             }
@@ -645,7 +662,8 @@ impl ModifierGraphView {
         to_socket: &str,
         cx: &mut Context<Self>,
     ) {
-        self.graph.connect(from_node, from_socket, to_node, to_socket);
+        self.graph
+            .connect(from_node, from_socket, to_node, to_socket);
         self.connecting_wire = None;
         self.sync_to_state(cx);
     }
@@ -798,10 +816,22 @@ impl ModifierGraphView {
         if let Some((target_node, target_socket, is_target_output)) = best_candidate {
             if is_target_output {
                 // Wire was from input socket; target is output socket
-                self.connect_sockets(&target_node, &target_socket, &wire.node_id, &wire.socket_name, cx);
+                self.connect_sockets(
+                    &target_node,
+                    &target_socket,
+                    &wire.node_id,
+                    &wire.socket_name,
+                    cx,
+                );
             } else {
                 // Wire was from output socket; target is input socket
-                self.connect_sockets(&wire.node_id, &wire.socket_name, &target_node, &target_socket, cx);
+                self.connect_sockets(
+                    &wire.node_id,
+                    &wire.socket_name,
+                    &target_node,
+                    &target_socket,
+                    cx,
+                );
             }
             self.connecting_wire = None;
             return true;
@@ -827,7 +857,14 @@ impl BasePanel for ModifierGraphView {
 
 impl Panel for ModifierGraphView {
     fn tab_name(&self, _cx: &App) -> Option<SharedString> {
-        Some(if self.is_effect_graph { "Effect Graph" } else { "Node Graph" }.into())
+        Some(
+            if self.is_effect_graph {
+                "Effect Graph"
+            } else {
+                "Node Graph"
+            }
+            .into(),
+        )
     }
 
     fn title(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
@@ -848,9 +885,11 @@ impl Render for ModifierGraphView {
             let factor = s.get_layer_progression_factor(&self.layer_id);
             let is_driven = s.is_layer_property_linked(&self.layer_id, &self.prop_path);
             let base = s.get_layer_property_live_value(&self.layer_id, &self.prop_path);
-            let out = self.graph.evaluate_with_resolver(base, factor, &|lid, prop| {
-                s.get_layer_property_live_value(lid, prop)
-            });
+            let out = self
+                .graph
+                .evaluate_with_resolver(base, factor, &|lid, prop| {
+                    s.get_layer_property_live_value(lid, prop)
+                });
             (factor, base, out, is_driven)
         };
 
@@ -920,7 +959,10 @@ impl Render for ModifierGraphView {
                 .is_some_and(|n| matches!(n.kind, NodeKind::Output));
 
             let menu_box = {
-                let row = |id: &'static str, label: &'static str, entity: Entity<Self>, action: Box<dyn Fn(&mut Self, &mut Context<Self>)>| {
+                let row = |id: &'static str,
+                           label: &'static str,
+                           entity: Entity<Self>,
+                           action: MenuAction| {
                     let ent = entity;
                     div()
                         .id(id)
@@ -931,7 +973,10 @@ impl Render for ModifierGraphView {
                         .rounded_sm()
                         .text_xs()
                         .text_color(cx.theme().foreground)
-                        .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                        .hover(|s| {
+                            s.bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                        })
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             ent.update(cx, |this, cx| {
                                 action(this, cx);
@@ -946,7 +991,11 @@ impl Render for ModifierGraphView {
                     .py_1()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(if menu.node_id.is_some() { "Node" } else { "Canvas" });
+                    .child(if menu.node_id.is_some() {
+                        "Node"
+                    } else {
+                        "Canvas"
+                    });
                 let mut box_ = v_flex()
                     .id("graph_ctx_menu")
                     .test_support()
@@ -1105,9 +1154,17 @@ impl ModifierGraphView {
                                     .px_2p5()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(if is_driven { rgb(0x2d1515) } else { rgb(0x28231a) })
+                                    .bg(if is_driven {
+                                        rgb(0x2d1515)
+                                    } else {
+                                        rgb(0x28231a)
+                                    })
                                     .border_1()
-                                    .border_color(if is_driven { rgb(0xef4444) } else { rgb(0xd97706) });
+                                    .border_color(if is_driven {
+                                        rgb(0xef4444)
+                                    } else {
+                                        rgb(0xd97706)
+                                    });
                                 if is_driven {
                                     pill = pill.child(
                                         div()
@@ -1123,14 +1180,26 @@ impl ModifierGraphView {
                                     div()
                                         .text_xs()
                                         .font_semibold()
-                                        .text_color(if is_driven { rgb(0xfca5a5) } else { rgb(0xfcd34d) })
-                                        .child(if is_driven { "Driver Value:" } else { "Base Value:" }),
+                                        .text_color(if is_driven {
+                                            rgb(0xfca5a5)
+                                        } else {
+                                            rgb(0xfcd34d)
+                                        })
+                                        .child(if is_driven {
+                                            "Driver Value:"
+                                        } else {
+                                            "Base Value:"
+                                        }),
                                 )
                                 .child(
                                     div()
                                         .text_xs()
                                         .font_bold()
-                                        .text_color(if is_driven { rgb(0xef4444) } else { rgb(0xfbbf24) })
+                                        .text_color(if is_driven {
+                                            rgb(0xef4444)
+                                        } else {
+                                            rgb(0xfbbf24)
+                                        })
                                         .child(format!("{base_val:.2}")),
                                 )
                             })
@@ -1179,13 +1248,25 @@ impl ModifierGraphView {
                             .px_2()
                             .py_0p5()
                             .rounded_sm()
-                            .bg(if has_copied { rgb(0x451a1a) } else { rgb(0x1e2029) })
+                            .bg(if has_copied {
+                                rgb(0x451a1a)
+                            } else {
+                                rgb(0x1e2029)
+                            })
                             .border_1()
-                            .border_color(if has_copied { rgb(0xef4444) } else { rgb(0x3a3c4e) })
+                            .border_color(if has_copied {
+                                rgb(0xef4444)
+                            } else {
+                                rgb(0x3a3c4e)
+                            })
                             .hover(|s| s.bg(rgb(0x7f1d1d)).text_color(rgb(0xfecaca)))
                             .cursor_pointer()
                             .text_xs()
-                            .text_color(if has_copied { rgb(0xfca5a5) } else { rgb(0x9ca3af) })
+                            .text_color(if has_copied {
+                                rgb(0xfca5a5)
+                            } else {
+                                rgb(0x9ca3af)
+                            })
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 cx.stop_propagation();
                                 ent_pl.update(cx, |this, cx| {
@@ -1224,31 +1305,79 @@ impl ModifierGraphView {
         (
             "Value",
             &[
-                ("Math", || NodeKind::Math { op: MathOp::Multiply, default_b: 1.0 }),
-                ("Lerp", || NodeKind::Lerp { default_a: 0.0, default_b: 1.0 }),
+                ("Math", || NodeKind::Math {
+                    op: MathOp::Multiply,
+                    default_b: 1.0,
+                }),
+                ("Lerp", || NodeKind::Lerp {
+                    default_a: 0.0,
+                    default_b: 1.0,
+                }),
                 ("Clamp", || NodeKind::Clamp { min: 0.0, max: 1.0 }),
-                ("Remap", || NodeKind::Remap { in_min: 0.0, in_max: 1.0, out_min: 0.0, out_max: 100.0 }),
-                ("Smoothstep", || NodeKind::Smoothstep { edge0: 0.0, edge1: 1.0 }),
-                ("Noise", || NodeKind::Noise { frequency: 2.0, amplitude: 50.0 }),
-                ("Wave", || NodeKind::Wave { wave_type: WaveType::Sine, frequency: 1.0, amplitude: 50.0, offset: 0.0 }),
+                ("Remap", || NodeKind::Remap {
+                    in_min: 0.0,
+                    in_max: 1.0,
+                    out_min: 0.0,
+                    out_max: 100.0,
+                }),
+                ("Smoothstep", || NodeKind::Smoothstep {
+                    edge0: 0.0,
+                    edge1: 1.0,
+                }),
+                ("Noise", || NodeKind::Noise {
+                    frequency: 2.0,
+                    amplitude: 50.0,
+                }),
+                ("Wave", || NodeKind::Wave {
+                    wave_type: WaveType::Sine,
+                    frequency: 1.0,
+                    amplitude: 50.0,
+                    offset: 0.0,
+                }),
                 ("Stepped", || NodeKind::Stepped { steps: 5.0 }),
             ],
         ),
         (
             "Color",
             &[
-                ("Constant", || NodeKind::Constant { mode: ConstantMode::Float, value: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
-                ("Blend", || NodeKind::Blend { mode: GraphBlendMode::default(), default_b: 0.0 }),
-                ("Wgsl", || NodeKind::Wgsl { code: "return color;".to_string() }),
+                ("Constant", || NodeKind::Constant {
+                    mode: ConstantMode::Float,
+                    value: 1.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                }),
+                ("Blend", || NodeKind::Blend {
+                    mode: GraphBlendMode::default(),
+                    default_b: 0.0,
+                }),
+                ("Wgsl", || NodeKind::Wgsl {
+                    code: "return color;".to_string(),
+                }),
             ],
         ),
         (
             "Space",
             &[
-                ("Transform", || NodeKind::Transform { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0 }),
-                ("Tile", || NodeKind::Tile { repeat_x: 2.0, repeat_y: 2.0 }),
-                ("Glow", || NodeKind::Glow { radius: 0.05, intensity: 1.0 }),
-                ("Bloom", || NodeKind::Bloom { threshold: 0.7, radius: 0.05, intensity: 1.0 }),
+                ("Transform", || NodeKind::Transform {
+                    x: 0.0,
+                    y: 0.0,
+                    scale: 1.0,
+                    rotation: 0.0,
+                }),
+                ("Tile", || NodeKind::Tile {
+                    repeat_x: 2.0,
+                    repeat_y: 2.0,
+                }),
+                ("Glow", || NodeKind::Glow {
+                    radius: 0.05,
+                    intensity: 1.0,
+                }),
+                ("Bloom", || NodeKind::Bloom {
+                    threshold: 0.7,
+                    radius: 0.05,
+                    intensity: 1.0,
+                }),
             ],
         ),
         (
@@ -1275,15 +1404,27 @@ impl ModifierGraphView {
             for (label, ctor) in btns.iter() {
                 let ent_btn = entity.clone();
                 let ctor = *ctor;
-                body = body.child(self.toolbar_btn("", label, ent_btn, move |this, cx| {
-                    this.add_node(ctor(), cx);
-                }, cx));
+                body = body.child(self.toolbar_btn(
+                    "",
+                    label,
+                    ent_btn,
+                    move |this, cx| {
+                        this.add_node(ctor(), cx);
+                    },
+                    cx,
+                ));
             }
             if *cat == "Driver" {
                 let ent_drv = entity.clone();
-                body = body.child(self.toolbar_btn("", "Driver Link", ent_drv, move |this, cx| {
-                    this.add_driver_node(cx);
-                }, cx));
+                body = body.child(self.toolbar_btn(
+                    "",
+                    "Driver Link",
+                    ent_drv,
+                    move |this, cx| {
+                        this.add_driver_node(cx);
+                    },
+                    cx,
+                ));
             }
             let open = self.palette_open[i];
             let ent_hdr = entity.clone();
@@ -1360,10 +1501,16 @@ impl ModifierGraphView {
                 }
                 let ent_btn = entity.clone();
                 let plugin = *plugin;
-                eff_body = eff_body.child(self.toolbar_btn("fx_", desc.label, ent_btn, move |this, cx| {
-                    let params = desc.params.iter().map(|p| p.default).collect();
-                    this.add_node(NodeKind::StockOp { plugin, params }, cx);
-                }, cx));
+                eff_body = eff_body.child(self.toolbar_btn(
+                    "fx_",
+                    desc.label,
+                    ent_btn,
+                    move |this, cx| {
+                        let params = desc.params.iter().map(|p| p.default).collect();
+                        this.add_node(NodeKind::StockOp { plugin, params }, cx);
+                    },
+                    cx,
+                ));
             }
             let ent_eff = entity.clone();
             let eff_hdr = h_flex()
@@ -1386,7 +1533,11 @@ impl ModifierGraphView {
                         cx.notify();
                     });
                 })
-                .child(div().w(px(10.)).child(if self.effects_open { "▾" } else { "▸" }))
+                .child(
+                    div()
+                        .w(px(10.))
+                        .child(if self.effects_open { "▾" } else { "▸" }),
+                )
                 .child("EFFECTS");
             let eff_content = if self.effects_open {
                 eff_body.into_any_element()
@@ -1396,7 +1547,13 @@ impl ModifierGraphView {
             sections.push(
                 Collapsible::new()
                     .open(self.effects_open)
-                    .child(v_flex().rounded_sm().border_b_1().border_color(cx.theme().border).child(eff_hdr))
+                    .child(
+                        v_flex()
+                            .rounded_sm()
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .child(eff_hdr),
+                    )
                     .content(eff_content)
                     .into_any_element(),
             );
@@ -1452,7 +1609,10 @@ impl ModifierGraphView {
             .py_0p5()
             .rounded_sm()
             .bg(cx.theme().secondary)
-            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+            .hover(|s| {
+                s.bg(cx.theme().accent)
+                    .text_color(cx.theme().accent_foreground)
+            })
             .border_1()
             .border_color(cx.theme().border)
             .cursor_pointer()
@@ -1513,7 +1673,9 @@ impl ModifierGraphView {
                     // pan-free so panning never compounds into drags.
                     let (curr_x, curr_y) = this.cursor_canvas_abs(event.position);
                     if let Some(wire) = &this.connecting_wire {
-                        let dist = ((curr_x - wire.start_x).powi(2) + (curr_y - wire.start_y).powi(2)).sqrt();
+                        let dist = ((curr_x - wire.start_x).powi(2)
+                            + (curr_y - wire.start_y).powi(2))
+                        .sqrt();
                         if dist > 8.0 {
                             this.connecting_wire = None;
                             cx.notify();
@@ -1588,9 +1750,12 @@ impl ModifierGraphView {
                     }
                     if let Some(wire) = this.connecting_wire.clone() {
                         let (pan_x, pan_y) = this.pan_offset;
-                        let connected = this.try_finish_wire_connection(curr_x, curr_y, pan_x, pan_y, cx);
+                        let connected =
+                            this.try_finish_wire_connection(curr_x, curr_y, pan_x, pan_y, cx);
                         if !connected {
-                            let dist = ((curr_x - wire.start_x).powi(2) + (curr_y - wire.start_y).powi(2)).sqrt();
+                            let dist = ((curr_x - wire.start_x).powi(2)
+                                + (curr_y - wire.start_y).powi(2))
+                            .sqrt();
                             if dist > 6.0 {
                                 // Drag-dropped on empty canvas -> cancel wire
                                 this.connecting_wire = None;
@@ -1608,7 +1773,8 @@ impl ModifierGraphView {
             .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
                 let (curr_x, curr_y) = event_to_canvas_pos(event.position);
                 ent_pan_down.update(cx, |this, cx| {
-                    this.panning_canvas = Some((curr_x, curr_y, this.pan_offset.0, this.pan_offset.1));
+                    this.panning_canvas =
+                        Some((curr_x, curr_y, this.pan_offset.0, this.pan_offset.1));
                     cx.notify();
                 });
             })
@@ -1640,16 +1806,14 @@ impl ModifierGraphView {
         // the measured origin instead of a hardcoded header height (the
         // toolbar row can wrap and grow the header).
         let origin_store = self.canvas_origin.clone();
-        canvas_div = canvas_div.child(
-            div().absolute().size_full().child(gpui::canvas(
-                move |_bounds, _window, _cx| {},
-                move |bounds, _, _window, _cx| {
-                    if let Ok(mut o) = origin_store.lock() {
-                        *o = (bounds.origin.x / px(1.0), bounds.origin.y / px(1.0));
-                    }
-                },
-            )),
-        );
+        canvas_div = canvas_div.child(div().absolute().size_full().child(gpui::canvas(
+            move |_bounds, _window, _cx| {},
+            move |bounds, _, _window, _cx| {
+                if let Ok(mut o) = origin_store.lock() {
+                    *o = (bounds.origin.x / px(1.0), bounds.origin.y / px(1.0));
+                }
+            },
+        )));
 
         // 3. Render Connecting Wires (beads and midpoint disconnect button)
         for conn in &self.graph.connections {
@@ -1679,7 +1843,9 @@ impl ModifierGraphView {
         if let Some(wire) = &self.connecting_wire {
             if !wire.is_from_input {
                 // From output socket to cursor
-                if let Some(&(x1, y1)) = socket_coords.get(&(wire.node_id.clone(), wire.socket_name.clone(), false)) {
+                if let Some(&(x1, y1)) =
+                    socket_coords.get(&(wire.node_id.clone(), wire.socket_name.clone(), false))
+                {
                     let wire_els = self.build_bezier_wire(
                         (x1, y1),
                         (wire.cur_x, wire.cur_y),
@@ -1691,7 +1857,9 @@ impl ModifierGraphView {
                 }
             } else {
                 // From cursor to input socket
-                if let Some(&(x2, y2)) = socket_coords.get(&(wire.node_id.clone(), wire.socket_name.clone(), true)) {
+                if let Some(&(x2, y2)) =
+                    socket_coords.get(&(wire.node_id.clone(), wire.socket_name.clone(), true))
+                {
                     let wire_els = self.build_bezier_wire(
                         (wire.cur_x, wire.cur_y),
                         (x2, y2),
@@ -1739,8 +1907,14 @@ impl ModifierGraphView {
             let t = i as f32 / steps as f32;
             let it = 1.0 - t;
             pts.push((
-                it * it * it * p0.0 + 3.0 * it * it * t * p1.0 + 3.0 * it * t * t * p2.0 + t * t * t * p3.0,
-                it * it * it * p0.1 + 3.0 * it * it * t * p1.1 + 3.0 * it * t * t * p2.1 + t * t * t * p3.1,
+                it * it * it * p0.0
+                    + 3.0 * it * it * t * p1.0
+                    + 3.0 * it * t * t * p2.0
+                    + t * t * t * p3.0,
+                it * it * it * p0.1
+                    + 3.0 * it * it * t * p1.1
+                    + 3.0 * it * t * t * p2.1
+                    + t * t * t * p3.1,
             ));
         }
 
@@ -1776,7 +1950,9 @@ impl ModifierGraphView {
                             if shifted.len() >= 2 {
                                 let mut path = gpui::Path::new(shifted[0]);
                                 for seg in shifted.windows(2) {
-                                    crate::panels::draw_line_segment(&mut path, seg[0], seg[1], 2.5);
+                                    crate::panels::draw_line_segment(
+                                        &mut path, seg[0], seg[1], 2.5,
+                                    );
                                 }
                                 window.paint_path(path, bead_color);
                             }
@@ -1845,10 +2021,17 @@ impl ModifierGraphView {
             NodeKind::GetLayerFactor | NodeKind::BaseValueIn | NodeKind::Constant { .. } => {
                 (rgb(0x1e3a8a), rgb(0x93c5fd)) // Deep blue
             }
-            NodeKind::MakeVector { .. } | NodeKind::MakeColor | NodeKind::BreakVector { .. } | NodeKind::BreakColor => {
+            NodeKind::MakeVector { .. }
+            | NodeKind::MakeColor
+            | NodeKind::BreakVector { .. }
+            | NodeKind::BreakColor => {
                 (rgb(0x0f766e), rgb(0x5eead4)) // Teal for vector/color buses
             }
-            NodeKind::Math { .. } | NodeKind::Lerp { .. } | NodeKind::Clamp { .. } | NodeKind::Remap { .. } | NodeKind::Smoothstep { .. } => {
+            NodeKind::Math { .. }
+            | NodeKind::Lerp { .. }
+            | NodeKind::Clamp { .. }
+            | NodeKind::Remap { .. }
+            | NodeKind::Smoothstep { .. } => {
                 (rgb(0x581c87), rgb(0xd8b4fe)) // Deep purple
             }
             NodeKind::Noise { .. } | NodeKind::Wave { .. } | NodeKind::Stepped { .. } => {
@@ -1898,7 +2081,11 @@ impl ModifierGraphView {
             .bg(rgb(0x1a1b23))
             .rounded_md()
             .border_1()
-            .border_color(if is_selected { rgb(0x38bdf8) } else { rgb(0x2e303e) })
+            .border_color(if is_selected {
+                rgb(0x38bdf8)
+            } else {
+                rgb(0x2e303e)
+            })
             .shadow_md()
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                 cx.stop_propagation();
@@ -2018,12 +2205,7 @@ impl ModifierGraphView {
                                 .child("driven")
                                 .into_any_element()
                         } else {
-                            self.param_widget(
-                                node_id.clone(),
-                                &param,
-                                entity.clone(),
-                                cx,
-                            )
+                            self.param_widget(node_id.clone(), &param, entity.clone(), cx)
                         }
                     }
                     None => div().into_any_element(),
@@ -2071,17 +2253,20 @@ impl ModifierGraphView {
             .iter()
             .find(|c| c.to_node == nid && c.to_socket == sname)
         {
-            Some(conn) => self.graph.get_node(&conn.from_node).map_or(
-                SocketValueType::Dynamic,
-                |n| socket_value_type(Some(&n.kind), &conn.from_socket),
-            ),
+            Some(conn) => self
+                .graph
+                .get_node(&conn.from_node)
+                .map_or(SocketValueType::Dynamic, |n| {
+                    socket_value_type(Some(&n.kind), &conn.from_socket)
+                }),
             None => input_socket_type(self.graph.get_node(node_id).map(|n| &n.kind)),
         };
         let type_color = type_hint.color();
 
-        let is_target_hover = self.connecting_wire.as_ref().is_some_and(|w| {
-            !w.is_from_input && w.node_id != nid
-        });
+        let is_target_hover = self
+            .connecting_wire
+            .as_ref()
+            .is_some_and(|w| !w.is_from_input && w.node_id != nid);
 
         let ent_down = entity.clone();
         let ent_up = entity.clone();
@@ -2091,10 +2276,8 @@ impl ModifierGraphView {
         let sname_down = sname.clone();
         let sname_rclick = sname.clone();
 
-        let label = socket_display_label(
-            self.graph.get_node(node_id).map(|n| &n.kind),
-            socket_name,
-        );
+        let label =
+            socket_display_label(self.graph.get_node(node_id).map(|n| &n.kind), socket_name);
 
         h_flex()
             .gap_1p5()
@@ -2117,7 +2300,13 @@ impl ModifierGraphView {
                         this.try_finish_wire_connection(curr_x, curr_y, pan_x, pan_y, cx);
                     } else {
                         // If already connected, disconnect and pick up wire to reconnect!
-                        if let Some(existing) = this.graph.connections.iter().find(|c| c.to_node == nid_down && c.to_socket == sname_down).cloned() {
+                        if let Some(existing) = this
+                            .graph
+                            .connections
+                            .iter()
+                            .find(|c| c.to_node == nid_down && c.to_socket == sname_down)
+                            .cloned()
+                        {
                             this.disconnect_socket(&nid_down, &sname_down, cx);
                             this.connecting_wire = Some(WireDragState {
                                 is_from_input: false,
@@ -2152,7 +2341,10 @@ impl ModifierGraphView {
             })
             .child(
                 div()
-                    .id(SharedString::from(format!("in_{}_{}", node_id, socket_name)))
+                    .id(SharedString::from(format!(
+                        "in_{}_{}",
+                        node_id, socket_name
+                    )))
                     .test_support()
                     .w(px(12.0))
                     .h(px(12.0))
@@ -2173,7 +2365,11 @@ impl ModifierGraphView {
             .child(
                 div()
                     .text_xs()
-                    .text_color(if is_target_hover { rgb(0x38bdf8) } else { rgb(0x9ca3af) })
+                    .text_color(if is_target_hover {
+                        rgb(0x38bdf8)
+                    } else {
+                        rgb(0x9ca3af)
+                    })
                     .child(label),
             )
     }
@@ -2190,12 +2386,13 @@ impl ModifierGraphView {
         let sname = socket_name.to_string();
 
         // Output sockets wear the type colour their wires carry.
-        let type_color = socket_value_type(self.graph.get_node(node_id).map(|n| &n.kind), socket_name)
-            .color();
+        let type_color =
+            socket_value_type(self.graph.get_node(node_id).map(|n| &n.kind), socket_name).color();
 
-        let is_target_hover = self.connecting_wire.as_ref().is_some_and(|w| {
-            w.is_from_input && w.node_id != nid
-        });
+        let is_target_hover = self
+            .connecting_wire
+            .as_ref()
+            .is_some_and(|w| w.is_from_input && w.node_id != nid);
 
         let ent_down = entity.clone();
         let ent_up = entity.clone();
@@ -2205,10 +2402,8 @@ impl ModifierGraphView {
         let sname_down = sname.clone();
         let sname_rclick = sname.clone();
 
-        let out_label = socket_display_label(
-            self.graph.get_node(node_id).map(|n| &n.kind),
-            socket_name,
-        );
+        let out_label =
+            socket_display_label(self.graph.get_node(node_id).map(|n| &n.kind), socket_name);
 
         h_flex()
             .gap_1p5()
@@ -2246,19 +2441,28 @@ impl ModifierGraphView {
             .on_mouse_down(MouseButton::Right, move |_event, _window, cx| {
                 cx.stop_propagation();
                 ent_rclick.update(cx, |this, cx| {
-                    this.graph.connections.retain(|c| !(c.from_node == nid_rclick && c.from_socket == sname_rclick));
+                    this.graph
+                        .connections
+                        .retain(|c| !(c.from_node == nid_rclick && c.from_socket == sname_rclick));
                     this.sync_to_state(cx);
                 });
             })
             .child(
                 div()
                     .text_xs()
-                    .text_color(if is_target_hover { rgb(0x34d399) } else { rgb(0x9ca3af) })
+                    .text_color(if is_target_hover {
+                        rgb(0x34d399)
+                    } else {
+                        rgb(0x9ca3af)
+                    })
                     .child(out_label),
             )
             .child(
                 div()
-                    .id(SharedString::from(format!("out_{}_{}", node_id, socket_name)))
+                    .id(SharedString::from(format!(
+                        "out_{}_{}",
+                        node_id, socket_name
+                    )))
                     .test_support()
                     .w(px(12.0))
                     .h(px(12.0))
@@ -2289,7 +2493,13 @@ impl ModifierGraphView {
         let ent = entity.clone();
 
         match &node.kind {
-            NodeKind::Constant { mode, value, g, b, a } => {
+            NodeKind::Constant {
+                mode,
+                value,
+                g,
+                b,
+                a,
+            } => {
                 let m = *mode;
                 let (v, gv, bv, av) = (*value, *g, *b, *a);
                 let mut col = v_flex()
@@ -2303,26 +2513,72 @@ impl ModifierGraphView {
                 // Mode picker: Float / Int / Color / 2D / 3D
                 let mut pills = h_flex().w_full().gap_1();
                 pills = pills
-                    .child(self.const_mode_btn("Float", m == ConstantMode::Float, ent.clone(), nid.clone(), ConstantMode::Float, cx))
-                    .child(self.const_mode_btn("Int", m == ConstantMode::Int, ent.clone(), nid.clone(), ConstantMode::Int, cx))
-                    .child(self.const_mode_btn("Color", m == ConstantMode::Color, ent.clone(), nid.clone(), ConstantMode::Color, cx))
-                    .child(self.const_mode_btn("V2", m == ConstantMode::Vec2, ent.clone(), nid.clone(), ConstantMode::Vec2, cx))
-                    .child(self.const_mode_btn("V3", m == ConstantMode::Vec3, ent.clone(), nid.clone(), ConstantMode::Vec3, cx));
+                    .child(self.const_mode_btn(
+                        "Float",
+                        m == ConstantMode::Float,
+                        ent.clone(),
+                        nid.clone(),
+                        ConstantMode::Float,
+                        cx,
+                    ))
+                    .child(self.const_mode_btn(
+                        "Int",
+                        m == ConstantMode::Int,
+                        ent.clone(),
+                        nid.clone(),
+                        ConstantMode::Int,
+                        cx,
+                    ))
+                    .child(self.const_mode_btn(
+                        "Color",
+                        m == ConstantMode::Color,
+                        ent.clone(),
+                        nid.clone(),
+                        ConstantMode::Color,
+                        cx,
+                    ))
+                    .child(self.const_mode_btn(
+                        "V2",
+                        m == ConstantMode::Vec2,
+                        ent.clone(),
+                        nid.clone(),
+                        ConstantMode::Vec2,
+                        cx,
+                    ))
+                    .child(self.const_mode_btn(
+                        "V3",
+                        m == ConstantMode::Vec3,
+                        ent.clone(),
+                        nid.clone(),
+                        ConstantMode::Vec3,
+                        cx,
+                    ));
                 col = col.child(pills);
 
-                let row = |this: &Self, label: &'static str, pname: &'static str, val: f32, tint: u32| {
-                    h_flex()
-                        .w_full()
-                        .gap_1p5()
-                        .items_center()
-                        .child(div().text_xs().text_color(cx.theme().muted_foreground).child(label))
-                        .child(this.param_scrub_input(
-                            nid.clone(),
-                            SocketParam { key: pname, value: val, tint, range: None },
-                            ent.clone(),
-                            cx,
-                        ))
-                };
+                let row =
+                    |this: &Self, label: &'static str, pname: &'static str, val: f32, tint: u32| {
+                        h_flex()
+                            .w_full()
+                            .gap_1p5()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(label),
+                            )
+                            .child(this.param_scrub_input(
+                                nid.clone(),
+                                SocketParam {
+                                    key: pname,
+                                    value: val,
+                                    tint,
+                                    range: None,
+                                },
+                                ent.clone(),
+                                cx,
+                            ))
+                    };
                 match m {
                     ConstantMode::Float | ConstantMode::Int => {
                         col = col.child(row(self, "Value:", "value", v, 0x38bdf8));
@@ -2364,17 +2620,23 @@ impl ModifierGraphView {
                                         .border_color(rgb(0x3a3c4e))
                                         .overflow_hidden()
                                         .cursor_pointer()
-                                        .bg(Rgba { r: v, g: gv, b: bv, a: av.max(0.15) })
+                                        .bg(Rgba {
+                                            r: v,
+                                            g: gv,
+                                            b: bv,
+                                            a: av.max(0.15),
+                                        })
                                         .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                             cx.stop_propagation();
                                             ent_sw.update(cx, |this, cx| {
-                                                this.expanded_color = if this.expanded_color.as_deref()
-                                                    == Some(nid_sw.as_str())
-                                                {
-                                                    None
-                                                } else {
-                                                    Some(nid_sw.clone())
-                                                };
+                                                this.expanded_color =
+                                                    if this.expanded_color.as_deref()
+                                                        == Some(nid_sw.as_str())
+                                                    {
+                                                        None
+                                                    } else {
+                                                        Some(nid_sw.clone())
+                                                    };
                                                 cx.notify();
                                             });
                                         }),
@@ -2416,9 +2678,9 @@ impl ModifierGraphView {
                             .test_support()
                             .w_full()
                             .child(match self.math_combos.get(&nid) {
-                                Some(cb) => Combobox::new(cb)
-                                    .menu_width(px(190.))
-                                    .into_any_element(),
+                                Some(cb) => {
+                                    Combobox::new(cb).menu_width(px(190.)).into_any_element()
+                                }
                                 None => div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
@@ -2449,9 +2711,30 @@ impl ModifierGraphView {
                             .w_full()
                             .gap_1()
                             .justify_between()
-                            .child(self.wave_btn("Sine", wt == WaveType::Sine, ent_wt1, nid_wt1, WaveType::Sine, cx))
-                            .child(self.wave_btn("Tri", wt == WaveType::Triangle, ent_wt2, nid_wt2, WaveType::Triangle, cx))
-                            .child(self.wave_btn("Sqr", wt == WaveType::Square, ent_wt3, nid_wt3, WaveType::Square, cx)),
+                            .child(self.wave_btn(
+                                "Sine",
+                                wt == WaveType::Sine,
+                                ent_wt1,
+                                nid_wt1,
+                                WaveType::Sine,
+                                cx,
+                            ))
+                            .child(self.wave_btn(
+                                "Tri",
+                                wt == WaveType::Triangle,
+                                ent_wt2,
+                                nid_wt2,
+                                WaveType::Triangle,
+                                cx,
+                            ))
+                            .child(self.wave_btn(
+                                "Sqr",
+                                wt == WaveType::Square,
+                                ent_wt3,
+                                nid_wt3,
+                                WaveType::Square,
+                                cx,
+                            )),
                     )
             }
 
@@ -2471,9 +2754,9 @@ impl ModifierGraphView {
                             .test_support()
                             .w_full()
                             .child(match self.blend_combos.get(&nid) {
-                                Some(cb) => Combobox::new(cb)
-                                    .menu_width(px(150.))
-                                    .into_any_element(),
+                                Some(cb) => {
+                                    Combobox::new(cb).menu_width(px(150.)).into_any_element()
+                                }
                                 None => div()
                                     .text_xs()
                                     .text_color(cx.theme().muted_foreground)
@@ -2483,13 +2766,17 @@ impl ModifierGraphView {
                     )
             }
 
-            NodeKind::StockOp { plugin: StockPlugin::Curves, params } => {
-                self.render_curves_widget(&nid, params, entity)
-            }
+            NodeKind::StockOp {
+                plugin: StockPlugin::Curves,
+                params,
+            } => self.render_curves_widget(&nid, params, entity),
 
             NodeKind::Wgsl { code } => self.render_wgsl_params(&nid, code, entity, cx),
 
-            NodeKind::DriverLink { driver_layer_id, driver_prop_path } => {
+            NodeKind::DriverLink {
+                driver_layer_id,
+                driver_prop_path,
+            } => {
                 let dl = driver_layer_id.clone();
                 let dp = driver_prop_path.clone();
                 h_flex()
@@ -2525,18 +2812,12 @@ impl ModifierGraphView {
     /// Curves node widget: live tone-response plot with one drag handle per
     /// zone lift. Renders only for the Curves stock plug-in, whose five
     /// params are the zone gains the CPU/GPU kernels blend by.
-    fn render_curves_widget(
-        &self,
-        node_id: &str,
-        params: &[f32],
-        entity: &Entity<Self>,
-    ) -> Div {
+    fn render_curves_widget(&self, node_id: &str, params: &[f32], entity: &Entity<Self>) -> Div {
         const PLOT_H: f32 = 54.0;
         const ZONES: [f32; 5] = [0.1, 0.3, 0.5, 0.7, 0.9];
         let desc = StockPlugin::Curves.descriptor();
-        let lifts: [f32; 5] = std::array::from_fn(|i| {
-            params.get(i).copied().unwrap_or(desc.params[i].default)
-        });
+        let lifts: [f32; 5] =
+            std::array::from_fn(|i| params.get(i).copied().unwrap_or(desc.params[i].default));
         let grade = move |x: f32| {
             let mut y = x;
             for (lift, z) in lifts.iter().zip(ZONES.iter()) {
@@ -2577,8 +2858,8 @@ impl ModifierGraphView {
                     if id != nid {
                         return;
                     }
-                    let lift =
-                        (start_lift - (y - start_y) * (100.0 / (0.6 * PLOT_H))).clamp(-100.0, 100.0);
+                    let lift = (start_lift - (y - start_y) * (100.0 / (0.6 * PLOT_H)))
+                        .clamp(-100.0, 100.0);
                     this.apply_param_value(&id, desc.params[zone].name, lift, cx);
                 });
             })
@@ -2609,7 +2890,15 @@ impl ModifierGraphView {
                             1.5,
                         );
                     }
-                    window.paint_path(path, gpui::Rgba { r: 0.38, g: 0.74, b: 0.98, a: 0.95 });
+                    window.paint_path(
+                        path,
+                        gpui::Rgba {
+                            r: 0.38,
+                            g: 0.74,
+                            b: 0.98,
+                            a: 0.95,
+                        },
+                    );
                 },
             )
             .absolute()
@@ -2661,7 +2950,12 @@ impl ModifierGraphView {
     /// Inline value editor for an input socket: (stored param key, value,
     /// tint). `None` for pure data inputs (colour buses, vectors, Wgsl p0..).
     fn socket_param(&self, kind: &NodeKind, socket: &str) -> Option<SocketParam> {
-        let plain = |key, value, tint| SocketParam { key, value, tint, range: None };
+        let plain = |key, value, tint| SocketParam {
+            key,
+            value,
+            tint,
+            range: None,
+        };
         Some(match (kind, socket) {
             (NodeKind::Math { default_b, .. }, "b") => plain("default_b", *default_b, 0xc084fc),
             (NodeKind::Lerp { default_a, .. }, "a") => plain("default_a", *default_a, 0x38bdf8),
@@ -2693,11 +2987,15 @@ impl ModifierGraphView {
             (NodeKind::Transform { x, .. }, "x") => plain("x", *x, 0x38bdf8),
             (NodeKind::Transform { y, .. }, "y") => plain("y", *y, 0x4ade80),
             (NodeKind::Transform { scale, .. }, "scale") => plain("scale", *scale, 0xfbbf24),
-            (NodeKind::Transform { rotation, .. }, "rotation") => plain("rotation", *rotation, 0xf87171),
+            (NodeKind::Transform { rotation, .. }, "rotation") => {
+                plain("rotation", *rotation, 0xf87171)
+            }
             (NodeKind::Tile { repeat_x, .. }, "repeat_x") => plain("repeat_x", *repeat_x, 0x38bdf8),
             (NodeKind::Tile { repeat_y, .. }, "repeat_y") => plain("repeat_y", *repeat_y, 0x4ade80),
             (NodeKind::Glow { radius, .. }, "radius") => plain("radius", *radius, 0xfbbf24),
-            (NodeKind::Glow { intensity, .. }, "intensity") => plain("intensity", *intensity, 0xf87171),
+            (NodeKind::Glow { intensity, .. }, "intensity") => {
+                plain("intensity", *intensity, 0xf87171)
+            }
             (NodeKind::Bloom { threshold, .. }, "threshold") => {
                 plain("threshold", *threshold, 0xe5e7eb)
             }
@@ -2785,9 +3083,7 @@ impl ModifierGraphView {
                     .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
                         cx.stop_propagation();
                         let nid = nid_open.clone();
-                        ent_open.update(cx, |this, cx| {
-                            this.begin_wgsl_code_edit(&nid, window, cx)
-                        });
+                        ent_open.update(cx, |this, cx| this.begin_wgsl_code_edit(&nid, window, cx));
                     }),
             )
             .child(
@@ -2830,8 +3126,18 @@ impl ModifierGraphView {
                 let nid = node_id.clone();
                 entity.update(cx, |this, cx| {
                     if let Some(n) = this.graph.get_node_mut(&nid) {
-                        if let NodeKind::Constant { mode, value: _, g: _, b: _, a } = &mut n.kind {
-                            if *mode != target_mode && target_mode == ConstantMode::Color && *a == 0.0 {
+                        if let NodeKind::Constant {
+                            mode,
+                            value: _,
+                            g: _,
+                            b: _,
+                            a,
+                        } = &mut n.kind
+                        {
+                            if *mode != target_mode
+                                && target_mode == ConstantMode::Color
+                                && *a == 0.0
+                            {
                                 // Entering color mode without an alpha yet:
                                 // default opaque so the constant isn't invisible.
                                 *a = 1.0;
@@ -2899,7 +3205,12 @@ impl ModifierGraphView {
         entity: Entity<Self>,
         cx: &App,
     ) -> AnyElement {
-        let SocketParam { key: param_name, value, tint, range } = param;
+        let SocketParam {
+            key: param_name,
+            value,
+            tint,
+            range,
+        } = param;
         let val_color = rgb(tint);
         let nid_scrub = node_id.clone();
         let pname_scrub = param_name.to_string();
@@ -2918,7 +3229,9 @@ impl ModifierGraphView {
             if let Some(editor) = self.param_editor.clone() {
                 let ent_esc = entity.clone();
                 return div()
-                    .id(SharedString::from(format!("mg_param_editor_{node_id}_{param_name}")))
+                    .id(SharedString::from(format!(
+                        "mg_param_editor_{node_id}_{param_name}"
+                    )))
                     .test_support()
                     .w(px(72.))
                     .on_action(move |_: &Escape, _window, cx| {
@@ -2932,7 +3245,9 @@ impl ModifierGraphView {
         }
 
         let mut pill = div()
-            .id(SharedString::from(format!("mg_param_{node_id}_{param_name}")))
+            .id(SharedString::from(format!(
+                "mg_param_{node_id}_{param_name}"
+            )))
             .test_support()
             .relative()
             .overflow_hidden()
@@ -2942,7 +3257,10 @@ impl ModifierGraphView {
             .bg(rgb(0x232430))
             .border_1()
             .border_color(rgb(0x3a3c4e))
-            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+            .hover(|s| {
+                s.bg(cx.theme().accent)
+                    .text_color(cx.theme().accent_foreground)
+            })
             .cursor_col_resize()
             .text_xs()
             .font_medium()
@@ -3054,14 +3372,12 @@ impl ModifierGraphView {
         let pname = param_name.to_string();
         let sub = cx.subscribe(
             &editor,
-            move |this: &mut Self, input: Entity<InputState>, event: &InputEvent, cx| {
-                match event {
-                    InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                        this.commit_open_param_edit(cx);
-                        let _ = input;
-                    }
-                    _ => {}
+            move |this: &mut Self, input: Entity<InputState>, event: &InputEvent, cx| match event {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.commit_open_param_edit(cx);
+                    let _ = input;
                 }
+                _ => {}
             },
         );
         let handle = editor.read(cx).focus_handle(cx);
@@ -3074,12 +3390,7 @@ impl ModifierGraphView {
 
     /// Open keyboard entry for a Wgsl node's raw code (same editor
     /// machinery as param values; the commit path stores the string).
-    fn begin_wgsl_code_edit(
-        &mut self,
-        node_id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn begin_wgsl_code_edit(&mut self, node_id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let initial = self
             .graph
             .get_node(node_id)
@@ -3097,13 +3408,11 @@ impl ModifierGraphView {
         let nid = node_id.to_string();
         let sub = cx.subscribe(
             &editor,
-            move |this: &mut Self, _input: Entity<InputState>, event: &InputEvent, cx| {
-                match event {
-                    InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                        this.commit_open_param_edit(cx);
-                    }
-                    _ => {}
+            move |this: &mut Self, _input: Entity<InputState>, event: &InputEvent, cx| match event {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.commit_open_param_edit(cx);
                 }
+                _ => {}
             },
         );
         let handle = editor.read(cx).focus_handle(cx);
@@ -3207,7 +3516,9 @@ impl ModifierGraphView {
                 (NodeKind::Tile { repeat_y, .. }, "repeat_y") => *repeat_y = value.max(0.1),
                 (NodeKind::Glow { radius, .. }, "radius") => *radius = value.max(0.0),
                 (NodeKind::Glow { intensity, .. }, "intensity") => *intensity = value.max(0.0),
-                (NodeKind::Bloom { threshold, .. }, "threshold") => *threshold = value.clamp(0.0, 1.0),
+                (NodeKind::Bloom { threshold, .. }, "threshold") => {
+                    *threshold = value.clamp(0.0, 1.0)
+                }
                 (NodeKind::Bloom { radius, .. }, "radius") => *radius = value.max(0.0),
                 (NodeKind::Bloom { intensity, .. }, "intensity") => *intensity = value.max(0.0),
                 (NodeKind::StockOp { plugin, params }, name) => {
@@ -3227,7 +3538,13 @@ impl ModifierGraphView {
         }
     }
 
-    fn apply_param_scrub(&mut self, node_id: &str, param_name: &str, delta: f32, cx: &mut Context<Self>) {
+    fn apply_param_scrub(
+        &mut self,
+        node_id: &str,
+        param_name: &str,
+        delta: f32,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(n) = self.graph.get_node_mut(node_id) {
             match (&mut n.kind, param_name) {
                 (NodeKind::Constant { value, .. }, "value") => {
@@ -3318,7 +3635,13 @@ mod tests {
     use project::ofx::OfxParamDescriptor;
 
     fn pd(name: &'static str, min: f32, max: f32) -> OfxParamDescriptor {
-        OfxParamDescriptor { name, label: name, min, max, default: min }
+        OfxParamDescriptor {
+            name,
+            label: name,
+            min,
+            max,
+            default: min,
+        }
     }
 
     #[test]
@@ -3343,7 +3666,10 @@ mod tests {
         // Scalar families stay floats; Break exposes per-channel floats.
         assert_eq!(
             socket_value_type(
-                Some(&NodeKind::Math { op: project::modifier::MathOp::Add, default_b: 0.0 }),
+                Some(&NodeKind::Math {
+                    op: project::modifier::MathOp::Add,
+                    default_b: 0.0
+                }),
                 "result"
             ),
             SocketValueType::Scalar
@@ -3359,7 +3685,10 @@ mod tests {
             b: 0.0,
             a: 1.0,
         };
-        assert_eq!(socket_value_type(Some(&color), "value"), SocketValueType::Color);
+        assert_eq!(
+            socket_value_type(Some(&color), "value"),
+            SocketValueType::Color
+        );
     }
 
     #[test]

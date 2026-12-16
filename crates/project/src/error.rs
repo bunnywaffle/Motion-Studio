@@ -30,7 +30,10 @@ pub enum TimeCodeError {
 impl fmt::Display for TimeCodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidFormat(s) => write!(f, "invalid timecode format: '{s}' (expected HH:MM:SS:FF or HH:MM:SS;FF)"),
+            Self::InvalidFormat(s) => write!(
+                f,
+                "invalid timecode format: '{s}' (expected HH:MM:SS:FF or HH:MM:SS;FF)"
+            ),
             Self::InvalidComponent(s) => write!(f, "invalid timecode component: '{s}'"),
             Self::InvalidFrameRate(s) => write!(f, "invalid frame rate: '{s}' (must be > 0.0)"),
             Self::DroppedFrame(s) => write!(f, "dropped frame in timecode: '{s}'"),
@@ -43,7 +46,10 @@ impl std::error::Error for TimeCodeError {}
 /// Validation errors for project and composition integrity.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ValidationError {
-    InvalidDimensions { width: u32, height: u32 },
+    InvalidDimensions {
+        width: u32,
+        height: u32,
+    },
     InvalidFrameRate(f64),
     InvalidDuration(String),
     InvalidLayerTiming {
@@ -117,8 +123,14 @@ impl fmt::Display for ValidationError {
             }
             Self::LayerNotFound(id) => write!(f, "layer not found: '{id}'"),
             Self::DuplicateLayerId(id) => write!(f, "duplicate layer id: '{id}'"),
-            Self::ParentNotFound { layer_id, parent_id } => {
-                write!(f, "layer '{layer_id}' references non-existent parent '{parent_id}'")
+            Self::ParentNotFound {
+                layer_id,
+                parent_id,
+            } => {
+                write!(
+                    f,
+                    "layer '{layer_id}' references non-existent parent '{parent_id}'"
+                )
             }
             Self::SelfParenting(id) => write!(f, "layer '{id}' cannot parent to itself"),
             Self::ParentCycleDetected { layer_id, cycle } => {

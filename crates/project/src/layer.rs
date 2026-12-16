@@ -140,7 +140,11 @@ impl crate::keyframe::Interpolate for FillGradient {
                 })
                 .collect(),
             angle: self.angle + (other.angle - self.angle) * t,
-            gradient_type: if t < 0.5 { self.gradient_type } else { other.gradient_type },
+            gradient_type: if t < 0.5 {
+                self.gradient_type
+            } else {
+                other.gradient_type
+            },
         }
     }
 }
@@ -338,18 +342,31 @@ pub enum ShapeType {
         /// Linked Size editing (proportional W/H, AE-style). Defaults on.
         #[serde(default = "default_size_linked")]
         size_linked: bool,
-        #[serde(default = "default_shape_fill_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_fill_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         fill: Property<Color>,
         /// Linear fill gradient (None = solid `fill`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         fill_gradient: Option<Property<FillGradient>>,
         /// Stroke color. Transparent (the default for old files) means
         /// "outline in the fill color".
-        #[serde(default = "default_shape_stroke_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke: Property<Color>,
         /// Stroke width in px (0 = no stroke; old files default to 0 so
         /// they render exactly as before).
-        #[serde(default = "default_shape_stroke_width_zero_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_width_zero_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke_width: Property<f32>,
         /// Stroke position: "inner" | "center" | "outer" (Text-compatible).
         #[serde(default = "default_stroke_position")]
@@ -380,18 +397,31 @@ pub enum ShapeType {
         /// Linked Size editing (proportional diameters). Defaults on.
         #[serde(default = "default_size_linked")]
         size_linked: bool,
-        #[serde(default = "default_shape_fill_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_fill_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         fill: Property<Color>,
         /// Linear fill gradient (None = solid `fill`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         fill_gradient: Option<Property<FillGradient>>,
         /// Stroke color. Transparent (the default for old files) means
         /// "outline in the fill color".
-        #[serde(default = "default_shape_stroke_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke: Property<Color>,
         /// Stroke width in px (0 = no stroke; old files default to 0 so
         /// they render exactly as before).
-        #[serde(default = "default_shape_stroke_width_zero_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_width_zero_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke_width: Property<f32>,
         /// Stroke position: "inner" | "center" | "outer" (Text-compatible).
         #[serde(default = "default_stroke_position")]
@@ -418,17 +448,30 @@ pub enum ShapeType {
     },
     Path {
         path_data: String,
-        #[serde(default = "default_shape_fill_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_fill_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         fill: Property<Color>,
         /// Linear fill gradient (None = solid `fill`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         fill_gradient: Option<Property<FillGradient>>,
         /// Stroke color. Transparent (the default for old files) means
         /// "outline in the fill color", preserving the legacy 2px look.
-        #[serde(default = "default_shape_stroke_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke: Property<Color>,
         /// Stroke width in px (0 = no stroke).
-        #[serde(default = "default_shape_stroke_width_prop", deserialize_with = "crate::property::de_property_or_value")]
+        #[serde(
+            default = "default_shape_stroke_width_prop",
+            deserialize_with = "crate::property::de_property_or_value"
+        )]
         stroke_width: Property<f32>,
         /// Stroke position: "inner" | "center" | "outer" (Text-compatible).
         #[serde(default = "default_stroke_position")]
@@ -466,7 +509,11 @@ pub enum LayerSource {
         width: u32,
         height: u32,
         /// Linear fill gradient (None = solid `color`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         fill_gradient: Option<Property<FillGradient>>,
     },
     Image {
@@ -482,7 +529,11 @@ pub enum LayerSource {
         font_size: Property<f32>,
         fill_color: Property<Color>,
         /// Linear fill gradient (None = solid `fill_color`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         fill_gradient: Option<Property<FillGradient>>,
         /// Font weight 100..900 (400 normal, 700 bold).
         #[serde(default = "default_font_weight")]
@@ -507,7 +558,11 @@ pub enum LayerSource {
         #[serde(deserialize_with = "crate::property::de_property_or_value", default)]
         stroke_color: Property<Color>,
         /// Linear stroke gradient (None = solid `stroke_color`).
-        #[serde(default = "default_no_gradient", skip_serializing_if = "Option::is_none", deserialize_with = "crate::property::de_opt_property_or_value")]
+        #[serde(
+            default = "default_no_gradient",
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "crate::property::de_opt_property_or_value"
+        )]
         stroke_gradient: Option<Property<FillGradient>>,
         /// Vertical glyph offset in px.
         #[serde(default)]
@@ -591,7 +646,11 @@ impl LayerSource {
             }
         }
         match self {
-            Self::Solid { color, fill_gradient, .. } => {
+            Self::Solid {
+                color,
+                fill_gradient,
+                ..
+            } => {
                 let v = color.evaluate_at(time);
                 color.set_value(v);
                 resolve_opt(fill_gradient, time);
@@ -611,9 +670,21 @@ impl LayerSource {
                 resolve_opt(stroke_gradient, time);
             }
             Self::Shape { shape_type } => match shape_type {
-                ShapeType::Rectangle { fill, fill_gradient, .. }
-                | ShapeType::Ellipse { fill, fill_gradient, .. }
-                | ShapeType::Path { fill, fill_gradient, .. } => {
+                ShapeType::Rectangle {
+                    fill,
+                    fill_gradient,
+                    ..
+                }
+                | ShapeType::Ellipse {
+                    fill,
+                    fill_gradient,
+                    ..
+                }
+                | ShapeType::Path {
+                    fill,
+                    fill_gradient,
+                    ..
+                } => {
                     let v = fill.evaluate_at(time);
                     fill.set_value(v);
                     resolve_opt(fill_gradient, time);
@@ -780,12 +851,19 @@ impl Layer {
     }
 
     /// Set or update the modifier graph for a property path on this layer.
-    pub fn set_modifier_graph(&mut self, prop_path: impl Into<String>, graph: crate::modifier::ModifierGraph) {
+    pub fn set_modifier_graph(
+        &mut self,
+        prop_path: impl Into<String>,
+        graph: crate::modifier::ModifierGraph,
+    ) {
         self.modifier_graphs.insert(prop_path.into(), graph);
     }
 
     /// Remove the modifier graph for a property path on this layer.
-    pub fn remove_modifier_graph(&mut self, prop_path: &str) -> Option<crate::modifier::ModifierGraph> {
+    pub fn remove_modifier_graph(
+        &mut self,
+        prop_path: &str,
+    ) -> Option<crate::modifier::ModifierGraph> {
         self.modifier_graphs.remove(prop_path)
     }
 
@@ -843,10 +921,13 @@ impl Layer {
         out_point: TimeCode,
     ) -> Self {
         let mut layer = Self::image(id, name, asset_id, in_point, out_point);
-        layer.transform.anchor_point.set_value(crate::vec2::Vec2::new(
-            (width / 2) as f32,
-            (height / 2) as f32,
-        ));
+        layer
+            .transform
+            .anchor_point
+            .set_value(crate::vec2::Vec2::new(
+                (width / 2) as f32,
+                (height / 2) as f32,
+            ));
         layer
     }
 
@@ -926,7 +1007,13 @@ impl Layer {
         in_point: TimeCode,
         out_point: TimeCode,
     ) -> Self {
-        Self::new(id, name, LayerSource::Shape { shape_type }, in_point, out_point)
+        Self::new(
+            id,
+            name,
+            LayerSource::Shape { shape_type },
+            in_point,
+            out_point,
+        )
     }
 
     /// Factory for creating a Nested Composition (pre-comp) layer.
@@ -989,7 +1076,16 @@ impl Layer {
         in_point: TimeCode,
         out_point: TimeCode,
     ) -> Self {
-        Self::new(id, name, LayerSource::Null { gizmo: NullGizmo::Arrow, color: default_null_gizmo_color() }, in_point, out_point)
+        Self::new(
+            id,
+            name,
+            LayerSource::Null {
+                gizmo: NullGizmo::Arrow,
+                color: default_null_gizmo_color(),
+            },
+            in_point,
+            out_point,
+        )
     }
 
     /// Check if this layer is a null control layer.
@@ -1028,13 +1124,25 @@ impl Layer {
             tr.migrate_frame_rate(new_fps);
         }
         match &mut self.source {
-            LayerSource::Solid { color, fill_gradient, .. } => {
+            LayerSource::Solid {
+                color,
+                fill_gradient,
+                ..
+            } => {
                 color.migrate_frame_rate(new_fps);
                 if let Some(fg) = fill_gradient {
                     fg.migrate_frame_rate(new_fps);
                 }
             }
-            LayerSource::Text { font_size, tracking, leading, stroke_width, fill_color, fill_gradient, .. } => {
+            LayerSource::Text {
+                font_size,
+                tracking,
+                leading,
+                stroke_width,
+                fill_color,
+                fill_gradient,
+                ..
+            } => {
                 font_size.migrate_frame_rate(new_fps);
                 tracking.migrate_frame_rate(new_fps);
                 leading.migrate_frame_rate(new_fps);
@@ -1045,7 +1153,19 @@ impl Layer {
                 }
             }
             LayerSource::Shape { shape_type } => match shape_type {
-                ShapeType::Rectangle { width, height, corner_radius, fill, fill_gradient, stroke, stroke_width, dash, dash_gap, dash_offset, .. } => {
+                ShapeType::Rectangle {
+                    width,
+                    height,
+                    corner_radius,
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    ..
+                } => {
                     width.migrate_frame_rate(new_fps);
                     height.migrate_frame_rate(new_fps);
                     corner_radius.migrate_frame_rate(new_fps);
@@ -1059,7 +1179,18 @@ impl Layer {
                         fg.migrate_frame_rate(new_fps);
                     }
                 }
-                ShapeType::Ellipse { radius_x, radius_y, fill, fill_gradient, stroke, stroke_width, dash, dash_gap, dash_offset, .. } => {
+                ShapeType::Ellipse {
+                    radius_x,
+                    radius_y,
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    ..
+                } => {
                     radius_x.migrate_frame_rate(new_fps);
                     radius_y.migrate_frame_rate(new_fps);
                     fill.migrate_frame_rate(new_fps);
@@ -1072,7 +1203,16 @@ impl Layer {
                         fg.migrate_frame_rate(new_fps);
                     }
                 }
-                ShapeType::Path { fill, fill_gradient, stroke, stroke_width, dash, dash_gap, dash_offset, .. } => {
+                ShapeType::Path {
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    ..
+                } => {
                     fill.migrate_frame_rate(new_fps);
                     stroke.migrate_frame_rate(new_fps);
                     stroke_width.migrate_frame_rate(new_fps);
@@ -1220,7 +1360,11 @@ impl Layer {
     }
 
     /// Builder to set track matte mode and optional matte layer ID.
-    pub fn with_matte(mut self, mode: TrackMatteMode, matte_layer_id: Option<impl Into<String>>) -> Self {
+    pub fn with_matte(
+        mut self,
+        mode: TrackMatteMode,
+        matte_layer_id: Option<impl Into<String>>,
+    ) -> Self {
         self.set_matte(mode, matte_layer_id);
         self
     }
@@ -1445,7 +1589,11 @@ mod tests {
 
     #[test]
     fn fill_gradient_empty_and_single_fall_back() {
-        let g = FillGradient { stops: vec![], angle: 0.0, gradient_type: GradientType::Linear };
+        let g = FillGradient {
+            stops: vec![],
+            angle: 0.0,
+            gradient_type: GradientType::Linear,
+        };
         assert!(close(g.sample(0.3), Color::BLACK));
         let g = FillGradient {
             stops: vec![GradientStop::new(0.7, Color::RED)],
@@ -1492,9 +1640,13 @@ mod tests {
             color.add_keyframe(Keyframe::new(TimeCode::from_frames(30, 30.0), Color::WHITE));
         }
         src.resolve_at(&TimeCode::from_frames(0, 30.0));
-        assert!(matches!(&src, LayerSource::Solid { color, .. } if close(color.value, Color::BLACK)));
+        assert!(
+            matches!(&src, LayerSource::Solid { color, .. } if close(color.value, Color::BLACK))
+        );
         src.resolve_at(&TimeCode::from_frames(30, 30.0));
-        assert!(matches!(&src, LayerSource::Solid { color, .. } if close(color.value, Color::WHITE)));
+        assert!(
+            matches!(&src, LayerSource::Solid { color, .. } if close(color.value, Color::WHITE))
+        );
         // Keyframe tracks survive resolution.
         assert!(matches!(&src, LayerSource::Solid { color, .. } if color.keyframe_count() == 2));
     }

@@ -15,13 +15,13 @@
 use crate::panels::{self, InspectorColorPicker, PropertiesPanel};
 use crate::state::EditorState;
 use gpui_kit::base::{h_flex, v_flex, ElementExt as _, TestSupportExt};
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::combobox::{Combobox, ComboboxState};
+use gpui_kit::component::searchable_list::SearchableVec;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
-use project::{Color, FillGradient, GradientStop, GradientType, ProfilePoint, PropDecl};
 use project::{sample_tone_curve, sample_width_profile};
+use project::{Color, FillGradient, GradientStop, GradientType, ProfilePoint, PropDecl};
 use std::collections::HashMap;
 
 /// Which commit path a scalar row uses.
@@ -72,65 +72,66 @@ pub(crate) fn widget_scalar(
             format!("sl:{eff_id}:{field}"),
         ),
     };
-    let label_row = match commit {
+    let field_el = panels::scrub_field(
+        id,
+        key,
+        display,
+        None,
+        None,
+        state,
+        panel,
+        cx,
+        move |cx| {
+            let (id_m, field_m) = (id_m.clone(), field_m.clone());
+            s_m.update(cx, |s, cx| {
+                match commit {
+                    ScalarCommit::Effect => {
+                        let _ = s.nudge_effect_param(&id_m, &field_m, -step);
+                    }
+                    ScalarCommit::ShaderLab => {
+                        let _ = s.nudge_shaderlab_param(&id_m, &field_m, -step);
+                    }
+                }
+                cx.notify();
+            })
+        },
+        move |cx| {
+            let (id_p, field_p) = (id_p.clone(), field_p.clone());
+            s_p.update(cx, |s, cx| {
+                match commit {
+                    ScalarCommit::Effect => {
+                        let _ = s.nudge_effect_param(&id_p, &field_p, step);
+                    }
+                    ScalarCommit::ShaderLab => {
+                        let _ = s.nudge_shaderlab_param(&id_p, &field_p, step);
+                    }
+                }
+                cx.notify();
+            })
+        },
+    );
+    let right_controls = match commit {
         ScalarCommit::Effect => h_flex()
-            .gap_1()
+            .gap_1p5()
             .items_center()
+            .child(field_el)
             .child(panels::effect_param_keyframe_controls(
                 state, layer_id, eff_id, field, animated, cx,
             ))
-            .child(div().text_color(cx.theme().muted_foreground).child(label.to_string()))
             .into_any_element(),
-        ScalarCommit::ShaderLab => div()
-            .text_color(cx.theme().muted_foreground)
-            .child(label.to_string())
-            .into_any_element(),
+        ScalarCommit::ShaderLab => field_el.into_any_element(),
     };
     h_flex()
         .items_center()
         .justify_between()
+        .py_0p5()
         .text_xs()
-        .border_b_1()
-        .border_color(cx.theme().border)
-        .child(label_row)
-        .child(panels::scrub_field(
-            id,
-            key,
-            display,
-            None,
-            None,
-            state,
-            panel,
-            cx,
-            move |cx| {
-                let (id_m, field_m) = (id_m.clone(), field_m.clone());
-                s_m.update(cx, |s, cx| {
-                    match commit {
-                        ScalarCommit::Effect => {
-                            let _ = s.nudge_effect_param(&id_m, &field_m, -step);
-                        }
-                        ScalarCommit::ShaderLab => {
-                            let _ = s.nudge_shaderlab_param(&id_m, &field_m, -step);
-                        }
-                    }
-                    cx.notify();
-                })
-            },
-            move |cx| {
-                let (id_p, field_p) = (id_p.clone(), field_p.clone());
-                s_p.update(cx, |s, cx| {
-                    match commit {
-                        ScalarCommit::Effect => {
-                            let _ = s.nudge_effect_param(&id_p, &field_p, step);
-                        }
-                        ScalarCommit::ShaderLab => {
-                            let _ = s.nudge_shaderlab_param(&id_p, &field_p, step);
-                        }
-                    }
-                    cx.notify();
-                })
-            },
-        ))
+        .child(
+            div()
+                .text_color(cx.theme().muted_foreground)
+                .child(label.to_string()),
+        )
+        .child(right_controls)
         .into_any_element()
 }
 
@@ -154,10 +155,17 @@ where
             .gap_1()
             .items_center()
             .child(ctl)
-            .child(div().text_color(cx.theme().muted_foreground).child(label.to_string()))
+            .child(
+                div()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label.to_string()),
+            )
             .into_any_element()
     } else {
-        div().text_color(cx.theme().muted_foreground).child(label.to_string()).into_any_element()
+        div()
+            .text_color(cx.theme().muted_foreground)
+            .child(label.to_string())
+            .into_any_element()
     };
     h_flex()
         .items_center()
@@ -200,7 +208,11 @@ pub(crate) fn widget_dropdown(
         .text_xs()
         .border_b_1()
         .border_color(cx.theme().border)
-        .child(div().text_color(cx.theme().muted_foreground).child(label.to_string()))
+        .child(
+            div()
+                .text_color(cx.theme().muted_foreground)
+                .child(label.to_string()),
+        )
         .child(match combo {
             Some(st) => div()
                 .id(SharedString::from(format!("shader_enum_{eff_id}_{field}")))
@@ -243,7 +255,11 @@ pub(crate) fn widget_vec(
             .items_center()
             .justify_between()
             .text_xs()
-            .child(div().text_color(cx.theme().muted_foreground).child(label.to_string()))
+            .child(
+                div()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label.to_string()),
+            )
             .child(
                 div()
                     .id(SharedString::from(format!("vec_link_{eff_id}_{field}")))
@@ -252,7 +268,11 @@ pub(crate) fn widget_vec(
                     .px_2()
                     .py_0p5()
                     .rounded_sm()
-                    .bg(if linked { cx.theme().primary } else { cx.theme().muted })
+                    .bg(if linked {
+                        cx.theme().primary
+                    } else {
+                        cx.theme().muted
+                    })
                     .text_color(if linked {
                         cx.theme().primary_foreground
                     } else {
@@ -331,14 +351,23 @@ pub(crate) fn gradient_editor(
     cx: &App,
 ) -> AnyElement {
     fn to_rgba(c: Color) -> Rgba {
-        Rgba { r: c.r, g: c.g, b: c.b, a: 1.0 }
+        Rgba {
+            r: c.r,
+            g: c.g,
+            b: c.b,
+            a: 1.0,
+        }
     }
     let prefix = target.id_prefix();
     let sel = selected.min(stops.len().saturating_sub(1));
     let sel_color = stops.get(sel).map(|s| s.color).unwrap_or(Color::WHITE);
 
     // N-stop preview bar (GPUI has no gradient fills): sample the stops.
-    let probe = FillGradient { stops: stops.clone(), angle: 0.0, gradient_type: project::GradientType::Linear };
+    let probe = FillGradient {
+        stops: stops.clone(),
+        angle: 0.0,
+        gradient_type: project::GradientType::Linear,
+    };
     let mut bar = h_flex()
         .flex_1()
         .h(px(22.))
@@ -385,7 +414,11 @@ pub(crate) fn gradient_editor(
                     .copied()
                     .unwrap_or((mx, 100.0));
                 let t = ((mx - ox) / w.max(1.0)).clamp(0.0, 1.0);
-                let probe = FillGradient { stops: stops_add.clone(), angle: 0.0, gradient_type: project::GradientType::Linear };
+                let probe = FillGradient {
+                    stops: stops_add.clone(),
+                    angle: 0.0,
+                    gradient_type: project::GradientType::Linear,
+                };
                 let color = probe.sample(t);
                 let target_do = target_add.clone();
                 let at = s_add.update(cx, |s, _| match &target_do {
@@ -504,12 +537,15 @@ pub(crate) fn gradient_editor(
         );
     }
     let cur_type = match &target {
-        panels::GradientTarget::Effect { layer_id, eff_id } => {
-            state.read(cx).effect_gradient_type(layer_id, eff_id).unwrap_or_default()
-        }
-        panels::GradientTarget::Fill { layer_id, key } => {
-            state.read(cx).layer_fill_gradient(layer_id, key).map(|g| g.gradient_type).unwrap_or_default()
-        }
+        panels::GradientTarget::Effect { layer_id, eff_id } => state
+            .read(cx)
+            .effect_gradient_type(layer_id, eff_id)
+            .unwrap_or_default(),
+        panels::GradientTarget::Fill { layer_id, key } => state
+            .read(cx)
+            .layer_fill_gradient(layer_id, key)
+            .map(|g| g.gradient_type)
+            .unwrap_or_default(),
     };
     let mut type_row = h_flex().gap_1().items_center().text_xs().mb_1();
     type_row = type_row.child(div().text_color(cx.theme().muted_foreground).child("Type:"));
@@ -526,9 +562,20 @@ pub(crate) fn gradient_editor(
                 .px_2()
                 .py_0p5()
                 .rounded_sm()
-                .bg(if is_active { cx.theme().accent } else { cx.theme().muted })
-                .text_color(if is_active { cx.theme().accent_foreground } else { cx.theme().foreground })
-                .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                .bg(if is_active {
+                    cx.theme().accent
+                } else {
+                    cx.theme().muted
+                })
+                .text_color(if is_active {
+                    cx.theme().accent_foreground
+                } else {
+                    cx.theme().foreground
+                })
+                .hover(|s| {
+                    s.bg(cx.theme().accent)
+                        .text_color(cx.theme().accent_foreground)
+                })
                 .child(label)
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     let res = s_typ.update(cx, |s, _| match &target_typ {
@@ -563,7 +610,13 @@ pub(crate) fn gradient_editor(
                     h_flex()
                         .gap_1p5()
                         .items_center()
-                        .child(div().w(px(20.)).h(px(14.)).rounded_sm().bg(to_rgba(sel_color)))
+                        .child(
+                            div()
+                                .w(px(20.))
+                                .h(px(14.))
+                                .rounded_sm()
+                                .bg(to_rgba(sel_color)),
+                        )
                         .child(
                             div()
                                 .text_color(cx.theme().muted_foreground)
@@ -577,9 +630,21 @@ pub(crate) fn gradient_editor(
     {
         let presets: [(&str, Color, Color); 4] = [
             ("B/W", Color::BLACK, Color::WHITE),
-            ("Fire", Color::from_hex("#7C2D12").unwrap(), Color::from_hex("#FDE68A").unwrap()),
-            ("Ocean", Color::from_hex("#082F49").unwrap(), Color::from_hex("#7DD3FC").unwrap()),
-            ("Sunset", Color::from_hex("#4C1D95").unwrap(), Color::from_hex("#FB7185").unwrap()),
+            (
+                "Fire",
+                Color::from_hex("#7C2D12").unwrap(),
+                Color::from_hex("#FDE68A").unwrap(),
+            ),
+            (
+                "Ocean",
+                Color::from_hex("#082F49").unwrap(),
+                Color::from_hex("#7DD3FC").unwrap(),
+            ),
+            (
+                "Sunset",
+                Color::from_hex("#4C1D95").unwrap(),
+                Color::from_hex("#FB7185").unwrap(),
+            ),
         ];
         let mut row = h_flex().gap_1().items_center().text_xs();
         {
@@ -595,7 +660,10 @@ pub(crate) fn gradient_editor(
                     .py_0p5()
                     .rounded_sm()
                     .bg(cx.theme().muted)
-                    .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                    .hover(|s| {
+                        s.bg(cx.theme().accent)
+                            .text_color(cx.theme().accent_foreground)
+                    })
                     .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                         let target_do = target_rev.clone();
                         let res = s_rev.update(cx, |s, _| match &target_do {
@@ -620,14 +688,19 @@ pub(crate) fn gradient_editor(
             let name_owned = name.to_string();
             row = row.child(
                 div()
-                    .id(SharedString::from(format!("gradient_preset_{prefix_pre}_{name_owned}")))
+                    .id(SharedString::from(format!(
+                        "gradient_preset_{prefix_pre}_{name_owned}"
+                    )))
                     .test_support()
                     .cursor_pointer()
                     .px_2()
                     .py_0p5()
                     .rounded_sm()
                     .bg(cx.theme().muted)
-                    .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                    .hover(|s| {
+                        s.bg(cx.theme().accent)
+                            .text_color(cx.theme().accent_foreground)
+                    })
                     .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                         let target_do = target_pre.clone();
                         let grad = FillGradient::two_color(pa, pb, 0.0);
@@ -747,9 +820,15 @@ pub(crate) struct CurveSpec {
 
 impl CurveSpec {
     /// Stroke taper profiles (multiplier 0..2).
-    pub const WIDTH_PROFILE: Self = Self { y_max: 2.0, sample: sample_width_profile };
+    pub const WIDTH_PROFILE: Self = Self {
+        y_max: 2.0,
+        sample: sample_width_profile,
+    };
     /// Color tone curves (output 0..1, empty = identity).
-    pub const TONE: Self = Self { y_max: 1.0, sample: sample_tone_curve };
+    pub const TONE: Self = Self {
+        y_max: 1.0,
+        sample: sample_tone_curve,
+    };
 }
 
 /// Reusable 2D curve editor (stroke width profiles today; any sorted
@@ -826,13 +905,15 @@ pub(crate) fn curve_editor(
             move |event, _window, cx| {
                 // Point grabs bubble here; an armed drag means "not a plot
                 // click" (same guard as the gradient bar).
-                let armed = p_read.read(cx).curve_drag.clone().map(|d| d.key) == Some(key_add.clone());
+                let armed =
+                    p_read.read(cx).curve_drag.clone().map(|d| d.key) == Some(key_add.clone());
                 if armed {
                     return;
                 }
                 let mx = event.position.x / px(1.0);
                 let my = event.position.y / px(1.0);
-                let Some((ox, oy, w, h)) = p_read.read(cx).curve_bounds.get(&key_add).copied() else {
+                let Some((ox, oy, w, h)) = p_read.read(cx).curve_bounds.get(&key_add).copied()
+                else {
                     return;
                 };
                 let t = ((mx - ox) / w.max(1.0)).clamp(0.0, 1.0);
@@ -889,16 +970,26 @@ pub(crate) fn curve_editor(
                     let ox = plot_bounds.origin.x / gpui::px(1.0);
                     let oy = plot_bounds.origin.y / gpui::px(1.0);
                     let to_px = |u: f32, v: f32| {
-                        gpui::point(
-                            gpui::px(ox + u * w),
-                            gpui::px(oy + (1.0 - v / y_max) * h),
-                        )
+                        gpui::point(gpui::px(ox + u * w), gpui::px(oy + (1.0 - v / y_max) * h))
                     };
                     let mut path = gpui::Path::new(to_px(samples_draw[0].0, samples_draw[0].1));
                     for seg in samples_draw.windows(2) {
-                        panels::draw_line_segment(&mut path, to_px(seg[0].0, seg[0].1), to_px(seg[1].0, seg[1].1), 2.0);
+                        panels::draw_line_segment(
+                            &mut path,
+                            to_px(seg[0].0, seg[0].1),
+                            to_px(seg[1].0, seg[1].1),
+                            2.0,
+                        );
                     }
-                    window.paint_path(path, gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.9 });
+                    window.paint_path(
+                        path,
+                        gpui::Rgba {
+                            r: 1.0,
+                            g: 1.0,
+                            b: 1.0,
+                            a: 0.9,
+                        },
+                    );
                 },
             )
             .absolute()
@@ -929,9 +1020,19 @@ pub(crate) fn curve_editor(
                 .w(px(half * 2.0))
                 .h(px(half * 2.0))
                 .rounded_sm()
-                .bg(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 })
+                .bg(gpui::Rgba {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                })
                 .border_1()
-                .border_color(gpui::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 })
+                .border_color(gpui::Rgba {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                })
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     s_down.update(cx, |s, cx| {
                         s.checkpoint();
@@ -996,7 +1097,10 @@ pub(crate) fn curve_editor(
                         .py_0p5()
                         .rounded_sm()
                         .bg(cx.theme().muted)
-                        .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                        .hover(|s| {
+                            s.bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                        })
                         .text_xs()
                         .text_color(cx.theme().foreground)
                         .child("Reset")
@@ -1061,7 +1165,12 @@ pub(crate) fn widget_for_decl(
                 .gap_1()
                 .items_center()
                 .child(panels::effect_param_keyframe_controls(
-                    state, layer_id, eff_id, &decl.field, animated, cx,
+                    state,
+                    layer_id,
+                    eff_id,
+                    &decl.field,
+                    animated,
+                    cx,
                 ))
                 .child(panels::fx_swatch_row(
                     state,
@@ -1078,13 +1187,21 @@ pub(crate) fn widget_for_decl(
             _ => div().into_any_element(),
         },
         WidgetKind::Checkbox => match decl.value {
-            PropValue::Bool { value: on, animated } => {
+            PropValue::Bool {
+                value: on,
+                animated,
+            } => {
                 let s_t = state.clone();
                 let lid = layer_id.to_string();
                 let eid = eff_id.to_string();
                 let fld = decl.field.clone();
                 let ctl = panels::effect_param_keyframe_controls(
-                    state, layer_id, eff_id, &decl.field, animated, cx,
+                    state,
+                    layer_id,
+                    eff_id,
+                    &decl.field,
+                    animated,
+                    cx,
                 );
                 widget_bool(
                     &decl.label,
@@ -1121,7 +1238,9 @@ pub(crate) fn widget_for_decl(
                             )))
                             .test_support()
                             .child(
-                                Combobox::new(st).menu_width(px(260.)).placeholder(label.clone()),
+                                Combobox::new(st)
+                                    .menu_width(px(260.))
+                                    .placeholder(label.clone()),
                             )
                             .into_any_element(),
                         None => div()
@@ -1139,11 +1258,7 @@ pub(crate) fn widget_for_decl(
                     .items_center()
                     .justify_between()
                     .text_xs()
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(label),
-                    )
+                    .child(div().text_color(cx.theme().muted_foreground).child(label))
                     .child(combo_el)
                     .into_any_element()
             }

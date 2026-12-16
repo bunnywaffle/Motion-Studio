@@ -11,18 +11,17 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui_kit::base::{ElementExt as _, TestSupportExt as _, h_flex, v_flex};
+use crate::panels::PropertiesPanel;
+use crate::state::EditorState;
+use gpui_kit::base::{h_flex, v_flex, ElementExt as _, TestSupportExt as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::{
-    div, px, linear_color_stop, linear_gradient, AnyElement, App, AppContext as _, Bounds,
-    Context, Entity, Focusable as _, Hsla, InteractiveElement, IntoElement as _, LinearColorStop,
-    MouseButton, ParentElement, Pixels, Point, Rgba, SharedString,
-    Styled, Subscription, Window,
+    div, linear_color_stop, linear_gradient, px, AnyElement, App, AppContext as _, Bounds, Context,
+    Entity, Focusable as _, Hsla, InteractiveElement, IntoElement as _, LinearColorStop,
+    MouseButton, ParentElement, Pixels, Point, Rgba, SharedString, Styled, Subscription, Window,
 };
 use project::Color;
-use crate::panels::PropertiesPanel;
-use crate::state::EditorState;
 
 /// Value-format tabs. ACEScg is deliberately absent: the pipeline has no
 /// ACES backend, so that tab would be decorative.
@@ -101,7 +100,15 @@ impl InspectorColorPicker {
     {
         let commit: CommitFn = Rc::new(commit);
         let mut inputs = HashMap::new();
-        for field in [Field::Hex, Field::R, Field::G, Field::B, Field::H, Field::S, Field::V] {
+        for field in [
+            Field::Hex,
+            Field::R,
+            Field::G,
+            Field::B,
+            Field::H,
+            Field::S,
+            Field::V,
+        ] {
             inputs.insert(field, cx.new(|cx| InputState::new(window, cx)));
         }
         let mut this = Self {
@@ -123,7 +130,10 @@ impl InspectorColorPicker {
         for (field, input) in this.inputs.clone() {
             let sub = cx.subscribe(
                 &input,
-                move |editor: &mut Self, input: Entity<InputState>, event: &InputEvent, cx: &mut Context<Self>| {
+                move |editor: &mut Self,
+                      input: Entity<InputState>,
+                      event: &InputEvent,
+                      cx: &mut Context<Self>| {
                     if !matches!(event, InputEvent::Change) {
                         return;
                     }
@@ -337,8 +347,16 @@ pub(crate) fn render_color_editor(
                 .py_0p5()
                 .rounded_sm()
                 .cursor_pointer()
-                .text_color(if active { cx.theme().accent_foreground } else { cx.theme().muted_foreground })
-                .bg(if active { cx.theme().accent } else { cx.theme().transparent })
+                .text_color(if active {
+                    cx.theme().accent_foreground
+                } else {
+                    cx.theme().muted_foreground
+                })
+                .bg(if active {
+                    cx.theme().accent
+                } else {
+                    cx.theme().transparent
+                })
                 .hover(|s| s.text_color(cx.theme().foreground))
                 .child(label)
                 .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
@@ -366,12 +384,22 @@ pub(crate) fn render_color_editor(
                 .child(
                     div()
                         .h(px(20.))
-                        .bg(Rgba { r: current.r, g: current.g, b: current.b, a: 1.0 })
+                        .bg(Rgba {
+                            r: current.r,
+                            g: current.g,
+                            b: current.b,
+                            a: 1.0,
+                        })
                         .child(
                             div()
                                 .px_1()
                                 .text_xs()
-                                .text_color(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.9 })
+                                .text_color(Rgba {
+                                    r: 1.0,
+                                    g: 1.0,
+                                    b: 1.0,
+                                    a: 0.9,
+                                })
                                 .child("NEW"),
                         ),
                 )
@@ -380,13 +408,23 @@ pub(crate) fn render_color_editor(
                         .id(SharedString::from(format!("{id}_orig_swatch")))
                         .test_support()
                         .h(px(20.))
-                        .bg(Rgba { r: orig_color.r, g: orig_color.g, b: orig_color.b, a: 1.0 })
+                        .bg(Rgba {
+                            r: orig_color.r,
+                            g: orig_color.g,
+                            b: orig_color.b,
+                            a: 1.0,
+                        })
                         .cursor_pointer()
                         .child(
                             div()
                                 .px_1()
                                 .text_xs()
-                                .text_color(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.9 })
+                                .text_color(Rgba {
+                                    r: 1.0,
+                                    g: 1.0,
+                                    b: 1.0,
+                                    a: 0.9,
+                                })
                                 .child("ORIG"),
                         )
                         .on_mouse_down(MouseButton::Left, move |_e, window, cx| {
@@ -407,7 +445,11 @@ pub(crate) fn render_color_editor(
                         .items_center()
                         .text_xs()
                         .child(div().text_color(cx.theme().muted_foreground).child("RGB"))
-                        .child(div().text_color(cx.theme().foreground).child(format!("{r8}, {g8}, {b8}"))),
+                        .child(
+                            div()
+                                .text_color(cx.theme().foreground)
+                                .child(format!("{r8}, {g8}, {b8}")),
+                        ),
                 )
                 .child(
                     h_flex()
@@ -415,7 +457,11 @@ pub(crate) fn render_color_editor(
                         .items_center()
                         .text_xs()
                         .child(div().text_color(cx.theme().muted_foreground).child("HEX"))
-                        .child(div().text_color(cx.theme().foreground).child(hex_str(current)))
+                        .child(
+                            div()
+                                .text_color(cx.theme().foreground)
+                                .child(hex_str(current)),
+                        )
                         .child(div().text_color(cx.theme().muted_foreground).child("8-bit")),
                 ),
         );
@@ -435,19 +481,22 @@ pub(crate) fn render_color_editor(
         .border_1()
         .border_color(cx.theme().border)
         .cursor_pointer()
-        .bg(Rgba { r: hue_full.r, g: hue_full.g, b: hue_full.b, a: 1.0 })
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .bg(linear_gradient(90.0, stop(1.0, 1.0, 1.0, 1.0, 0.0), stop(1.0, 1.0, 1.0, 0.0, 1.0))),
-        )
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .bg(linear_gradient(180.0, stop(0.0, 0.0, 0.0, 0.0, 0.0), stop(0.0, 0.0, 0.0, 1.0, 1.0))),
-        )
+        .bg(Rgba {
+            r: hue_full.r,
+            g: hue_full.g,
+            b: hue_full.b,
+            a: 1.0,
+        })
+        .child(div().absolute().inset_0().bg(linear_gradient(
+            90.0,
+            stop(1.0, 1.0, 1.0, 1.0, 0.0),
+            stop(1.0, 1.0, 1.0, 0.0, 1.0),
+        )))
+        .child(div().absolute().inset_0().bg(linear_gradient(
+            180.0,
+            stop(0.0, 0.0, 0.0, 0.0, 0.0),
+            stop(0.0, 0.0, 0.0, 1.0, 1.0),
+        )))
         .on_prepaint({
             let ed = editor.clone();
             move |bounds, _, cx| {
@@ -490,12 +539,27 @@ pub(crate) fn render_color_editor(
                 .h(px(12.))
                 .rounded_full()
                 .border_2()
-                .border_color(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.95 }),
+                .border_color(Rgba {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 0.95,
+                }),
         );
     }
 
     // --- sliders: H + A always visible; RGB bars live in the RGB tab ---
-    let hue_bar = slider_row(editor, id, DragCtl::Hue, "H", hue_track(), h / 360.0, &format!("{h:.0}°"), panel, cx);
+    let hue_bar = slider_row(
+        editor,
+        id,
+        DragCtl::Hue,
+        "H",
+        hue_track(),
+        h / 360.0,
+        &format!("{h:.0}°"),
+        panel,
+        cx,
+    );
     let alpha_bar = slider_row(
         editor,
         id,
@@ -504,10 +568,25 @@ pub(crate) fn render_color_editor(
         div()
             .absolute()
             .inset_0()
-            .bg(Rgba { r: 0.5, g: 0.5, b: 0.5, a: 1.0 })
+            .bg(Rgba {
+                r: 0.5,
+                g: 0.5,
+                b: 0.5,
+                a: 1.0,
+            })
             .child(gradient_track(
-                Rgba { r: current.r, g: current.g, b: current.b, a: 0.0 },
-                Rgba { r: current.r, g: current.g, b: current.b, a: 1.0 },
+                Rgba {
+                    r: current.r,
+                    g: current.g,
+                    b: current.b,
+                    a: 0.0,
+                },
+                Rgba {
+                    r: current.r,
+                    g: current.g,
+                    b: current.b,
+                    a: 1.0,
+                },
                 90.0,
             ))
             .into_any_element(),
@@ -526,14 +605,38 @@ pub(crate) fn render_color_editor(
                 (DragCtl::G, "G", g8, Field::G, "num_g"),
                 (DragCtl::B, "B", b8, Field::B, "num_b"),
             ] {
-                let from = Rgba { r: if ctl == DragCtl::R { 0.0 } else { current.r }, g: if ctl == DragCtl::G { 0.0 } else { current.g }, b: if ctl == DragCtl::B { 0.0 } else { current.b }, a: 1.0 };
-                let to = Rgba { r: if ctl == DragCtl::R { 1.0 } else { current.r }, g: if ctl == DragCtl::G { 1.0 } else { current.g }, b: if ctl == DragCtl::B { 1.0 } else { current.b }, a: 1.0 };
+                let from = Rgba {
+                    r: if ctl == DragCtl::R { 0.0 } else { current.r },
+                    g: if ctl == DragCtl::G { 0.0 } else { current.g },
+                    b: if ctl == DragCtl::B { 0.0 } else { current.b },
+                    a: 1.0,
+                };
+                let to = Rgba {
+                    r: if ctl == DragCtl::R { 1.0 } else { current.r },
+                    g: if ctl == DragCtl::G { 1.0 } else { current.g },
+                    b: if ctl == DragCtl::B { 1.0 } else { current.b },
+                    a: 1.0,
+                };
                 rows = rows.child(
                     h_flex()
                         .gap_2()
                         .items_center()
-                        .child(div().w(px(10.)).text_xs().text_color(cx.theme().muted_foreground).child(label))
-                        .child(div().flex_1().child(slider_bar(editor, id, ctl, gradient_track(from, to, 90.0), val as f32 / 255.0, panel, cx)))
+                        .child(
+                            div()
+                                .w(px(10.))
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(label),
+                        )
+                        .child(div().flex_1().child(slider_bar(
+                            editor,
+                            id,
+                            ctl,
+                            gradient_track(from, to, 90.0),
+                            val as f32 / 255.0,
+                            panel,
+                            cx,
+                        )))
                         .child(
                             div()
                                 .w(px(52.))
@@ -551,7 +654,12 @@ pub(crate) fn render_color_editor(
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child("HEX"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("HEX"),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -578,7 +686,13 @@ pub(crate) fn render_color_editor(
                     h_flex()
                         .gap_2()
                         .items_center()
-                        .child(div().w(px(10.)).text_xs().text_color(cx.theme().muted_foreground).child(label))
+                        .child(
+                            div()
+                                .w(px(10.))
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(label),
+                        )
                         .child(
                             div()
                                 .flex_1()
@@ -586,7 +700,14 @@ pub(crate) fn render_color_editor(
                                 .test_support()
                                 .child(Input::new(&editor.read(cx).input_entity(field))),
                         )
-                        .child(div().w(px(52.)).text_xs().text_right().text_color(cx.theme().muted_foreground).child(max)),
+                        .child(
+                            div()
+                                .w(px(52.))
+                                .text_xs()
+                                .text_right()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(max),
+                        ),
                 );
             }
             rows.into_any_element()
@@ -631,8 +752,18 @@ fn slider_row(
     h_flex()
         .gap_2()
         .items_center()
-        .child(div().w(px(10.)).text_xs().text_color(cx.theme().muted_foreground).child(label.to_string()))
-        .child(div().flex_1().child(slider_bar(editor, id, ctl, track, t, panel, cx)))
+        .child(
+            div()
+                .w(px(10.))
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(label.to_string()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .child(slider_bar(editor, id, ctl, track, t, panel, cx)),
+        )
         .child(
             div()
                 .w(px(44.))
@@ -721,9 +852,19 @@ fn slider_bar(
                 .w(px(10.))
                 .h(px(18.))
                 .rounded_sm()
-                .bg(Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 })
+                .bg(Rgba {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                })
                 .border_1()
-                .border_color(Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.5 }),
+                .border_color(Rgba {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.5,
+                }),
         );
     }
     bar.into_any_element()
@@ -733,12 +874,23 @@ fn slider_bar(
 fn gradient_track(from: Rgba, to: Rgba, angle: f32) -> AnyElement {
     let f: Hsla = from.into();
     let t: Hsla = to.into();
-    div().absolute().inset_0().bg(linear_gradient(angle, linear_color_stop(f, 0.0), linear_color_stop(t, 1.0))).into_any_element()
+    div()
+        .absolute()
+        .inset_0()
+        .bg(linear_gradient(
+            angle,
+            linear_color_stop(f, 0.0),
+            linear_color_stop(t, 1.0),
+        ))
+        .into_any_element()
 }
 
 impl InspectorColorPicker {
     fn input_entity(&self, field: Field) -> Entity<InputState> {
-        self.inputs.get(&field).cloned().expect("color field input registered")
+        self.inputs
+            .get(&field)
+            .cloned()
+            .expect("color field input registered")
     }
 
     fn bounds_for(&self, ctl: DragCtl) -> Option<Bounds<Pixels>> {
@@ -776,7 +928,7 @@ impl InspectorColorPicker {
     /// Push the committed color into every numeric field (except the focused
     /// one being typed, and except `skip`). Render also calls this for
     /// never-touched (empty) inputs so boxes are never blank.
-    pub(crate)     fn sync_inputs(
+    pub(crate) fn sync_inputs(
         editor: &Entity<Self>,
         skip: Option<Field>,
         window: &mut Window,
@@ -801,7 +953,9 @@ impl InspectorColorPicker {
             if Some(field) == skip {
                 continue;
             }
-            let Some(input) = inputs.get(&field) else { continue };
+            let Some(input) = inputs.get(&field) else {
+                continue;
+            };
             let focused = input.focus_handle(cx).is_focused(window);
             let same = input.read(cx).value() == text;
             // Never clobber the focused box mid-typing; never rewrite
@@ -908,7 +1062,8 @@ impl InspectorColorPicker {
         Self::drag_to(editor, ctl, pos, window, cx);
     }
 
-    pub(crate) fn end_drag(editor: &Entity<Self>, cx: &mut App) {        editor.update(cx, |this, cx| {
+    pub(crate) fn end_drag(editor: &Entity<Self>, cx: &mut App) {
+        editor.update(cx, |this, cx| {
             if this.dragging.take().is_some() {
                 cx.notify();
             }
@@ -942,7 +1097,10 @@ mod tests {
             let (h, s, v) = rgb_to_hsv(r, g, b);
             let (r2, g2, b2) = hsv_to_rgb(h, s, v);
             for (a, c) in [(r, r2), (g, g2), (b, b2)] {
-                assert!((a - c).abs() < 1e-5, "roundtrip {r},{g},{b} -> {h},{s},{v} -> {r2},{g2},{b2}");
+                assert!(
+                    (a - c).abs() < 1e-5,
+                    "roundtrip {r},{g},{b} -> {h},{s},{v} -> {r2},{g2},{b2}"
+                );
             }
         }
         // Known hue anchors.

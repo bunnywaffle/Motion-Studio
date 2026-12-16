@@ -142,8 +142,19 @@ fn insert_bindings(line: &str) -> Result<String, String> {
         return Ok(line);
     }
     for kw in [
-        "if", "for", "while", "loop", "return", "else", "switch", "case", "default",
-        "break", "continue", "discard", "const_assert",
+        "if",
+        "for",
+        "while",
+        "loop",
+        "return",
+        "else",
+        "switch",
+        "case",
+        "default",
+        "break",
+        "continue",
+        "discard",
+        "const_assert",
     ] {
         if trimmed == kw
             || trimmed.starts_with(&format!("{kw} "))
@@ -159,7 +170,10 @@ fn insert_bindings(line: &str) -> Result<String, String> {
     // Strip a leading `const` (WGSL `let` covers locals).
     let line = match trimmed.strip_prefix("const ") {
         Some(rest) => {
-            let indent: String = line.chars().take_while(|c| c.is_ascii_whitespace()).collect();
+            let indent: String = line
+                .chars()
+                .take_while(|c| c.is_ascii_whitespace())
+                .collect();
             format!("{indent}{rest}")
         }
         None => line,
@@ -173,7 +187,13 @@ fn insert_bindings(line: &str) -> Result<String, String> {
     }
     let toks: Vec<&str> = head.split_whitespace().collect();
     let wgsl_types = [
-        "f32", "i32", "u32", "bool", "vec2<f32>", "vec3<f32>", "vec4<f32>",
+        "f32",
+        "i32",
+        "u32",
+        "bool",
+        "vec2<f32>",
+        "vec3<f32>",
+        "vec4<f32>",
     ];
     if toks.len() == 2 && wgsl_types.contains(&toks[0]) && toks[1].chars().all(is_ident_char) {
         // Reject multi-declarators (`float a = 1.0, b = 2.0;`): a top-level
@@ -193,7 +213,10 @@ fn insert_bindings(line: &str) -> Result<String, String> {
                 _ => {}
             }
         }
-        let indent: String = line.chars().take_while(|c| c.is_ascii_whitespace()).collect();
+        let indent: String = line
+            .chars()
+            .take_while(|c| c.is_ascii_whitespace())
+            .collect();
         let rest = line.trim_start()[head.len()..].to_string();
         // GLSL locals are mutable, so everything becomes `var` (naga rejects
         // reassignment of `let` bindings).
@@ -227,7 +250,13 @@ fn rewrite_for_loop(line: &str) -> Result<String, String> {
     let rest = parts.next().unwrap_or("");
     let toks: Vec<&str> = init.split_whitespace().collect();
     let wgsl_types = [
-        "f32", "i32", "u32", "bool", "vec2<f32>", "vec3<f32>", "vec4<f32>",
+        "f32",
+        "i32",
+        "u32",
+        "bool",
+        "vec2<f32>",
+        "vec3<f32>",
+        "vec4<f32>",
     ];
     let new_init = if toks.len() >= 3 && wgsl_types.contains(&toks[0]) && toks[2] == "=" {
         format!("var {}: {} = {}", toks[1], toks[0], toks[3..].join(" "))
@@ -236,7 +265,13 @@ fn rewrite_for_loop(line: &str) -> Result<String, String> {
             "unsupported `for` initializer `{init}`; use `for (int i = 0; ...)`"
         ));
     };
-    Ok(format!("{}({};{})){}", &line[..open], new_init, rest, &line[close + 1..]))
+    Ok(format!(
+        "{}({};{})){}",
+        &line[..open],
+        new_init,
+        rest,
+        &line[close + 1..]
+    ))
 }
 
 /// Translate one helper signature `ret name(args)` into WGSL `fn` syntax.
@@ -253,7 +288,8 @@ fn translate_signature(line: &str) -> Option<String> {
         }
     }
     let paren = line.find('(')?;
-    let head = line[..paren].trim();    let mut head_parts: Vec<&str> = head.split_whitespace().collect();
+    let head = line[..paren].trim();
+    let mut head_parts: Vec<&str> = head.split_whitespace().collect();
     if head_parts.len() < 2 {
         return None;
     }
@@ -284,7 +320,11 @@ fn translate_signature(line: &str) -> Option<String> {
     }
     let close = close?;
     let args_raw = &line[paren + 1..close];
-    let tail = line[close + 1..].trim().trim_end_matches('{').trim().to_string();
+    let tail = line[close + 1..]
+        .trim()
+        .trim_end_matches('{')
+        .trim()
+        .to_string();
     let mut args = Vec::new();
     if !args_raw.trim().is_empty() {
         for arg in args_raw.split(',') {
@@ -416,7 +456,8 @@ fn transpile_to_wgsl(source: &str) -> Result<(CachedShader, Vec<ShaderParam>), S
 
     if !effect_found {
         return Err(
-            "missing entry point: define `vec4 effect(vec2 uv, vec4 color)` on a single line".to_string(),
+            "missing entry point: define `vec4 effect(vec2 uv, vec4 color)` on a single line"
+                .to_string(),
         );
     }
 
@@ -450,17 +491,36 @@ fn transpile_to_wgsl(source: &str) -> Result<(CachedShader, Vec<ShaderParam>), S
         }
         qual.insert(name.as_str(), format!("u.{name}"));
     }
-    let qual_ref: HashMap<&str, &str> =
-        qual.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let qual_ref: HashMap<&str, &str> = qual.iter().map(|(k, v)| (*k, v.as_str())).collect();
     body = map_tokens(&body, &qual_ref);
 
     // Uniform block layout: runtime header then user members with WGSL
     // alignment (vec3 aligns to 16). Total rounded up to 16.
     let mut fields: Vec<UniformField> = vec![
-        UniformField { name: "time".into(), wgsl_type: "f32", offset: 0, size: 4 },
-        UniformField { name: "resolution".into(), wgsl_type: "vec2<f32>", offset: 8, size: 8 },
-        UniformField { name: "frame".into(), wgsl_type: "f32", offset: 16, size: 4 },
-        UniformField { name: "duration".into(), wgsl_type: "f32", offset: 20, size: 4 },
+        UniformField {
+            name: "time".into(),
+            wgsl_type: "f32",
+            offset: 0,
+            size: 4,
+        },
+        UniformField {
+            name: "resolution".into(),
+            wgsl_type: "vec2<f32>",
+            offset: 8,
+            size: 8,
+        },
+        UniformField {
+            name: "frame".into(),
+            wgsl_type: "f32",
+            offset: 16,
+            size: 4,
+        },
+        UniformField {
+            name: "duration".into(),
+            wgsl_type: "f32",
+            offset: 20,
+            size: 4,
+        },
     ];
     let mut offset = 24usize;
     let mut members = String::from(
@@ -469,7 +529,12 @@ fn transpile_to_wgsl(source: &str) -> Result<(CachedShader, Vec<ShaderParam>), S
     for p in &params {
         let (wty, align, size) = wgsl_type_and_layout(p);
         offset = align_up(offset, align);
-        fields.push(UniformField { name: p.name.clone(), wgsl_type: wty, offset, size });
+        fields.push(UniformField {
+            name: p.name.clone(),
+            wgsl_type: wty,
+            offset,
+            size,
+        });
         members.push_str(&format!("    {}: {wty},\n", p.name));
         offset += size;
     }
@@ -553,7 +618,9 @@ pub struct ShaderLabCache {
 
 impl ShaderLabCache {
     pub fn new() -> Self {
-        Self { entries: HashMap::new() }
+        Self {
+            entries: HashMap::new(),
+        }
     }
 
     /// Return the cached validation or compile it now. Failed sources are
@@ -633,7 +700,10 @@ pub fn build_uniform_buffer(
     put(16, frame);
     put(20, duration);
     for field in cached.fields.iter().skip(4) {
-        if let Some(v) = values.get(&field.name).or_else(|| defaults.get(&field.name)) {
+        if let Some(v) = values
+            .get(&field.name)
+            .or_else(|| defaults.get(&field.name))
+        {
             write_field(&mut buf, field, v);
         }
     }
@@ -657,10 +727,12 @@ impl ShaderLabPipeline {
         cached: &CachedShader,
         target_format: wgpu::TextureFormat,
     ) -> Result<Self, GpuError> {
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("Shader Lab Module"),
-            source: wgpu::ShaderSource::Wgsl(cached.wgsl.clone().into()),
-        });
+        let shader = gpu
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("Shader Lab Module"),
+                source: wgpu::ShaderSource::Wgsl(cached.wgsl.clone().into()),
+            });
 
         let uniform_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Shader Lab Uniform Buffer"),
@@ -677,43 +749,48 @@ impl ShaderLabPipeline {
         });
 
         let bind_group_layout =
-            gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Shader Lab Bind Group Layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
+            gpu.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some("Shader Lab Bind Group Layout"),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
                         },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 2,
-                        visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::VERTEX,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
                         },
-                        count: None,
-                    },
-                ],
-            });
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::VERTEX,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: false,
+                                min_binding_size: None,
+                            },
+                            count: None,
+                        },
+                    ],
+                });
 
         // Placeholder 1x1 texture so the bind group is complete before the
         // first real frame is bound via `render`.
         let placeholder = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Shader Lab Placeholder"),
-            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -727,53 +804,71 @@ impl ShaderLabPipeline {
             label: Some("Shader Lab Bind Group"),
             layout: &bind_group_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&placeholder_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&placeholder_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: uniform_buffer.as_entire_binding(),
+                },
             ],
         });
         // Keep layout alive via the pipeline layout below.
-        let pipeline_layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Shader Lab Pipeline Layout"),
-            bind_group_layouts: &[&bind_group_layout],
-            push_constant_ranges: &[],
-        });
+        let pipeline_layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Shader Lab Pipeline Layout"),
+                bind_group_layouts: &[&bind_group_layout],
+                push_constant_ranges: &[],
+            });
 
-        let pipeline = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Shader Lab Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview: None,
-            cache: None,
-        });
+        let pipeline = gpu
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Shader Lab Render Pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target_format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    strip_index_format: None,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: None,
+                    unclipped_depth: false,
+                    polygon_mode: wgpu::PolygonMode::Fill,
+                    conservative: false,
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            });
 
-        Ok(Self { pipeline, uniform_buffer, bind_group, sampler })
+        Ok(Self {
+            pipeline,
+            uniform_buffer,
+            bind_group,
+            sampler,
+        })
     }
 
     /// Upload one frame of uniforms (runtime + resolved user values).
@@ -806,14 +901,25 @@ impl ShaderLabPipeline {
             label: Some("Shader Lab Frame Bind Group"),
             layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(src_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: self.uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(src_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.uniform_buffer.as_entire_binding(),
+                },
             ],
         });
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Shader Lab Encoder"),
-        });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Shader Lab Encoder"),
+            });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Shader Lab Pass"),
@@ -847,7 +953,8 @@ mod tests {
 
     #[test]
     fn test_grade_preset_compiles() {
-        let (cached, params) = compile_source(project::shader::presets::GRADE).expect("grade compiles");
+        let (cached, params) =
+            compile_source(project::shader::presets::GRADE).expect("grade compiles");
         assert_eq!(params.len(), 3);
         assert!(cached.wgsl.contains("fn effect("));
         assert!(cached.wgsl.contains("u.brightness"));
@@ -896,8 +1003,11 @@ mod tests {
             "uniform float a = 0.0;\nuniform vec3 b = vec3(0.0);\nuniform vec2 c = vec2(0.0);\nvec4 effect(vec2 uv, vec4 color) { return color + vec4(a) + vec4(b, 1.0); }\n",
         )
         .expect("compiles");
-        let offsets: HashMap<&str, usize> =
-            cached.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
+        let offsets: HashMap<&str, usize> = cached
+            .fields
+            .iter()
+            .map(|f| (f.name.as_str(), f.offset))
+            .collect();
         assert_eq!(offsets["time"], 0);
         assert_eq!(offsets["resolution"], 8);
         // a at 24 (f32), b vec3 aligns to 32 (size 12, ends 44),
@@ -914,8 +1024,7 @@ mod tests {
             println!("no GPU adapter; skipped");
             return;
         };
-        let (cached, _) =
-            compile_source(project::shader::presets::GRADE).expect("grade compiles");
+        let (cached, _) = compile_source(project::shader::presets::GRADE).expect("grade compiles");
         let target = RenderTarget::new(&gpu, 32, 32).expect("target");
         let pipeline =
             ShaderLabPipeline::new(&gpu, &cached, target.format()).expect("pipeline compiles");
@@ -923,7 +1032,16 @@ mod tests {
         values.insert("brightness".to_string(), ShaderParamValue::Float(0.2));
         let defaults: HashMap<String, ShaderParamValue> = HashMap::new();
         // Upload path must not panic; buffer sized by layout.
-        pipeline.write_frame(&gpu, &cached, &values, &defaults, 1.0, (32.0, 32.0), 30.0, 5.0);
+        pipeline.write_frame(
+            &gpu,
+            &cached,
+            &values,
+            &defaults,
+            1.0,
+            (32.0, 32.0),
+            30.0,
+            5.0,
+        );
         let _ = pipeline.bind_group();
     }
 }

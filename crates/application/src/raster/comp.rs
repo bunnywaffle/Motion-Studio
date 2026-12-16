@@ -1,13 +1,17 @@
+use super::affine::{aff_mul, fold_transform, skew_about, Aff};
+use super::buffer::{blur_buffer, FloatBuf};
+use super::effects::RasterFx;
+use super::layer::{
+    apply_adjustment, apply_bloom, apply_layer_fx, blit_affine, layer_base_dims,
+    layer_effect_padding, layer_local_box, layer_render_box, raster_layer_content,
+};
+use super::mask::apply_masks;
+use super::pixel::Px;
 use compositor::EvaluatedEffectType;
 use image::RgbaImage;
 use project::{BlendMode, Color, LayerSource};
 use std::collections::HashMap;
 use std::sync::Arc;
-use super::affine::{Aff, aff_mul, fold_transform, skew_about};
-use super::buffer::{FloatBuf, blur_buffer};
-use super::effects::RasterFx;use super::layer::{apply_adjustment, apply_bloom, apply_layer_fx, blit_affine, layer_base_dims, layer_effect_padding, layer_local_box, layer_render_box, raster_layer_content};
-use super::mask::apply_masks;
-use super::pixel::Px;
 
 /// Full composition raster at `out_w` x `out_h` (canvas px).
 #[allow(clippy::too_many_arguments)]
@@ -74,7 +78,8 @@ pub fn rasterize_comp(
             let mask_cov = if !layer.masks.is_empty() {
                 let sx = ow as f32 / base_w.max(1.0);
                 let sy = oh as f32 / base_h.max(1.0);
-                let scale_xform = compositor::AffineTransform2D::from_scale(project::Vec2::new(sx, sy));
+                let scale_xform =
+                    compositor::AffineTransform2D::from_scale(project::Vec2::new(sx, sy));
                 let scaled_masks: Vec<compositor::EvaluatedMask> = layer
                     .masks
                     .iter()
@@ -153,7 +158,10 @@ pub fn rasterize_comp(
             if let EvaluatedEffectType::Perspective { skew_x, skew_y } = &eff.effect_type {
                 if skew_x.abs() >= 0.05 || skew_y.abs() >= 0.05 {
                     // Work-buffer coords: padding shifts content center.
-                    map = aff_mul(map, skew_about(*skew_x, *skew_y, base_w / 2.0 + pad, base_h / 2.0 + pad));
+                    map = aff_mul(
+                        map,
+                        skew_about(*skew_x, *skew_y, base_w / 2.0 + pad, base_h / 2.0 + pad),
+                    );
                 }
                 break;
             }
@@ -199,8 +207,7 @@ pub fn rasterize_comp(
             if frame_ox != 0.0 || frame_oy != 0.0 {
                 use compositor::AffineTransform2D;
                 use project::Vec2;
-                let shift =
-                    AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
+                let shift = AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
                 let shifted_masks: Vec<compositor::EvaluatedMask> = layer
                     .masks
                     .iter()
@@ -220,7 +227,11 @@ pub fn rasterize_comp(
                 let mut padded = FloatBuf::clear(work.w + pad_u * 2, work.h + pad_u * 2);
                 for y in 0..work.h {
                     for x in 0..work.w {
-                        padded.put((x + pad_u) as i32, (y + pad_u) as i32, work.get(x as i32, y as i32));
+                        padded.put(
+                            (x + pad_u) as i32,
+                            (y + pad_u) as i32,
+                            work.get(x as i32, y as i32),
+                        );
                     }
                 }
                 work = padded;
@@ -251,10 +262,9 @@ pub fn rasterize_comp(
                 }
                 match &eff.effect_type {
                     EvaluatedEffectType::GaussianBlur { radius } => blur_total += *radius,
-                    EvaluatedEffectType::Bloom { intensity, radius }
-                        if *intensity > 0.5 => {
-                            bloom = Some((*intensity, *radius));
-                        }
+                    EvaluatedEffectType::Bloom { intensity, radius } if *intensity > 0.5 => {
+                        bloom = Some((*intensity, *radius));
+                    }
                     _ => {}
                 }
             }
@@ -275,8 +285,13 @@ pub fn rasterize_comp(
                     if !eff.enabled {
                         continue;
                     }
-                    if let EvaluatedEffectType::DropShadow { distance, angle, opacity, color, .. } =
-                        &eff.effect_type
+                    if let EvaluatedEffectType::DropShadow {
+                        distance,
+                        angle,
+                        opacity,
+                        color,
+                        ..
+                    } = &eff.effect_type
                     {
                         let rad = angle.to_radians();
                         shadow = Some((
@@ -292,56 +307,66 @@ pub fn rasterize_comp(
             // Outer glow blit (skipped when the GPU chain baked it).
             if !super::buffer::aura_gpu_handled() {
                 for eff in &layer.effects {
-                if !eff.enabled {
-                    continue;
-                }
-                if let EvaluatedEffectType::OuterGlow { size, spread, opacity, color, .. } =
-                    &eff.effect_type
-                {
-                    let glow_radius = (size * k).clamp(0.5, 2048.0);
-                    let glow_opacity = (opacity / 100.0).clamp(0.0, 1.0);
-                    if glow_opacity > 0.01 && glow_radius > 0.5 {
-                        let mut sil = FloatBuf::clear(work.w, work.h);
-                        let spread_val = *spread;
-                        for (d, s) in sil.px.iter_mut().zip(work.px.iter()) {
-                            let a = if spread_val > 5.0 {
-                                (s.a * (1.0 + spread_val / 20.0)).clamp(0.0, 1.0)
-                            } else {
-                                s.a
+                    if !eff.enabled {
+                        continue;
+                    }
+                    if let EvaluatedEffectType::OuterGlow {
+                        size,
+                        spread,
+                        opacity,
+                        color,
+                        ..
+                    } = &eff.effect_type
+                    {
+                        let glow_radius = (size * k).clamp(0.5, 2048.0);
+                        let glow_opacity = (opacity / 100.0).clamp(0.0, 1.0);
+                        if glow_opacity > 0.01 && glow_radius > 0.5 {
+                            let mut sil = FloatBuf::clear(work.w, work.h);
+                            let spread_val = *spread;
+                            for (d, s) in sil.px.iter_mut().zip(work.px.iter()) {
+                                let a = if spread_val > 5.0 {
+                                    (s.a * (1.0 + spread_val / 20.0)).clamp(0.0, 1.0)
+                                } else {
+                                    s.a
+                                };
+                                *d = Px {
+                                    r: 0.0,
+                                    g: 0.0,
+                                    b: 0.0,
+                                    a,
+                                };
+                            }
+                            crate::raster::buffer::blur_buffer(&mut sil, glow_radius);
+                            let mut glow_sub = FloatBuf::clear(x1 - x0, y1 - y0);
+                            let glow_shifted = Aff {
+                                a: map.a,
+                                b: map.b,
+                                c: map.c,
+                                d: map.d,
+                                tx: map.tx - x0 as f32,
+                                ty: map.ty - y0 as f32,
                             };
-                            *d = Px { r: 0.0, g: 0.0, b: 0.0, a };
-                        }
-                        crate::raster::buffer::blur_buffer(&mut sil, glow_radius);
-                        let mut glow_sub = FloatBuf::clear(x1 - x0, y1 - y0);
-                        let glow_shifted = Aff {
-                            a: map.a,
-                            b: map.b,
-                            c: map.c,
-                            d: map.d,
-                            tx: map.tx - x0 as f32,
-                            ty: map.ty - y0 as f32,
-                        };
-                        crate::raster::layer::blit_affine(
-                            &mut glow_sub,
-                            &work,
-                            glow_shifted,
-                            layer.effective_opacity.clamp(0.0, 1.0),
-                            BlendMode::Normal,
-                            Some((0.0, 0.0, glow_opacity, *color)),
-                            Some(&sil),
-                        );
-                        for y in 0..glow_sub.h {
-                            for x in 0..glow_sub.w {
-                                let gp = glow_sub.px[(y * glow_sub.w + x) as usize];
-                                if gp.a > 0.003 {
-                                    let idx = ((y0 + y) * ow + (x0 + x)) as usize;
-                                    dst.px[idx].blend_over(gp, BlendMode::Normal);
+                            crate::raster::layer::blit_affine(
+                                &mut glow_sub,
+                                &work,
+                                glow_shifted,
+                                layer.effective_opacity.clamp(0.0, 1.0),
+                                BlendMode::Normal,
+                                Some((0.0, 0.0, glow_opacity, *color)),
+                                Some(&sil),
+                            );
+                            for y in 0..glow_sub.h {
+                                for x in 0..glow_sub.w {
+                                    let gp = glow_sub.px[(y * glow_sub.w + x) as usize];
+                                    if gp.a > 0.003 {
+                                        let idx = ((y0 + y) * ow + (x0 + x)) as usize;
+                                        dst.px[idx].blend_over(gp, BlendMode::Normal);
+                                    }
                                 }
                             }
                         }
+                        break;
                     }
-                    break;
-                }
                 }
             }
             // Blit sub-region.

@@ -105,7 +105,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 - **Phase 0 (Repository & Build System)**: 100% Complete
 - **Phase 1 (Core Engine Architecture)**: 100% Complete
 - **Phase 2 (Hardware-Accelerated Rendering Architecture)**: In Progress
-- **Composition export**: Complete — MP4 / WebM / GIF / PNG sequence / PNG still, background rendering with live progress (330 passing tests across the workspace)
+- **Composition export**: Complete — MP4 / WebM / GIF / PNG sequence / PNG still, background rendering with live progress
 
 ## License
 MIT OR Apache-2.0

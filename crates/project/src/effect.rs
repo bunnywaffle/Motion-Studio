@@ -1,8 +1,8 @@
 use crate::color::Color;
 use crate::layer::{FillGradient, GradientStop, GradientType};
+use crate::modifier::ModifierGraph;
 use crate::path::ProfilePoint;
 use crate::property::Property;
-use crate::modifier::ModifierGraph;
 use crate::puppet::PuppetPin;
 use crate::shader::{parse_shader_params, ShaderParam, ShaderParamValue};
 use crate::stock::{stock_default_color, StockPlugin};
@@ -582,7 +582,10 @@ pub enum EffectType {
         width: Property<f32>,
         #[serde(deserialize_with = "crate::property::de_property_or_value", default)]
         color: Property<Color>,
-        #[serde(deserialize_with = "crate::property::de_property_or_value", default = "default_text_outline_offset")]
+        #[serde(
+            deserialize_with = "crate::property::de_property_or_value",
+            default = "default_text_outline_offset"
+        )]
         offset: Property<f32>,
     },
     /// Text bevel lighting (resolved by text renderers).
@@ -604,7 +607,10 @@ pub enum EffectType {
         progress: Property<f32>,
         #[serde(default = "default_text_split_spread")]
         spread: Property<f32>,
-        #[serde(deserialize_with = "crate::property::de_property_or_value", default = "default_text_split_locked")]
+        #[serde(
+            deserialize_with = "crate::property::de_property_or_value",
+            default = "default_text_split_locked"
+        )]
         lock_layout: Property<bool>,
         #[serde(default)]
         easing: TextSplitEasing,
@@ -825,7 +831,10 @@ pub enum EffectType {
         plugin: StockPlugin,
         #[serde(default)]
         params: Vec<Property<f32>>,
-        #[serde(default, deserialize_with = "crate::property::de_vec_property_or_value")]
+        #[serde(
+            default,
+            deserialize_with = "crate::property::de_vec_property_or_value"
+        )]
         colors: Vec<Property<Color>>,
     },
     /// Node Graph effect: an editable per-pixel modifier graph stored inline
@@ -935,13 +944,7 @@ impl EffectType {
     }
 
     /// Construct an Outer Glow effect type.
-    pub fn outer_glow(
-        size: f32,
-        spread: f32,
-        opacity: f32,
-        color: Color,
-        range: f32,
-    ) -> Self {
+    pub fn outer_glow(size: f32, spread: f32, opacity: f32, color: Color, range: f32) -> Self {
         Self::OuterGlow {
             size: Property::new("Size", size.max(0.0)),
             spread: Property::new("Spread", spread.clamp(0.0, 100.0)),
@@ -1051,7 +1054,12 @@ impl EffectType {
     }
 
     /// Construct a Gradient Ramp generator effect with explicit gradient type.
-    pub fn gradient_ramp_with_type(color_a: Color, color_b: Color, angle: f32, gradient_type: GradientType) -> Self {
+    pub fn gradient_ramp_with_type(
+        color_a: Color,
+        color_b: Color,
+        angle: f32,
+        gradient_type: GradientType,
+    ) -> Self {
         Self::GradientRamp {
             color_a: Property::new("Color A", color_a),
             color_b: Property::new("Color B", color_b),
@@ -1089,7 +1097,12 @@ impl EffectType {
     /// more are stored, otherwise the classic endpoint pair.
     pub fn gradient_ramp_stops(&self) -> Option<Vec<GradientStop>> {
         match self {
-            Self::GradientRamp { color_a, color_b, stops, .. } => {
+            Self::GradientRamp {
+                color_a,
+                color_b,
+                stops,
+                ..
+            } => {
                 if stops.len() >= 2 {
                     let mut sorted = stops.clone();
                     sorted.sort_by(|a, b| {
@@ -1114,9 +1127,18 @@ impl EffectType {
     /// `color_a`/`color_b` for export/compat readers.
     pub fn set_gradient_ramp_stops(&mut self, stops: Vec<GradientStop>) -> bool {
         match self {
-            Self::GradientRamp { color_a, color_b, stops: slot, .. } => {
+            Self::GradientRamp {
+                color_a,
+                color_b,
+                stops: slot,
+                ..
+            } => {
                 if stops.len() >= 2 {
-                    let grad = FillGradient { stops, angle: 0.0, gradient_type: GradientType::Linear };
+                    let grad = FillGradient {
+                        stops,
+                        angle: 0.0,
+                        gradient_type: GradientType::Linear,
+                    };
                     let sorted = grad.sorted_stops();
                     color_a.set_value(sorted[0].color);
                     color_b.set_value(sorted[sorted.len() - 1].color);
@@ -1543,12 +1565,25 @@ impl Effect {
 
     /// Factory for creating a Displacement Map effect.
     pub fn displacement(id: impl Into<String>, max_horizontal: f32, max_vertical: f32) -> Self {
-        Self::new(id, "Displacement Map", EffectType::displacement(max_horizontal, max_vertical))
+        Self::new(
+            id,
+            "Displacement Map",
+            EffectType::displacement(max_horizontal, max_vertical),
+        )
     }
 
     /// Factory for creating a Chroma Key effect.
-    pub fn chroma_key(id: impl Into<String>, key_color: Color, tolerance: f32, feather: f32) -> Self {
-        Self::new(id, "Chroma Key", EffectType::chroma_key(key_color, tolerance, feather))
+    pub fn chroma_key(
+        id: impl Into<String>,
+        key_color: Color,
+        tolerance: f32,
+        feather: f32,
+    ) -> Self {
+        Self::new(
+            id,
+            "Chroma Key",
+            EffectType::chroma_key(key_color, tolerance, feather),
+        )
     }
 
     /// Factory for creating a Luma Key effect.
@@ -1573,17 +1608,34 @@ impl Effect {
 
     /// Factory for creating a Noise Generator effect.
     pub fn noise_generator(id: impl Into<String>, amount: f32, monochrome: bool) -> Self {
-        Self::new(id, "Noise Generator", EffectType::noise_generator(amount, monochrome))
+        Self::new(
+            id,
+            "Noise Generator",
+            EffectType::noise_generator(amount, monochrome),
+        )
     }
 
     /// Factory for creating a Checkerboard effect.
     pub fn checkerboard(id: impl Into<String>, size: f32, color_a: Color, color_b: Color) -> Self {
-        Self::new(id, "Checkerboard", EffectType::checkerboard(size, color_a, color_b))
+        Self::new(
+            id,
+            "Checkerboard",
+            EffectType::checkerboard(size, color_a, color_b),
+        )
     }
 
     /// Factory for creating a Gradient Ramp effect.
-    pub fn gradient_ramp(id: impl Into<String>, color_a: Color, color_b: Color, angle: f32) -> Self {
-        Self::new(id, "Gradient Ramp", EffectType::gradient_ramp(color_a, color_b, angle))
+    pub fn gradient_ramp(
+        id: impl Into<String>,
+        color_a: Color,
+        color_b: Color,
+        angle: f32,
+    ) -> Self {
+        Self::new(
+            id,
+            "Gradient Ramp",
+            EffectType::gradient_ramp(color_a, color_b, angle),
+        )
     }
 
     /// Factory for creating a Perspective effect.
@@ -1623,7 +1675,11 @@ impl Effect {
 
     /// Factory for creating a Sine Path effect.
     pub fn sine_path(id: impl Into<String>, amplitude: f32, frequency: f32, phase: f32) -> Self {
-        Self::new(id, "Sine Path", EffectType::sine_path(amplitude, frequency, phase))
+        Self::new(
+            id,
+            "Sine Path",
+            EffectType::sine_path(amplitude, frequency, phase),
+        )
     }
 
     /// Factory for creating an Instance Path effect.
@@ -1635,7 +1691,11 @@ impl Effect {
         follow: f32,
         scale: f32,
     ) -> Self {
-        Self::new(id, "Instance Path", EffectType::instance_path(count, spread, offset, follow, scale))
+        Self::new(
+            id,
+            "Instance Path",
+            EffectType::instance_path(count, spread, offset, follow, scale),
+        )
     }
 
     /// Factory for creating an Exposure effect.
@@ -1722,7 +1782,13 @@ impl Effect {
     /// Factory for creating a node graph effect (content passthrough until
     /// the user wires nodes in the graph editor).
     pub fn node_graph(id: impl Into<String>) -> Self {
-        Self::new(id, "Node Graph", EffectType::NodeGraph { graph: Some(ModifierGraph::default_passthrough()) })
+        Self::new(
+            id,
+            "Node Graph",
+            EffectType::NodeGraph {
+                graph: Some(ModifierGraph::default_passthrough()),
+            },
+        )
     }
 
     /// The inline modifier graph if this is a NodeGraph effect.
@@ -1791,7 +1857,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
     /// parameters (adding/removing UI automatically) and prunes overrides
     /// for removed uniforms. Returns the fresh parameter list.
     pub fn set_shader_source(&mut self, new_source: impl Into<String>) -> Option<Vec<ShaderParam>> {
-        if let EffectType::ShaderLab { source, params, values, compile_error } = &mut self.effect_type {
+        if let EffectType::ShaderLab {
+            source,
+            params,
+            values,
+            compile_error,
+        } = &mut self.effect_type
+        {
             *source = new_source.into();
             *params = parse_shader_params(source);
             values.retain(|k, _| params.iter().any(|p| &p.name == k));
@@ -1847,9 +1919,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                         ShaderParamValue::Bool(v)
                     }
                 }
-                ShaderParamValue::Vec2(v) => {
-                    ShaderParamValue::Vec2([param.coerce_float(v[0] + delta * step).as_floats()[0]; 2])
-                }
+                ShaderParamValue::Vec2(v) => ShaderParamValue::Vec2(
+                    [param.coerce_float(v[0] + delta * step).as_floats()[0]; 2],
+                ),
                 ShaderParamValue::Vec3(v) => {
                     let c = param.coerce_float(v[0] + delta * step).as_floats()[0];
                     ShaderParamValue::Vec3([c, c, c])
@@ -1877,12 +1949,19 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
     /// Set a named color field (`color_a` / `color_b` / `color`) on effects
     /// that carry swatch colors (Checkerboard, Gradient Ramp, Text Outline).
     /// Returns false for unknown fields or effects without colors.
-    pub fn set_color_value(&mut self, field: &str, next: Color) -> bool {        match &mut self.effect_type {
-            EffectType::Tint { map_black, map_white, .. } => {
+    pub fn set_color_value(&mut self, field: &str, next: Color) -> bool {
+        match &mut self.effect_type {
+            EffectType::Tint {
+                map_black,
+                map_white,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("map_black") || field.eq_ignore_ascii_case("black") {
                     map_black.set_value(next);
                     true
-                } else if field.eq_ignore_ascii_case("map_white") || field.eq_ignore_ascii_case("white") {
+                } else if field.eq_ignore_ascii_case("map_white")
+                    || field.eq_ignore_ascii_case("white")
+                {
                     map_white.set_value(next);
                     true
                 } else {
@@ -1913,17 +1992,25 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     false
                 }
             }
-            EffectType::SwapColor { from_color, to_color, .. } => {
+            EffectType::SwapColor {
+                from_color,
+                to_color,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("from_color") || field.eq_ignore_ascii_case("from") {
                     from_color.set_value(next);
                     true
-                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to") {
+                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to")
+                {
                     to_color.set_value(next);
                     true
                 } else {
                     false
                 }
-            }            EffectType::Checkerboard { color_a, color_b, .. } => {
+            }
+            EffectType::Checkerboard {
+                color_a, color_b, ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     color_a.set_value(next);
                     true
@@ -1934,7 +2021,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     false
                 }
             }
-            EffectType::GradientRamp { color_a, color_b, stops, .. } => {
+            EffectType::GradientRamp {
+                color_a,
+                color_b,
+                stops,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     color_a.set_value(next);
                     EffectType::sync_ramp_endpoint(stops, true, next);
@@ -1947,17 +2039,21 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     false
                 }
             }
-            EffectType::TextOutline { color, .. }
-                if field.eq_ignore_ascii_case("color") => {
-                    color.set_value(next);
-                    true
-                }
+            EffectType::TextOutline { color, .. } if field.eq_ignore_ascii_case("color") => {
+                color.set_value(next);
+                true
+            }
             EffectType::InnerGlow { color, .. } | EffectType::RimLight { color, .. }
-                if field.eq_ignore_ascii_case("color") => {
-                    color.set_value(next);
-                    true
-                }
-            EffectType::CelShading { highlight_tint, shadow_tint, .. } => {
+                if field.eq_ignore_ascii_case("color") =>
+            {
+                color.set_value(next);
+                true
+            }
+            EffectType::CelShading {
+                highlight_tint,
+                shadow_tint,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("highlight_tint") {
                     highlight_tint.set_value(next);
                     true
@@ -1976,20 +2072,34 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
     /// [`Self::set_color_value`]) for animation toggles and playhead commits.
     pub fn get_color_property_mut(&mut self, field: &str) -> Option<&mut Property<Color>> {
         match &mut self.effect_type {
-            EffectType::Tint { map_black, map_white, .. } => {
+            EffectType::Tint {
+                map_black,
+                map_white,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("map_black") || field.eq_ignore_ascii_case("black") {
                     Some(map_black)
-                } else if field.eq_ignore_ascii_case("map_white") || field.eq_ignore_ascii_case("white") {
+                } else if field.eq_ignore_ascii_case("map_white")
+                    || field.eq_ignore_ascii_case("white")
+                {
                     Some(map_white)
                 } else {
                     None
                 }
             }
             EffectType::DropShadow { color, .. } => {
-                if field.eq_ignore_ascii_case("color") { Some(color) } else { None }
+                if field.eq_ignore_ascii_case("color") {
+                    Some(color)
+                } else {
+                    None
+                }
             }
             EffectType::OuterGlow { color, .. } => {
-                if field.eq_ignore_ascii_case("color") { Some(color) } else { None }
+                if field.eq_ignore_ascii_case("color") {
+                    Some(color)
+                } else {
+                    None
+                }
             }
             EffectType::ChromaKey { key_color, .. } => {
                 if field.eq_ignore_ascii_case("key_color") || field.eq_ignore_ascii_case("color") {
@@ -1998,16 +2108,23 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SwapColor { from_color, to_color, .. } => {
+            EffectType::SwapColor {
+                from_color,
+                to_color,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("from_color") || field.eq_ignore_ascii_case("from") {
                     Some(from_color)
-                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to") {
+                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to")
+                {
                     Some(to_color)
                 } else {
                     None
                 }
             }
-            EffectType::Checkerboard { color_a, color_b, .. } => {
+            EffectType::Checkerboard {
+                color_a, color_b, ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     Some(color_a)
                 } else if field.eq_ignore_ascii_case("color_b") || field.eq_ignore_ascii_case("b") {
@@ -2016,7 +2133,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::GradientRamp { color_a, color_b, .. } => {
+            EffectType::GradientRamp {
+                color_a, color_b, ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     Some(color_a)
                 } else if field.eq_ignore_ascii_case("color_b") || field.eq_ignore_ascii_case("b") {
@@ -2025,12 +2144,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::TextOutline { color, .. }
-                if field.eq_ignore_ascii_case("color") =>
-            {
+            EffectType::TextOutline { color, .. } if field.eq_ignore_ascii_case("color") => {
                 Some(color)
             }
-            EffectType::CelShading { highlight_tint, shadow_tint, .. } => {
+            EffectType::CelShading {
+                highlight_tint,
+                shadow_tint,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("highlight_tint") {
                     Some(highlight_tint)
                 } else if field.eq_ignore_ascii_case("shadow_tint") {
@@ -2060,20 +2181,34 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
     /// [`Self::get_color_property_mut`]) for keyframe-state lookups.
     pub fn get_color_property(&self, field: &str) -> Option<&Property<Color>> {
         match &self.effect_type {
-            EffectType::Tint { map_black, map_white, .. } => {
+            EffectType::Tint {
+                map_black,
+                map_white,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("map_black") || field.eq_ignore_ascii_case("black") {
                     Some(map_black)
-                } else if field.eq_ignore_ascii_case("map_white") || field.eq_ignore_ascii_case("white") {
+                } else if field.eq_ignore_ascii_case("map_white")
+                    || field.eq_ignore_ascii_case("white")
+                {
                     Some(map_white)
                 } else {
                     None
                 }
             }
             EffectType::DropShadow { color, .. } => {
-                if field.eq_ignore_ascii_case("color") { Some(color) } else { None }
+                if field.eq_ignore_ascii_case("color") {
+                    Some(color)
+                } else {
+                    None
+                }
             }
             EffectType::OuterGlow { color, .. } => {
-                if field.eq_ignore_ascii_case("color") { Some(color) } else { None }
+                if field.eq_ignore_ascii_case("color") {
+                    Some(color)
+                } else {
+                    None
+                }
             }
             EffectType::ChromaKey { key_color, .. } => {
                 if field.eq_ignore_ascii_case("key_color") || field.eq_ignore_ascii_case("color") {
@@ -2082,16 +2217,23 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SwapColor { from_color, to_color, .. } => {
+            EffectType::SwapColor {
+                from_color,
+                to_color,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("from_color") || field.eq_ignore_ascii_case("from") {
                     Some(from_color)
-                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to") {
+                } else if field.eq_ignore_ascii_case("to_color") || field.eq_ignore_ascii_case("to")
+                {
                     Some(to_color)
                 } else {
                     None
                 }
             }
-            EffectType::Checkerboard { color_a, color_b, .. } => {
+            EffectType::Checkerboard {
+                color_a, color_b, ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     Some(color_a)
                 } else if field.eq_ignore_ascii_case("color_b") || field.eq_ignore_ascii_case("b") {
@@ -2100,7 +2242,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::GradientRamp { color_a, color_b, .. } => {
+            EffectType::GradientRamp {
+                color_a, color_b, ..
+            } => {
                 if field.eq_ignore_ascii_case("color_a") || field.eq_ignore_ascii_case("a") {
                     Some(color_a)
                 } else if field.eq_ignore_ascii_case("color_b") || field.eq_ignore_ascii_case("b") {
@@ -2109,12 +2253,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::TextOutline { color, .. }
-                if field.eq_ignore_ascii_case("color") =>
-            {
+            EffectType::TextOutline { color, .. } if field.eq_ignore_ascii_case("color") => {
                 Some(color)
             }
-            EffectType::CelShading { highlight_tint, shadow_tint, .. } => {
+            EffectType::CelShading {
+                highlight_tint,
+                shadow_tint,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("highlight_tint") {
                     Some(highlight_tint)
                 } else if field.eq_ignore_ascii_case("shadow_tint") {
@@ -2205,7 +2351,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
                 false
             }
-            EffectType::TextSplitAnimator { split_by, order, easing, .. } => {
+            EffectType::TextSplitAnimator {
+                split_by,
+                order,
+                easing,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("split_by") {
                     if let Some(s) = TextSplitBy::ALL.get(index).copied() {
                         *split_by = s;
@@ -2263,7 +2414,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::TextSplitAnimator { split_by, order, easing, .. } => {
+            EffectType::TextSplitAnimator {
+                split_by,
+                order,
+                easing,
+                ..
+            } => {
                 if field.eq_ignore_ascii_case("split_by") {
                     Some(split_by.index())
                 } else if field.eq_ignore_ascii_case("order") {
@@ -2368,7 +2524,10 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 .map(|p| {
                     (
                         p.name.clone(),
-                        values.get(&p.name).cloned().unwrap_or_else(|| p.default.clone()),
+                        values
+                            .get(&p.name)
+                            .cloned()
+                            .unwrap_or_else(|| p.default.clone()),
                     )
                 })
                 .collect()
@@ -2452,7 +2611,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 range,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("size") || param_name.eq_ignore_ascii_case("radius") {
+                if param_name.eq_ignore_ascii_case("size")
+                    || param_name.eq_ignore_ascii_case("radius")
+                {
                     size.set_value((size.value + delta).max(0.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("spread") {
@@ -2473,16 +2634,24 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 param4,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("param1") || param_name.eq_ignore_ascii_case("p1") {
+                if param_name.eq_ignore_ascii_case("param1")
+                    || param_name.eq_ignore_ascii_case("p1")
+                {
                     param1.set_value(param1.value + delta);
                     return true;
-                } else if param_name.eq_ignore_ascii_case("param2") || param_name.eq_ignore_ascii_case("p2") {
+                } else if param_name.eq_ignore_ascii_case("param2")
+                    || param_name.eq_ignore_ascii_case("p2")
+                {
                     param2.set_value(param2.value + delta);
                     return true;
-                } else if param_name.eq_ignore_ascii_case("param3") || param_name.eq_ignore_ascii_case("p3") {
+                } else if param_name.eq_ignore_ascii_case("param3")
+                    || param_name.eq_ignore_ascii_case("p3")
+                {
                     param3.set_value(param3.value + delta);
                     return true;
-                } else if param_name.eq_ignore_ascii_case("param4") || param_name.eq_ignore_ascii_case("p4") {
+                } else if param_name.eq_ignore_ascii_case("param4")
+                    || param_name.eq_ignore_ascii_case("p4")
+                {
                     param4.set_value(param4.value + delta);
                     return true;
                 }
@@ -2498,13 +2667,19 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 evolution,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("max_horizontal") || param_name.eq_ignore_ascii_case("horizontal") {
+                if param_name.eq_ignore_ascii_case("max_horizontal")
+                    || param_name.eq_ignore_ascii_case("horizontal")
+                {
                     max_horizontal.set_value((max_horizontal.value + delta).clamp(-500.0, 500.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("max_vertical") || param_name.eq_ignore_ascii_case("vertical") {
+                } else if param_name.eq_ignore_ascii_case("max_vertical")
+                    || param_name.eq_ignore_ascii_case("vertical")
+                {
                     max_vertical.set_value((max_vertical.value + delta).clamp(-500.0, 500.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("source_mode") || param_name.eq_ignore_ascii_case("source") {
+                } else if param_name.eq_ignore_ascii_case("source_mode")
+                    || param_name.eq_ignore_ascii_case("source")
+                {
                     source_mode.set_value((source_mode.value + delta).clamp(0.0, 1.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("channel_h") {
@@ -2513,7 +2688,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 } else if param_name.eq_ignore_ascii_case("channel_v") {
                     channel_v.set_value((channel_v.value + delta).clamp(0.0, 4.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("map_scale") || param_name.eq_ignore_ascii_case("scale") {
+                } else if param_name.eq_ignore_ascii_case("map_scale")
+                    || param_name.eq_ignore_ascii_case("scale")
+                {
                     map_scale.set_value((map_scale.value + delta).clamp(0.1, 10.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("wrap") {
@@ -2524,7 +2701,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::ChromaKey { tolerance, feather, .. } => {
+            EffectType::ChromaKey {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     tolerance.set_value((tolerance.value + delta).clamp(0.0, 100.0));
                     return true;
@@ -2542,7 +2721,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::SwapColor { tolerance, feather, .. } => {
+            EffectType::SwapColor {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     tolerance.set_value((tolerance.value + delta).clamp(0.0, 100.0));
                     return true;
@@ -2563,7 +2744,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::GradientRamp { angle, center_x, center_y, radius, dither, .. } => {
+            EffectType::GradientRamp {
+                angle,
+                center_x,
+                center_y,
+                radius,
+                dither,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("angle") {
                     angle.set_value(angle.value + delta);
                     return true;
@@ -2582,10 +2770,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Perspective { skew_x, skew_y } => {
-                if param_name.eq_ignore_ascii_case("skew_x") || param_name.eq_ignore_ascii_case("skewx") {
+                if param_name.eq_ignore_ascii_case("skew_x")
+                    || param_name.eq_ignore_ascii_case("skewx")
+                {
                     skew_x.set_value((skew_x.value + delta).clamp(-60.0, 60.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("skew_y") || param_name.eq_ignore_ascii_case("skewy") {
+                } else if param_name.eq_ignore_ascii_case("skew_y")
+                    || param_name.eq_ignore_ascii_case("skewy")
+                {
                     skew_y.set_value((skew_y.value + delta).clamp(-60.0, 60.0));
                     return true;
                 }
@@ -2620,7 +2812,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 anchor_y,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("random_seed") || param_name.eq_ignore_ascii_case("seed") {
+                if param_name.eq_ignore_ascii_case("random_seed")
+                    || param_name.eq_ignore_ascii_case("seed")
+                {
                     random_seed.set_value((random_seed.value + delta).max(0.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("progress") {
@@ -2629,13 +2823,19 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 } else if param_name.eq_ignore_ascii_case("spread") {
                     spread.set_value((spread.value + delta).clamp(0.0, 100.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("position_x") || param_name.eq_ignore_ascii_case("pos_x") {
+                } else if param_name.eq_ignore_ascii_case("position_x")
+                    || param_name.eq_ignore_ascii_case("pos_x")
+                {
                     position_x.set_value(position_x.value + delta);
                     return true;
-                } else if param_name.eq_ignore_ascii_case("position_y") || param_name.eq_ignore_ascii_case("pos_y") {
+                } else if param_name.eq_ignore_ascii_case("position_y")
+                    || param_name.eq_ignore_ascii_case("pos_y")
+                {
                     position_y.set_value(position_y.value + delta);
                     return true;
-                } else if param_name.eq_ignore_ascii_case("rotation") || param_name.eq_ignore_ascii_case("rot") {
+                } else if param_name.eq_ignore_ascii_case("rotation")
+                    || param_name.eq_ignore_ascii_case("rot")
+                {
                     rotation.set_value(rotation.value + delta);
                     return true;
                 } else if param_name.eq_ignore_ascii_case("opacity") {
@@ -2658,11 +2858,23 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::Tiler { tiles_x, tiles_y, offset_x, offset_y, seed, amount, .. } => {
-                if param_name.eq_ignore_ascii_case("tiles_x") || param_name.eq_ignore_ascii_case("x") {
+            EffectType::Tiler {
+                tiles_x,
+                tiles_y,
+                offset_x,
+                offset_y,
+                seed,
+                amount,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("tiles_x")
+                    || param_name.eq_ignore_ascii_case("x")
+                {
                     tiles_x.set_value((tiles_x.value + delta).clamp(1.0, 32.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("tiles_y") || param_name.eq_ignore_ascii_case("y") {
+                } else if param_name.eq_ignore_ascii_case("tiles_y")
+                    || param_name.eq_ignore_ascii_case("y")
+                {
                     tiles_y.set_value((tiles_y.value + delta).clamp(1.0, 32.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("offset_x") {
@@ -2674,12 +2886,20 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 } else if param_name.eq_ignore_ascii_case("seed") {
                     seed.set_value((seed.value + delta).clamp(0.0, 100.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("amount") || param_name.eq_ignore_ascii_case("randomize") {
+                } else if param_name.eq_ignore_ascii_case("amount")
+                    || param_name.eq_ignore_ascii_case("randomize")
+                {
                     amount.set_value((amount.value + delta).clamp(0.0, 100.0));
                     return true;
                 }
             }
-            EffectType::Warp { amount, scale, cols, rows, .. } => {
+            EffectType::Warp {
+                amount,
+                scale,
+                cols,
+                rows,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("amount") {
                     amount.set_value((amount.value + delta).clamp(0.0, 100.0));
                     return true;
@@ -2708,7 +2928,11 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::SinePath { amplitude, frequency, phase } => {
+            EffectType::SinePath {
+                amplitude,
+                frequency,
+                phase,
+            } => {
                 if param_name.eq_ignore_ascii_case("amplitude") {
                     amplitude.set_value((amplitude.value + delta).clamp(0.0, 200.0));
                     return true;
@@ -2720,7 +2944,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::InstancePath { count, spread, offset, follow, scale } => {
+            EffectType::InstancePath {
+                count,
+                spread,
+                offset,
+                follow,
+                scale,
+            } => {
                 if param_name.eq_ignore_ascii_case("count") {
                     count.set_value((count.value + delta).clamp(1.0, 32.0).round());
                     return true;
@@ -2738,7 +2968,11 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::Puppet { expansion, stiffness, pins } => {
+            EffectType::Puppet {
+                expansion,
+                stiffness,
+                pins,
+            } => {
                 if param_name.eq_ignore_ascii_case("expansion") {
                     expansion.set_value((expansion.value + delta).max(0.0));
                     return true;
@@ -2751,7 +2985,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Exposure { exposure } => {
-                if param_name.eq_ignore_ascii_case("exposure") || param_name.eq_ignore_ascii_case("ev") {
+                if param_name.eq_ignore_ascii_case("exposure")
+                    || param_name.eq_ignore_ascii_case("ev")
+                {
                     exposure.set_value((exposure.value + delta).clamp(-10.0, 10.0));
                     return true;
                 }
@@ -2762,7 +2998,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::Levels { input_black, input_white, gamma, output_black, output_white } => {
+            EffectType::Levels {
+                input_black,
+                input_white,
+                gamma,
+                output_black,
+                output_white,
+            } => {
                 if param_name.eq_ignore_ascii_case("input_black") {
                     input_black.set_value((input_black.value + delta).clamp(0.0, 255.0));
                     return true;
@@ -2780,14 +3022,24 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::HueSaturation { hue_shift, saturation, lightness } => {
-                if param_name.eq_ignore_ascii_case("hue_shift") || param_name.eq_ignore_ascii_case("hue") {
+            EffectType::HueSaturation {
+                hue_shift,
+                saturation,
+                lightness,
+            } => {
+                if param_name.eq_ignore_ascii_case("hue_shift")
+                    || param_name.eq_ignore_ascii_case("hue")
+                {
                     hue_shift.set_value((hue_shift.value + delta).clamp(-180.0, 180.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("saturation") || param_name.eq_ignore_ascii_case("sat") {
+                } else if param_name.eq_ignore_ascii_case("saturation")
+                    || param_name.eq_ignore_ascii_case("sat")
+                {
                     saturation.set_value((saturation.value + delta).clamp(-100.0, 100.0));
                     return true;
-                } else if param_name.eq_ignore_ascii_case("lightness") || param_name.eq_ignore_ascii_case("light") {
+                } else if param_name.eq_ignore_ascii_case("lightness")
+                    || param_name.eq_ignore_ascii_case("light")
+                {
                     lightness.set_value((lightness.value + delta).clamp(-100.0, 100.0));
                     return true;
                 }
@@ -2810,7 +3062,15 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint_amount, shadow_tint_amount, .. } => {
+            EffectType::CelShading {
+                levels,
+                edge,
+                highlight_intensity,
+                shadow_intensity,
+                highlight_tint_amount,
+                shadow_tint_amount,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("levels") {
                     levels.set_value((levels.value + delta).clamp(2.0, 8.0).round());
                     return true;
@@ -2818,16 +3078,19 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     edge.set_value((edge.value + delta).clamp(0.0, 100.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("highlight_intensity") {
-                    highlight_intensity.set_value((highlight_intensity.value + delta).clamp(0.0, 200.0));
+                    highlight_intensity
+                        .set_value((highlight_intensity.value + delta).clamp(0.0, 200.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("shadow_intensity") {
                     shadow_intensity.set_value((shadow_intensity.value + delta).clamp(0.0, 100.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("highlight_tint_amount") {
-                    highlight_tint_amount.set_value((highlight_tint_amount.value + delta).clamp(0.0, 100.0));
+                    highlight_tint_amount
+                        .set_value((highlight_tint_amount.value + delta).clamp(0.0, 100.0));
                     return true;
                 } else if param_name.eq_ignore_ascii_case("shadow_tint_amount") {
-                    shadow_tint_amount.set_value((shadow_tint_amount.value + delta).clamp(0.0, 100.0));
+                    shadow_tint_amount
+                        .set_value((shadow_tint_amount.value + delta).clamp(0.0, 100.0));
                     return true;
                 }
             }
@@ -2846,7 +3109,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::InnerGlow { size, intensity, .. } => {
+            EffectType::InnerGlow {
+                size, intensity, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("size") {
                     size.set_value((size.value + delta).clamp(0.0, 100.0));
                     return true;
@@ -2864,7 +3129,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
-            EffectType::RimLight { direction, width, intensity, .. } => {
+            EffectType::RimLight {
+                direction,
+                width,
+                intensity,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("direction") {
                     direction.set_value((direction.value + delta).clamp(0.0, 360.0));
                     return true;
@@ -2987,7 +3257,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 range,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("size") || param_name.eq_ignore_ascii_case("radius") {
+                if param_name.eq_ignore_ascii_case("size")
+                    || param_name.eq_ignore_ascii_case("radius")
+                {
                     Some(size)
                 } else if param_name.eq_ignore_ascii_case("spread") {
                     Some(spread)
@@ -3006,13 +3278,21 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 param4,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("param1") || param_name.eq_ignore_ascii_case("p1") {
+                if param_name.eq_ignore_ascii_case("param1")
+                    || param_name.eq_ignore_ascii_case("p1")
+                {
                     Some(param1)
-                } else if param_name.eq_ignore_ascii_case("param2") || param_name.eq_ignore_ascii_case("p2") {
+                } else if param_name.eq_ignore_ascii_case("param2")
+                    || param_name.eq_ignore_ascii_case("p2")
+                {
                     Some(param2)
-                } else if param_name.eq_ignore_ascii_case("param3") || param_name.eq_ignore_ascii_case("p3") {
+                } else if param_name.eq_ignore_ascii_case("param3")
+                    || param_name.eq_ignore_ascii_case("p3")
+                {
                     Some(param3)
-                } else if param_name.eq_ignore_ascii_case("param4") || param_name.eq_ignore_ascii_case("p4") {
+                } else if param_name.eq_ignore_ascii_case("param4")
+                    || param_name.eq_ignore_ascii_case("p4")
+                {
                     Some(param4)
                 } else {
                     None
@@ -3029,17 +3309,25 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 evolution,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("max_horizontal") || param_name.eq_ignore_ascii_case("horizontal") {
+                if param_name.eq_ignore_ascii_case("max_horizontal")
+                    || param_name.eq_ignore_ascii_case("horizontal")
+                {
                     Some(max_horizontal)
-                } else if param_name.eq_ignore_ascii_case("max_vertical") || param_name.eq_ignore_ascii_case("vertical") {
+                } else if param_name.eq_ignore_ascii_case("max_vertical")
+                    || param_name.eq_ignore_ascii_case("vertical")
+                {
                     Some(max_vertical)
-                } else if param_name.eq_ignore_ascii_case("source_mode") || param_name.eq_ignore_ascii_case("source") {
+                } else if param_name.eq_ignore_ascii_case("source_mode")
+                    || param_name.eq_ignore_ascii_case("source")
+                {
                     Some(source_mode)
                 } else if param_name.eq_ignore_ascii_case("channel_h") {
                     Some(channel_h)
                 } else if param_name.eq_ignore_ascii_case("channel_v") {
                     Some(channel_v)
-                } else if param_name.eq_ignore_ascii_case("map_scale") || param_name.eq_ignore_ascii_case("scale") {
+                } else if param_name.eq_ignore_ascii_case("map_scale")
+                    || param_name.eq_ignore_ascii_case("scale")
+                {
                     Some(map_scale)
                 } else if param_name.eq_ignore_ascii_case("wrap") {
                     Some(wrap)
@@ -3049,7 +3337,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::ChromaKey { tolerance, feather, .. } => {
+            EffectType::ChromaKey {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     Some(tolerance)
                 } else if param_name.eq_ignore_ascii_case("feather") {
@@ -3067,7 +3357,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SwapColor { tolerance, feather, .. } => {
+            EffectType::SwapColor {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     Some(tolerance)
                 } else if param_name.eq_ignore_ascii_case("feather") {
@@ -3090,7 +3382,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::GradientRamp { angle, center_x, center_y, radius, dither, .. } => {
+            EffectType::GradientRamp {
+                angle,
+                center_x,
+                center_y,
+                radius,
+                dither,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("angle") {
                     Some(angle)
                 } else if param_name.eq_ignore_ascii_case("center_x") {
@@ -3106,9 +3405,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Perspective { skew_x, skew_y } => {
-                if param_name.eq_ignore_ascii_case("skew_x") || param_name.eq_ignore_ascii_case("skewx") {
+                if param_name.eq_ignore_ascii_case("skew_x")
+                    || param_name.eq_ignore_ascii_case("skewx")
+                {
                     Some(skew_x)
-                } else if param_name.eq_ignore_ascii_case("skew_y") || param_name.eq_ignore_ascii_case("skewy") {
+                } else if param_name.eq_ignore_ascii_case("skew_y")
+                    || param_name.eq_ignore_ascii_case("skewy")
+                {
                     Some(skew_y)
                 } else {
                     None
@@ -3144,17 +3447,25 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 anchor_y,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("random_seed") || param_name.eq_ignore_ascii_case("seed") {
+                if param_name.eq_ignore_ascii_case("random_seed")
+                    || param_name.eq_ignore_ascii_case("seed")
+                {
                     Some(random_seed)
                 } else if param_name.eq_ignore_ascii_case("progress") {
                     Some(progress)
                 } else if param_name.eq_ignore_ascii_case("spread") {
                     Some(spread)
-                } else if param_name.eq_ignore_ascii_case("position_x") || param_name.eq_ignore_ascii_case("pos_x") {
+                } else if param_name.eq_ignore_ascii_case("position_x")
+                    || param_name.eq_ignore_ascii_case("pos_x")
+                {
                     Some(position_x)
-                } else if param_name.eq_ignore_ascii_case("position_y") || param_name.eq_ignore_ascii_case("pos_y") {
+                } else if param_name.eq_ignore_ascii_case("position_y")
+                    || param_name.eq_ignore_ascii_case("pos_y")
+                {
                     Some(position_y)
-                } else if param_name.eq_ignore_ascii_case("rotation") || param_name.eq_ignore_ascii_case("rot") {
+                } else if param_name.eq_ignore_ascii_case("rotation")
+                    || param_name.eq_ignore_ascii_case("rot")
+                {
                     Some(rotation)
                 } else if param_name.eq_ignore_ascii_case("opacity") {
                     Some(opacity)
@@ -3175,10 +3486,22 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::Tiler { tiles_x, tiles_y, offset_x, offset_y, seed, amount, .. } => {
-                if param_name.eq_ignore_ascii_case("tiles_x") || param_name.eq_ignore_ascii_case("x") {
+            EffectType::Tiler {
+                tiles_x,
+                tiles_y,
+                offset_x,
+                offset_y,
+                seed,
+                amount,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("tiles_x")
+                    || param_name.eq_ignore_ascii_case("x")
+                {
                     Some(tiles_x)
-                } else if param_name.eq_ignore_ascii_case("tiles_y") || param_name.eq_ignore_ascii_case("y") {
+                } else if param_name.eq_ignore_ascii_case("tiles_y")
+                    || param_name.eq_ignore_ascii_case("y")
+                {
                     Some(tiles_y)
                 } else if param_name.eq_ignore_ascii_case("offset_x") {
                     Some(offset_x)
@@ -3186,13 +3509,21 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     Some(offset_y)
                 } else if param_name.eq_ignore_ascii_case("seed") {
                     Some(seed)
-                } else if param_name.eq_ignore_ascii_case("amount") || param_name.eq_ignore_ascii_case("randomize") {
+                } else if param_name.eq_ignore_ascii_case("amount")
+                    || param_name.eq_ignore_ascii_case("randomize")
+                {
                     Some(amount)
                 } else {
                     None
                 }
             }
-            EffectType::Warp { amount, scale, cols, rows, .. } => {
+            EffectType::Warp {
+                amount,
+                scale,
+                cols,
+                rows,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("amount") {
                     Some(amount)
                 } else if param_name.eq_ignore_ascii_case("scale") {
@@ -3218,7 +3549,11 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SinePath { amplitude, frequency, phase } => {
+            EffectType::SinePath {
+                amplitude,
+                frequency,
+                phase,
+            } => {
                 if param_name.eq_ignore_ascii_case("amplitude") {
                     Some(amplitude)
                 } else if param_name.eq_ignore_ascii_case("frequency") {
@@ -3229,7 +3564,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InstancePath { count, spread, offset, follow, scale } => {
+            EffectType::InstancePath {
+                count,
+                spread,
+                offset,
+                follow,
+                scale,
+            } => {
                 if param_name.eq_ignore_ascii_case("count") {
                     Some(count)
                 } else if param_name.eq_ignore_ascii_case("spread") {
@@ -3245,7 +3586,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Exposure { exposure } => {
-                if param_name.eq_ignore_ascii_case("exposure") || param_name.eq_ignore_ascii_case("ev") {
+                if param_name.eq_ignore_ascii_case("exposure")
+                    || param_name.eq_ignore_ascii_case("ev")
+                {
                     Some(exposure)
                 } else {
                     None
@@ -3258,7 +3601,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::Levels { input_black, input_white, gamma, output_black, output_white } => {
+            EffectType::Levels {
+                input_black,
+                input_white,
+                gamma,
+                output_black,
+                output_white,
+            } => {
                 if param_name.eq_ignore_ascii_case("input_black") {
                     Some(input_black)
                 } else if param_name.eq_ignore_ascii_case("input_white") {
@@ -3273,12 +3622,22 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::HueSaturation { hue_shift, saturation, lightness } => {
-                if param_name.eq_ignore_ascii_case("hue_shift") || param_name.eq_ignore_ascii_case("hue") {
+            EffectType::HueSaturation {
+                hue_shift,
+                saturation,
+                lightness,
+            } => {
+                if param_name.eq_ignore_ascii_case("hue_shift")
+                    || param_name.eq_ignore_ascii_case("hue")
+                {
                     Some(hue_shift)
-                } else if param_name.eq_ignore_ascii_case("saturation") || param_name.eq_ignore_ascii_case("sat") {
+                } else if param_name.eq_ignore_ascii_case("saturation")
+                    || param_name.eq_ignore_ascii_case("sat")
+                {
                     Some(saturation)
-                } else if param_name.eq_ignore_ascii_case("lightness") || param_name.eq_ignore_ascii_case("light") {
+                } else if param_name.eq_ignore_ascii_case("lightness")
+                    || param_name.eq_ignore_ascii_case("light")
+                {
                     Some(lightness)
                 } else {
                     None
@@ -3302,7 +3661,15 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint_amount, shadow_tint_amount, .. } => {
+            EffectType::CelShading {
+                levels,
+                edge,
+                highlight_intensity,
+                shadow_intensity,
+                highlight_tint_amount,
+                shadow_tint_amount,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("levels") {
                     Some(levels)
                 } else if param_name.eq_ignore_ascii_case("edge") {
@@ -3343,7 +3710,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InnerGlow { size, intensity, .. } => {
+            EffectType::InnerGlow {
+                size, intensity, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("size") {
                     Some(size)
                 } else if param_name.eq_ignore_ascii_case("intensity") {
@@ -3361,7 +3730,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::RimLight { direction, width, intensity, .. } => {
+            EffectType::RimLight {
+                direction,
+                width,
+                intensity,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("direction") {
                     Some(direction)
                 } else if param_name.eq_ignore_ascii_case("width") {
@@ -3445,7 +3819,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 range,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("size") || param_name.eq_ignore_ascii_case("radius") {
+                if param_name.eq_ignore_ascii_case("size")
+                    || param_name.eq_ignore_ascii_case("radius")
+                {
                     Some(size)
                 } else if param_name.eq_ignore_ascii_case("spread") {
                     Some(spread)
@@ -3464,13 +3840,21 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 param4,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("param1") || param_name.eq_ignore_ascii_case("p1") {
+                if param_name.eq_ignore_ascii_case("param1")
+                    || param_name.eq_ignore_ascii_case("p1")
+                {
                     Some(param1)
-                } else if param_name.eq_ignore_ascii_case("param2") || param_name.eq_ignore_ascii_case("p2") {
+                } else if param_name.eq_ignore_ascii_case("param2")
+                    || param_name.eq_ignore_ascii_case("p2")
+                {
                     Some(param2)
-                } else if param_name.eq_ignore_ascii_case("param3") || param_name.eq_ignore_ascii_case("p3") {
+                } else if param_name.eq_ignore_ascii_case("param3")
+                    || param_name.eq_ignore_ascii_case("p3")
+                {
                     Some(param3)
-                } else if param_name.eq_ignore_ascii_case("param4") || param_name.eq_ignore_ascii_case("p4") {
+                } else if param_name.eq_ignore_ascii_case("param4")
+                    || param_name.eq_ignore_ascii_case("p4")
+                {
                     Some(param4)
                 } else {
                     None
@@ -3487,17 +3871,25 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 evolution,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("max_horizontal") || param_name.eq_ignore_ascii_case("horizontal") {
+                if param_name.eq_ignore_ascii_case("max_horizontal")
+                    || param_name.eq_ignore_ascii_case("horizontal")
+                {
                     Some(max_horizontal)
-                } else if param_name.eq_ignore_ascii_case("max_vertical") || param_name.eq_ignore_ascii_case("vertical") {
+                } else if param_name.eq_ignore_ascii_case("max_vertical")
+                    || param_name.eq_ignore_ascii_case("vertical")
+                {
                     Some(max_vertical)
-                } else if param_name.eq_ignore_ascii_case("source_mode") || param_name.eq_ignore_ascii_case("source") {
+                } else if param_name.eq_ignore_ascii_case("source_mode")
+                    || param_name.eq_ignore_ascii_case("source")
+                {
                     Some(source_mode)
                 } else if param_name.eq_ignore_ascii_case("channel_h") {
                     Some(channel_h)
                 } else if param_name.eq_ignore_ascii_case("channel_v") {
                     Some(channel_v)
-                } else if param_name.eq_ignore_ascii_case("map_scale") || param_name.eq_ignore_ascii_case("scale") {
+                } else if param_name.eq_ignore_ascii_case("map_scale")
+                    || param_name.eq_ignore_ascii_case("scale")
+                {
                     Some(map_scale)
                 } else if param_name.eq_ignore_ascii_case("wrap") {
                     Some(wrap)
@@ -3507,7 +3899,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::ChromaKey { tolerance, feather, .. } => {
+            EffectType::ChromaKey {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     Some(tolerance)
                 } else if param_name.eq_ignore_ascii_case("feather") {
@@ -3525,7 +3919,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SwapColor { tolerance, feather, .. } => {
+            EffectType::SwapColor {
+                tolerance, feather, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("tolerance") {
                     Some(tolerance)
                 } else if param_name.eq_ignore_ascii_case("feather") {
@@ -3548,7 +3944,14 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::GradientRamp { angle, center_x, center_y, radius, dither, .. } => {
+            EffectType::GradientRamp {
+                angle,
+                center_x,
+                center_y,
+                radius,
+                dither,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("angle") {
                     Some(angle)
                 } else if param_name.eq_ignore_ascii_case("center_x") {
@@ -3564,9 +3967,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Perspective { skew_x, skew_y } => {
-                if param_name.eq_ignore_ascii_case("skew_x") || param_name.eq_ignore_ascii_case("skewx") {
+                if param_name.eq_ignore_ascii_case("skew_x")
+                    || param_name.eq_ignore_ascii_case("skewx")
+                {
                     Some(skew_x)
-                } else if param_name.eq_ignore_ascii_case("skew_y") || param_name.eq_ignore_ascii_case("skewy") {
+                } else if param_name.eq_ignore_ascii_case("skew_y")
+                    || param_name.eq_ignore_ascii_case("skewy")
+                {
                     Some(skew_y)
                 } else {
                     None
@@ -3602,17 +4009,25 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 anchor_y,
                 ..
             } => {
-                if param_name.eq_ignore_ascii_case("random_seed") || param_name.eq_ignore_ascii_case("seed") {
+                if param_name.eq_ignore_ascii_case("random_seed")
+                    || param_name.eq_ignore_ascii_case("seed")
+                {
                     Some(random_seed)
                 } else if param_name.eq_ignore_ascii_case("progress") {
                     Some(progress)
                 } else if param_name.eq_ignore_ascii_case("spread") {
                     Some(spread)
-                } else if param_name.eq_ignore_ascii_case("position_x") || param_name.eq_ignore_ascii_case("pos_x") {
+                } else if param_name.eq_ignore_ascii_case("position_x")
+                    || param_name.eq_ignore_ascii_case("pos_x")
+                {
                     Some(position_x)
-                } else if param_name.eq_ignore_ascii_case("position_y") || param_name.eq_ignore_ascii_case("pos_y") {
+                } else if param_name.eq_ignore_ascii_case("position_y")
+                    || param_name.eq_ignore_ascii_case("pos_y")
+                {
                     Some(position_y)
-                } else if param_name.eq_ignore_ascii_case("rotation") || param_name.eq_ignore_ascii_case("rot") {
+                } else if param_name.eq_ignore_ascii_case("rotation")
+                    || param_name.eq_ignore_ascii_case("rot")
+                {
                     Some(rotation)
                 } else if param_name.eq_ignore_ascii_case("opacity") {
                     Some(opacity)
@@ -3633,10 +4048,22 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::Tiler { tiles_x, tiles_y, offset_x, offset_y, seed, amount, .. } => {
-                if param_name.eq_ignore_ascii_case("tiles_x") || param_name.eq_ignore_ascii_case("x") {
+            EffectType::Tiler {
+                tiles_x,
+                tiles_y,
+                offset_x,
+                offset_y,
+                seed,
+                amount,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("tiles_x")
+                    || param_name.eq_ignore_ascii_case("x")
+                {
                     Some(tiles_x)
-                } else if param_name.eq_ignore_ascii_case("tiles_y") || param_name.eq_ignore_ascii_case("y") {
+                } else if param_name.eq_ignore_ascii_case("tiles_y")
+                    || param_name.eq_ignore_ascii_case("y")
+                {
                     Some(tiles_y)
                 } else if param_name.eq_ignore_ascii_case("offset_x") {
                     Some(offset_x)
@@ -3644,13 +4071,21 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     Some(offset_y)
                 } else if param_name.eq_ignore_ascii_case("seed") {
                     Some(seed)
-                } else if param_name.eq_ignore_ascii_case("amount") || param_name.eq_ignore_ascii_case("randomize") {
+                } else if param_name.eq_ignore_ascii_case("amount")
+                    || param_name.eq_ignore_ascii_case("randomize")
+                {
                     Some(amount)
                 } else {
                     None
                 }
             }
-            EffectType::Warp { amount, scale, cols, rows, .. } => {
+            EffectType::Warp {
+                amount,
+                scale,
+                cols,
+                rows,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("amount") {
                     Some(amount)
                 } else if param_name.eq_ignore_ascii_case("scale") {
@@ -3676,7 +4111,11 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::SinePath { amplitude, frequency, phase } => {
+            EffectType::SinePath {
+                amplitude,
+                frequency,
+                phase,
+            } => {
                 if param_name.eq_ignore_ascii_case("amplitude") {
                     Some(amplitude)
                 } else if param_name.eq_ignore_ascii_case("frequency") {
@@ -3687,7 +4126,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InstancePath { count, spread, offset, follow, scale } => {
+            EffectType::InstancePath {
+                count,
+                spread,
+                offset,
+                follow,
+                scale,
+            } => {
                 if param_name.eq_ignore_ascii_case("count") {
                     Some(count)
                 } else if param_name.eq_ignore_ascii_case("spread") {
@@ -3703,7 +4148,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
             }
             EffectType::Exposure { exposure } => {
-                if param_name.eq_ignore_ascii_case("exposure") || param_name.eq_ignore_ascii_case("ev") {
+                if param_name.eq_ignore_ascii_case("exposure")
+                    || param_name.eq_ignore_ascii_case("ev")
+                {
                     Some(exposure)
                 } else {
                     None
@@ -3716,7 +4163,13 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::Levels { input_black, input_white, gamma, output_black, output_white } => {
+            EffectType::Levels {
+                input_black,
+                input_white,
+                gamma,
+                output_black,
+                output_white,
+            } => {
                 if param_name.eq_ignore_ascii_case("input_black") {
                     Some(input_black)
                 } else if param_name.eq_ignore_ascii_case("input_white") {
@@ -3731,12 +4184,22 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::HueSaturation { hue_shift, saturation, lightness } => {
-                if param_name.eq_ignore_ascii_case("hue_shift") || param_name.eq_ignore_ascii_case("hue") {
+            EffectType::HueSaturation {
+                hue_shift,
+                saturation,
+                lightness,
+            } => {
+                if param_name.eq_ignore_ascii_case("hue_shift")
+                    || param_name.eq_ignore_ascii_case("hue")
+                {
                     Some(hue_shift)
-                } else if param_name.eq_ignore_ascii_case("saturation") || param_name.eq_ignore_ascii_case("sat") {
+                } else if param_name.eq_ignore_ascii_case("saturation")
+                    || param_name.eq_ignore_ascii_case("sat")
+                {
                     Some(saturation)
-                } else if param_name.eq_ignore_ascii_case("lightness") || param_name.eq_ignore_ascii_case("light") {
+                } else if param_name.eq_ignore_ascii_case("lightness")
+                    || param_name.eq_ignore_ascii_case("light")
+                {
                     Some(lightness)
                 } else {
                     None
@@ -3760,7 +4223,15 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint_amount, shadow_tint_amount, .. } => {
+            EffectType::CelShading {
+                levels,
+                edge,
+                highlight_intensity,
+                shadow_intensity,
+                highlight_tint_amount,
+                shadow_tint_amount,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("levels") {
                     Some(levels)
                 } else if param_name.eq_ignore_ascii_case("edge") {
@@ -3801,7 +4272,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InnerGlow { size, intensity, .. } => {
+            EffectType::InnerGlow {
+                size, intensity, ..
+            } => {
                 if param_name.eq_ignore_ascii_case("size") {
                     Some(size)
                 } else if param_name.eq_ignore_ascii_case("intensity") {
@@ -3819,7 +4292,12 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::RimLight { direction, width, intensity, .. } => {
+            EffectType::RimLight {
+                direction,
+                width,
+                intensity,
+                ..
+            } => {
                 if param_name.eq_ignore_ascii_case("direction") {
                     Some(direction)
                 } else if param_name.eq_ignore_ascii_case("width") {
@@ -3896,13 +4374,11 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
     /// Names of the animatable color slots on this effect, if any.
     pub fn color_slots(&self) -> Vec<&'static str> {
         match &self.effect_type {
-            EffectType::Stock { plugin, colors, .. } => {
-                crate::stock::stock_color_slots(*plugin)
-                    .iter()
-                    .take(colors.len())
-                    .copied()
-                    .collect()
-            }
+            EffectType::Stock { plugin, colors, .. } => crate::stock::stock_color_slots(*plugin)
+                .iter()
+                .take(colors.len())
+                .copied()
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -3991,14 +4467,49 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 px1(0.0, 200.0, 5.0, 100.0),
                 radius,
             )],
-            EffectType::BrightnessContrast { brightness, contrast } => vec![
-                scalar("brightness", "Brightness", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0), brightness),
-                scalar("contrast", "Contrast", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0), contrast),
+            EffectType::BrightnessContrast {
+                brightness,
+                contrast,
+            } => vec![
+                scalar(
+                    "brightness",
+                    "Brightness",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0),
+                    brightness,
+                ),
+                scalar(
+                    "contrast",
+                    "Contrast",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0),
+                    contrast,
+                ),
             ],
-            EffectType::Tint { map_black, map_white, amount } => vec![
-                PropDecl::color("map_black", "Map Black", map_black.value, map_black.is_animated()),
-                PropDecl::color("map_white", "Map White", map_white.value, map_white.is_animated()),
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 10.0, 0, " %", 100.0), amount),
+            EffectType::Tint {
+                map_black,
+                map_white,
+                amount,
+            } => vec![
+                PropDecl::color(
+                    "map_black",
+                    "Map Black",
+                    map_black.value,
+                    map_black.is_animated(),
+                ),
+                PropDecl::color(
+                    "map_white",
+                    "Map White",
+                    map_white.value,
+                    map_white.is_animated(),
+                ),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 10.0, 0, " %", 100.0),
+                    amount,
+                ),
             ],
             EffectType::Invert { amount } => vec![scalar(
                 "amount",
@@ -4007,83 +4518,399 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 ParamMeta::slider(0.0, 100.0, 10.0, 0, " %", 100.0),
                 amount,
             )],
-            EffectType::DropShadow { distance, angle, softness, opacity, color } => vec![
-                scalar("distance", "Distance", WidgetKind::Slider, px1(0.0, 200.0, 2.0, 50.0), distance),
-                scalar("angle", "Angle", WidgetKind::Angle, ParamMeta::slider(0.0, 360.0, 15.0, 1, "°", 360.0), angle),
-                scalar("softness", "Softness", WidgetKind::Slider, px1(0.0, 100.0, 2.0, 50.0), softness),
-                scalar("opacity", "Opacity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 10.0, 0, " %", 100.0), opacity),
+            EffectType::DropShadow {
+                distance,
+                angle,
+                softness,
+                opacity,
+                color,
+            } => vec![
+                scalar(
+                    "distance",
+                    "Distance",
+                    WidgetKind::Slider,
+                    px1(0.0, 200.0, 2.0, 50.0),
+                    distance,
+                ),
+                scalar(
+                    "angle",
+                    "Angle",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(0.0, 360.0, 15.0, 1, "°", 360.0),
+                    angle,
+                ),
+                scalar(
+                    "softness",
+                    "Softness",
+                    WidgetKind::Slider,
+                    px1(0.0, 100.0, 2.0, 50.0),
+                    softness,
+                ),
+                scalar(
+                    "opacity",
+                    "Opacity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 10.0, 0, " %", 100.0),
+                    opacity,
+                ),
                 PropDecl::color("color", "Color", color.value, color.is_animated()),
             ],
-            EffectType::OuterGlow { size, spread, opacity, color, range } => vec![
-                scalar("size", "Size", WidgetKind::Slider, px1(0.0, 250.0, 2.0, 50.0), size),
-                scalar("spread", "Spread", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0), spread),
-                scalar("opacity", "Opacity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0), opacity),
+            EffectType::OuterGlow {
+                size,
+                spread,
+                opacity,
+                color,
+                range,
+            } => vec![
+                scalar(
+                    "size",
+                    "Size",
+                    WidgetKind::Slider,
+                    px1(0.0, 250.0, 2.0, 50.0),
+                    size,
+                ),
+                scalar(
+                    "spread",
+                    "Spread",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0),
+                    spread,
+                ),
+                scalar(
+                    "opacity",
+                    "Opacity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0),
+                    opacity,
+                ),
                 PropDecl::color("color", "Color", color.value, color.is_animated()),
-                scalar("range", "Range", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0), range),
+                scalar(
+                    "range",
+                    "Range",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, " %", 100.0),
+                    range,
+                ),
             ],
-            EffectType::GlslShader { param1, param2, param3, param4, .. } => vec![
-                scalar("param1", "P1 (Speed)", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 0.5, 2, "", 10.0), param1),
-                scalar("param2", "P2 (Intensity)", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0), param2),
-                scalar("param3", "P3 (Scale)", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 0.5, 2, "", 10.0), param3),
-                scalar("param4", "P4 (Opacity)", WidgetKind::Slider, ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0), param4),
+            EffectType::GlslShader {
+                param1,
+                param2,
+                param3,
+                param4,
+                ..
+            } => vec![
+                scalar(
+                    "param1",
+                    "P1 (Speed)",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 0.5, 2, "", 10.0),
+                    param1,
+                ),
+                scalar(
+                    "param2",
+                    "P2 (Intensity)",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0),
+                    param2,
+                ),
+                scalar(
+                    "param3",
+                    "P3 (Scale)",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 0.5, 2, "", 10.0),
+                    param3,
+                ),
+                scalar(
+                    "param4",
+                    "P4 (Opacity)",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-100.0, 100.0, 5.0, 1, "", 100.0),
+                    param4,
+                ),
             ],
             EffectType::ShaderLab { .. } => Vec::new(),
-            EffectType::DisplacementMap { max_horizontal, max_vertical, source_mode, channel_h, channel_v, map_scale, wrap, evolution } => vec![
-                scalar("max_horizontal", "Max Horizontal", WidgetKind::Slider, px1(-500.0, 500.0, 5.0, 100.0), max_horizontal),
-                scalar("max_vertical", "Max Vertical", WidgetKind::Slider, px1(-500.0, 500.0, 5.0, 100.0), max_vertical),
-                scalar("source_mode", "Map Self/Noise", WidgetKind::Slider, ParamMeta::slider(0.0, 1.0, 1.0, 0, "", 100.0), source_mode),
-                scalar("channel_h", "Channel H", WidgetKind::Slider, ParamMeta::slider(0.0, 4.0, 1.0, 0, "", 100.0), channel_h),
-                scalar("channel_v", "Channel V", WidgetKind::Slider, ParamMeta::slider(0.0, 4.0, 1.0, 0, "", 100.0), channel_v),
-                scalar("map_scale", "Map Scale", WidgetKind::Slider, ParamMeta::slider(0.1, 10.0, 0.1, 2, "", 100.0), map_scale),
-                scalar("wrap", "Wrap Clamp/Repeat/Mirror", WidgetKind::Slider, ParamMeta::slider(0.0, 2.0, 1.0, 0, "", 100.0), wrap),
-                scalar("evolution", "Evolution", WidgetKind::Angle, ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 100.0), evolution),
+            EffectType::DisplacementMap {
+                max_horizontal,
+                max_vertical,
+                source_mode,
+                channel_h,
+                channel_v,
+                map_scale,
+                wrap,
+                evolution,
+            } => vec![
+                scalar(
+                    "max_horizontal",
+                    "Max Horizontal",
+                    WidgetKind::Slider,
+                    px1(-500.0, 500.0, 5.0, 100.0),
+                    max_horizontal,
+                ),
+                scalar(
+                    "max_vertical",
+                    "Max Vertical",
+                    WidgetKind::Slider,
+                    px1(-500.0, 500.0, 5.0, 100.0),
+                    max_vertical,
+                ),
+                scalar(
+                    "source_mode",
+                    "Map Self/Noise",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 1.0, 1.0, 0, "", 100.0),
+                    source_mode,
+                ),
+                scalar(
+                    "channel_h",
+                    "Channel H",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 4.0, 1.0, 0, "", 100.0),
+                    channel_h,
+                ),
+                scalar(
+                    "channel_v",
+                    "Channel V",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 4.0, 1.0, 0, "", 100.0),
+                    channel_v,
+                ),
+                scalar(
+                    "map_scale",
+                    "Map Scale",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.1, 10.0, 0.1, 2, "", 100.0),
+                    map_scale,
+                ),
+                scalar(
+                    "wrap",
+                    "Wrap Clamp/Repeat/Mirror",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 2.0, 1.0, 0, "", 100.0),
+                    wrap,
+                ),
+                scalar(
+                    "evolution",
+                    "Evolution",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 100.0),
+                    evolution,
+                ),
             ],
-            EffectType::ChromaKey { key_color, tolerance, feather } => vec![
-                PropDecl::color("key_color", "Key Color", key_color.value, key_color.is_animated()),
-                scalar("tolerance", "Tolerance", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0), tolerance),
-                scalar("feather", "Feather", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0), feather),
+            EffectType::ChromaKey {
+                key_color,
+                tolerance,
+                feather,
+            } => vec![
+                PropDecl::color(
+                    "key_color",
+                    "Key Color",
+                    key_color.value,
+                    key_color.is_animated(),
+                ),
+                scalar(
+                    "tolerance",
+                    "Tolerance",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0),
+                    tolerance,
+                ),
+                scalar(
+                    "feather",
+                    "Feather",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0),
+                    feather,
+                ),
             ],
             EffectType::LumaKey { threshold, feather } => vec![
-                scalar("threshold", "Threshold", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0), threshold),
-                scalar("feather", "Feather", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0), feather),
+                scalar(
+                    "threshold",
+                    "Threshold",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0),
+                    threshold,
+                ),
+                scalar(
+                    "feather",
+                    "Feather",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0),
+                    feather,
+                ),
             ],
-            EffectType::SwapColor { from_color, to_color, tolerance, feather } => vec![
-                PropDecl::color("from_color", "From Color", from_color.value, from_color.is_animated()),
-                PropDecl::color("to_color", "To Color", to_color.value, to_color.is_animated()),
-                scalar("tolerance", "Tolerance", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0), tolerance),
-                scalar("feather", "Feather", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0), feather),
+            EffectType::SwapColor {
+                from_color,
+                to_color,
+                tolerance,
+                feather,
+            } => vec![
+                PropDecl::color(
+                    "from_color",
+                    "From Color",
+                    from_color.value,
+                    from_color.is_animated(),
+                ),
+                PropDecl::color(
+                    "to_color",
+                    "To Color",
+                    to_color.value,
+                    to_color.is_animated(),
+                ),
+                scalar(
+                    "tolerance",
+                    "Tolerance",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 1, "", 100.0),
+                    tolerance,
+                ),
+                scalar(
+                    "feather",
+                    "Feather",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 2.0, 1, "", 100.0),
+                    feather,
+                ),
             ],
             EffectType::NoiseGenerator { amount, monochrome } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 1, "%", 100.0), amount),
-                PropDecl::boolean("monochrome", "Monochrome", monochrome.value, monochrome.is_animated()),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 1, "%", 100.0),
+                    amount,
+                ),
+                PropDecl::boolean(
+                    "monochrome",
+                    "Monochrome",
+                    monochrome.value,
+                    monochrome.is_animated(),
+                ),
             ],
-            EffectType::Checkerboard { size, color_a, color_b } => vec![
+            EffectType::Checkerboard {
+                size,
+                color_a,
+                color_b,
+            } => vec![
                 PropDecl::color("color_a", "Color A", color_a.value, color_a.is_animated()),
                 PropDecl::color("color_b", "Color B", color_b.value, color_b.is_animated()),
-                scalar("size", "Size", WidgetKind::Slider, ParamMeta::slider(2.0, 512.0, 4.0, 0, "px", 100.0), size),
+                scalar(
+                    "size",
+                    "Size",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(2.0, 512.0, 4.0, 0, "px", 100.0),
+                    size,
+                ),
             ],
-            EffectType::GradientRamp { color_a, color_b, angle, center_x, center_y, radius, dither, fill_alpha, .. } => vec![
+            EffectType::GradientRamp {
+                color_a,
+                color_b,
+                angle,
+                center_x,
+                center_y,
+                radius,
+                dither,
+                fill_alpha,
+                ..
+            } => vec![
                 PropDecl::color("color_a", "Start", color_a.value, color_a.is_animated()),
                 PropDecl::color("color_b", "End", color_b.value, color_b.is_animated()),
-                scalar("angle", "Angle", WidgetKind::Angle, ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 100.0), angle),
-                scalar("center_x", "Center X", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 1, "%", 100.0), center_x),
-                scalar("center_y", "Center Y", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 1, "%", 100.0), center_y),
-                scalar("radius", "Radius", WidgetKind::Percentage, ParamMeta::slider(1.0, 200.0, 1.0, 1, "%", 100.0), radius),
-                scalar("dither", "Dither", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0), dither),
-                PropDecl::boolean("fill_alpha", "Fill Alpha", fill_alpha.value, fill_alpha.is_animated()),
+                scalar(
+                    "angle",
+                    "Angle",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 100.0),
+                    angle,
+                ),
+                scalar(
+                    "center_x",
+                    "Center X",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 1, "%", 100.0),
+                    center_x,
+                ),
+                scalar(
+                    "center_y",
+                    "Center Y",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 1, "%", 100.0),
+                    center_y,
+                ),
+                scalar(
+                    "radius",
+                    "Radius",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(1.0, 200.0, 1.0, 1, "%", 100.0),
+                    radius,
+                ),
+                scalar(
+                    "dither",
+                    "Dither",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0),
+                    dither,
+                ),
+                PropDecl::boolean(
+                    "fill_alpha",
+                    "Fill Alpha",
+                    fill_alpha.value,
+                    fill_alpha.is_animated(),
+                ),
             ],
             EffectType::Perspective { skew_x, skew_y } => vec![
-                scalar("skew_x", "Skew X", WidgetKind::Angle, ParamMeta::slider(-60.0, 60.0, 1.0, 1, "°", 100.0), skew_x),
-                scalar("skew_y", "Skew Y", WidgetKind::Angle, ParamMeta::slider(-60.0, 60.0, 1.0, 1, "°", 100.0), skew_y),
+                scalar(
+                    "skew_x",
+                    "Skew X",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(-60.0, 60.0, 1.0, 1, "°", 100.0),
+                    skew_x,
+                ),
+                scalar(
+                    "skew_y",
+                    "Skew Y",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(-60.0, 60.0, 1.0, 1, "°", 100.0),
+                    skew_y,
+                ),
             ],
-            EffectType::TextOutline { width, color, offset } => vec![
+            EffectType::TextOutline {
+                width,
+                color,
+                offset,
+            } => vec![
                 PropDecl::color("color", "Color", color.value, color.is_animated()),
-                scalar("width", "Width", WidgetKind::Slider, px1(0.0, 64.0, 1.0, 100.0), width),
-                scalar("offset", "Offset", WidgetKind::Slider, ParamMeta { signed: true, ..ParamMeta::slider(-50.0, 50.0, 1.0, 1, " px", 100.0) }, offset),
+                scalar(
+                    "width",
+                    "Width",
+                    WidgetKind::Slider,
+                    px1(0.0, 64.0, 1.0, 100.0),
+                    width,
+                ),
+                scalar(
+                    "offset",
+                    "Offset",
+                    WidgetKind::Slider,
+                    ParamMeta {
+                        signed: true,
+                        ..ParamMeta::slider(-50.0, 50.0, 1.0, 1, " px", 100.0)
+                    },
+                    offset,
+                ),
             ],
             EffectType::TextBevel { strength, softness } => vec![
-                scalar("strength", "Strength", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), strength),
-                scalar("softness", "Softness", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), softness),
+                scalar(
+                    "strength",
+                    "Strength",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    strength,
+                ),
+                scalar(
+                    "softness",
+                    "Softness",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    softness,
+                ),
             ],
             EffectType::TextSplitAnimator {
                 split_by,
@@ -4103,86 +4930,340 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 PropDecl::enumeration(
                     "split_by",
                     "Split By",
-                    TextSplitBy::ALL.iter().map(|s| s.label().to_string()).collect(),
+                    TextSplitBy::ALL
+                        .iter()
+                        .map(|s| s.label().to_string())
+                        .collect(),
                     split_by.index(),
                 ),
                 PropDecl::enumeration(
                     "order",
                     "Order",
-                    TextSplitOrder::ALL.iter().map(|o| o.label().to_string()).collect(),
+                    TextSplitOrder::ALL
+                        .iter()
+                        .map(|o| o.label().to_string())
+                        .collect(),
                     order.index(),
                 ),
-                scalar("random_seed", "Random Seed", WidgetKind::Integer, ParamMeta::slider(0.0, 99999.0, 1.0, 0, "", 100.0), random_seed),
-                scalar("progress", "Progress", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0), progress),
-                scalar("spread", "Spread / Overlap", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0), spread),
-                PropDecl::boolean("lock_layout", "Lock Layout", lock_layout.value, lock_layout.is_animated()),
+                scalar(
+                    "random_seed",
+                    "Random Seed",
+                    WidgetKind::Integer,
+                    ParamMeta::slider(0.0, 99999.0, 1.0, 0, "", 100.0),
+                    random_seed,
+                ),
+                scalar(
+                    "progress",
+                    "Progress",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0),
+                    progress,
+                ),
+                scalar(
+                    "spread",
+                    "Spread / Overlap",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0),
+                    spread,
+                ),
+                PropDecl::boolean(
+                    "lock_layout",
+                    "Lock Layout",
+                    lock_layout.value,
+                    lock_layout.is_animated(),
+                ),
                 PropDecl::enumeration(
                     "easing",
                     "Easing Curve",
-                    TextSplitEasing::ALL.iter().map(|e| e.label().to_string()).collect(),
+                    TextSplitEasing::ALL
+                        .iter()
+                        .map(|e| e.label().to_string())
+                        .collect(),
                     easing.index(),
                 ),
-                scalar("position_x", "Position X", WidgetKind::Slider, ParamMeta::slider(-1000.0, 1000.0, 1.0, 1, " px", 100.0), position_x),
-                scalar("position_y", "Position Y", WidgetKind::Slider, ParamMeta::slider(-1000.0, 1000.0, 1.0, 1, " px", 100.0), position_y),
-                scalar("rotation", "Rotation (Angle)", WidgetKind::Angle, ParamMeta::slider(-360.0, 360.0, 1.0, 1, " deg", 100.0), rotation),
-                scalar("opacity", "Opacity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0), opacity),
-                scalar("anchor_x", "Anchor Point X", WidgetKind::Slider, ParamMeta::slider(-500.0, 500.0, 1.0, 1, " px", 100.0), anchor_x),
-                scalar("anchor_y", "Anchor Point Y", WidgetKind::Slider, ParamMeta::slider(-500.0, 500.0, 1.0, 1, " px", 100.0), anchor_y),
+                scalar(
+                    "position_x",
+                    "Position X",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-1000.0, 1000.0, 1.0, 1, " px", 100.0),
+                    position_x,
+                ),
+                scalar(
+                    "position_y",
+                    "Position Y",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-1000.0, 1000.0, 1.0, 1, " px", 100.0),
+                    position_y,
+                ),
+                scalar(
+                    "rotation",
+                    "Rotation (Angle)",
+                    WidgetKind::Angle,
+                    ParamMeta::slider(-360.0, 360.0, 1.0, 1, " deg", 100.0),
+                    rotation,
+                ),
+                scalar(
+                    "opacity",
+                    "Opacity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 100.0),
+                    opacity,
+                ),
+                scalar(
+                    "anchor_x",
+                    "Anchor Point X",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-500.0, 500.0, 1.0, 1, " px", 100.0),
+                    anchor_x,
+                ),
+                scalar(
+                    "anchor_y",
+                    "Anchor Point Y",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(-500.0, 500.0, 1.0, 1, " px", 100.0),
+                    anchor_y,
+                ),
             ],
             EffectType::Bloom { intensity, radius } => vec![
-                scalar("intensity", "Intensity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), intensity),
-                scalar("radius", "Radius", WidgetKind::Slider, px1(0.0, 128.0, 2.0, 100.0), radius),
+                scalar(
+                    "intensity",
+                    "Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    intensity,
+                ),
+                scalar(
+                    "radius",
+                    "Radius",
+                    WidgetKind::Slider,
+                    px1(0.0, 128.0, 2.0, 100.0),
+                    radius,
+                ),
             ],
-            EffectType::Tiler { tiles_x, tiles_y, mode, mirror, offset_x, offset_y, cell, seed, amount } => {
+            EffectType::Tiler {
+                tiles_x,
+                tiles_y,
+                mode,
+                mirror,
+                offset_x,
+                offset_y,
+                cell,
+                seed,
+                amount,
+            } => {
                 vec![
                     PropDecl::enumeration(
                         "mode",
                         "Layout",
-                        TileMode::ALL.iter().map(|m| m.label().to_string()).collect(),
+                        TileMode::ALL
+                            .iter()
+                            .map(|m| m.label().to_string())
+                            .collect(),
                         mode.index(),
                     ),
-                    scalar("tiles_x", "Tiles X", WidgetKind::Integer, ParamMeta::slider(1.0, 64.0, 1.0, 0, "", 100.0), tiles_x),
-                    scalar("tiles_y", "Tiles Y", WidgetKind::Integer, ParamMeta::slider(1.0, 64.0, 1.0, 0, "", 100.0), tiles_y),
+                    scalar(
+                        "tiles_x",
+                        "Tiles X",
+                        WidgetKind::Integer,
+                        ParamMeta::slider(1.0, 64.0, 1.0, 0, "", 100.0),
+                        tiles_x,
+                    ),
+                    scalar(
+                        "tiles_y",
+                        "Tiles Y",
+                        WidgetKind::Integer,
+                        ParamMeta::slider(1.0, 64.0, 1.0, 0, "", 100.0),
+                        tiles_y,
+                    ),
                     PropDecl::enumeration(
                         "cell",
                         "Cell Shape",
-                        TileCell::ALL.iter().map(|c| c.label().to_string()).collect(),
+                        TileCell::ALL
+                            .iter()
+                            .map(|c| c.label().to_string())
+                            .collect(),
                         cell.index(),
                     ),
                     PropDecl::boolean("mirror", "Mirror Tiles", mirror.value, mirror.is_animated()),
-                    scalar("offset_x", "Offset X", WidgetKind::Slider, ParamMeta::slider(0.0, 1.0, 0.01, 2, "", 100.0), offset_x),
-                    scalar("offset_y", "Offset Y", WidgetKind::Slider, ParamMeta::slider(0.0, 1.0, 0.01, 2, "", 100.0), offset_y),
-                    scalar("seed", "Random Seed", WidgetKind::Slider, ParamMeta::slider(0.0, 100.0, 1.0, 0, "", 100.0), seed),
-                    scalar("amount", "Randomize", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount),
+                    scalar(
+                        "offset_x",
+                        "Offset X",
+                        WidgetKind::Slider,
+                        ParamMeta::slider(0.0, 1.0, 0.01, 2, "", 100.0),
+                        offset_x,
+                    ),
+                    scalar(
+                        "offset_y",
+                        "Offset Y",
+                        WidgetKind::Slider,
+                        ParamMeta::slider(0.0, 1.0, 0.01, 2, "", 100.0),
+                        offset_y,
+                    ),
+                    scalar(
+                        "seed",
+                        "Random Seed",
+                        WidgetKind::Slider,
+                        ParamMeta::slider(0.0, 100.0, 1.0, 0, "", 100.0),
+                        seed,
+                    ),
+                    scalar(
+                        "amount",
+                        "Randomize",
+                        WidgetKind::Percentage,
+                        ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                        amount,
+                    ),
                 ]
             }
-            EffectType::Warp { amount, scale, cols, rows, .. } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount),
-                scalar("scale", "Scale", WidgetKind::Slider, ParamMeta::slider(0.1, 32.0, 0.2, 1, "", 100.0), scale),
-                scalar("cols", "Columns", WidgetKind::Integer, ParamMeta::slider(2.0, 8.0, 1.0, 0, "", 100.0), cols),
-                scalar("rows", "Rows", WidgetKind::Integer, ParamMeta::slider(2.0, 8.0, 1.0, 0, "", 100.0), rows),
+            EffectType::Warp {
+                amount,
+                scale,
+                cols,
+                rows,
+                ..
+            } => vec![
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    amount,
+                ),
+                scalar(
+                    "scale",
+                    "Scale",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.1, 32.0, 0.2, 1, "", 100.0),
+                    scale,
+                ),
+                scalar(
+                    "cols",
+                    "Columns",
+                    WidgetKind::Integer,
+                    ParamMeta::slider(2.0, 8.0, 1.0, 0, "", 100.0),
+                    cols,
+                ),
+                scalar(
+                    "rows",
+                    "Rows",
+                    WidgetKind::Integer,
+                    ParamMeta::slider(2.0, 8.0, 1.0, 0, "", 100.0),
+                    rows,
+                ),
             ],
             EffectType::TrimPath { start, end, offset } => vec![
-                scalar("start", "Start", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0), start),
-                scalar("end", "End", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), end),
-                scalar("offset", "Offset", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0), offset),
+                scalar(
+                    "start",
+                    "Start",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0),
+                    start,
+                ),
+                scalar(
+                    "end",
+                    "End",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    end,
+                ),
+                scalar(
+                    "offset",
+                    "Offset",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0),
+                    offset,
+                ),
             ],
-            EffectType::SinePath { amplitude, frequency, phase } => vec![
-                scalar("amplitude", "Amplitude", WidgetKind::Slider, px1(0.0, 200.0, 1.0, 20.0), amplitude),
-                scalar("frequency", "Frequency", WidgetKind::Slider, ParamMeta::slider(0.1, 10.0, 0.1, 1, "", 1.0), frequency),
-                scalar("phase", "Phase", WidgetKind::Slider, ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 0.0), phase),
+            EffectType::SinePath {
+                amplitude,
+                frequency,
+                phase,
+            } => vec![
+                scalar(
+                    "amplitude",
+                    "Amplitude",
+                    WidgetKind::Slider,
+                    px1(0.0, 200.0, 1.0, 20.0),
+                    amplitude,
+                ),
+                scalar(
+                    "frequency",
+                    "Frequency",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.1, 10.0, 0.1, 1, "", 1.0),
+                    frequency,
+                ),
+                scalar(
+                    "phase",
+                    "Phase",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 0.0),
+                    phase,
+                ),
             ],
-            EffectType::InstancePath { count, spread, offset, follow, scale } => vec![
-                scalar("count", "Count", WidgetKind::Integer, ParamMeta::slider(1.0, 32.0, 1.0, 0, "", 5.0), count),
-                scalar("spread", "Spread", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), spread),
-                scalar("offset", "Offset", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0), offset),
-                scalar("follow", "Follow", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), follow),
-                scalar("scale", "Scale", WidgetKind::Percentage, ParamMeta::slider(10.0, 200.0, 5.0, 0, "%", 100.0), scale),
+            EffectType::InstancePath {
+                count,
+                spread,
+                offset,
+                follow,
+                scale,
+            } => vec![
+                scalar(
+                    "count",
+                    "Count",
+                    WidgetKind::Integer,
+                    ParamMeta::slider(1.0, 32.0, 1.0, 0, "", 5.0),
+                    count,
+                ),
+                scalar(
+                    "spread",
+                    "Spread",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    spread,
+                ),
+                scalar(
+                    "offset",
+                    "Offset",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0),
+                    offset,
+                ),
+                scalar(
+                    "follow",
+                    "Follow",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    follow,
+                ),
+                scalar(
+                    "scale",
+                    "Scale",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(10.0, 200.0, 5.0, 0, "%", 100.0),
+                    scale,
+                ),
             ],
-            EffectType::Puppet { expansion, stiffness, pins } => {
+            EffectType::Puppet {
+                expansion,
+                stiffness,
+                pins,
+            } => {
                 let mut decls = vec![
-                    scalar("expansion", "Expansion", WidgetKind::Slider, ParamMeta::slider(0.0, 2000.0, 10.0, 0, " px", 100.0), expansion),
-                    scalar("stiffness", "Stiffness", WidgetKind::Slider, ParamMeta::slider(0.5, 8.0, 0.1, 1, "", 100.0), stiffness),
+                    scalar(
+                        "expansion",
+                        "Expansion",
+                        WidgetKind::Slider,
+                        ParamMeta::slider(0.0, 2000.0, 10.0, 0, " px", 100.0),
+                        expansion,
+                    ),
+                    scalar(
+                        "stiffness",
+                        "Stiffness",
+                        WidgetKind::Slider,
+                        ParamMeta::slider(0.5, 8.0, 0.1, 1, "", 100.0),
+                        stiffness,
+                    ),
                 ];
                 // Dynamic per-pin tracks: the timeline, spline, nudges, and
                 // keyframe toggles all resolve `pin_{i}_{x|y}` through the
@@ -4194,7 +5275,10 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                             label: format!("Pin {} {}", i + 1, axis.to_uppercase()),
                             widget: WidgetKind::Slider,
                             meta: ParamMeta::slider(-1000.0, 1000.0, 1.0, 1, " px", 100.0),
-                            value: PropValue::Float { value: prop.value, animated: prop.is_animated() },
+                            value: PropValue::Float {
+                                value: prop.value,
+                                animated: prop.is_animated(),
+                            },
                         });
                     }
                 }
@@ -4204,104 +5288,332 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 field: "exposure".to_string(),
                 label: "Exposure".to_string(),
                 widget: WidgetKind::Slider,
-                meta: ParamMeta { signed: true, unit: " EV".to_string(), ..ParamMeta::slider(-8.0, 8.0, 0.25, 2, "", 100.0) },
-                value: PropValue::Float { value: exposure.value, animated: exposure.is_animated() },
+                meta: ParamMeta {
+                    signed: true,
+                    unit: " EV".to_string(),
+                    ..ParamMeta::slider(-8.0, 8.0, 0.25, 2, "", 100.0)
+                },
+                value: PropValue::Float {
+                    value: exposure.value,
+                    animated: exposure.is_animated(),
+                },
             }],
             EffectType::Vibrance { vibrance } => vec![PropDecl {
                 field: "vibrance".to_string(),
                 label: "Vibrance".to_string(),
                 widget: WidgetKind::Slider,
-                meta: ParamMeta { signed: true, ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0) },
-                value: PropValue::Float { value: vibrance.value, animated: vibrance.is_animated() },
+                meta: ParamMeta {
+                    signed: true,
+                    ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0)
+                },
+                value: PropValue::Float {
+                    value: vibrance.value,
+                    animated: vibrance.is_animated(),
+                },
             }],
-            EffectType::Levels { input_black, input_white, gamma, output_black, output_white } => vec![
-                scalar("input_black", "Input Black", WidgetKind::Slider, ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0), input_black),
-                scalar("input_white", "Input White", WidgetKind::Slider, ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0), input_white),
-                scalar("gamma", "Gamma", WidgetKind::Slider, ParamMeta::slider(0.1, 8.0, 0.1, 2, "", 100.0), gamma),
-                scalar("output_black", "Output Black", WidgetKind::Slider, ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0), output_black),
-                scalar("output_white", "Output White", WidgetKind::Slider, ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0), output_white),
+            EffectType::Levels {
+                input_black,
+                input_white,
+                gamma,
+                output_black,
+                output_white,
+            } => vec![
+                scalar(
+                    "input_black",
+                    "Input Black",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0),
+                    input_black,
+                ),
+                scalar(
+                    "input_white",
+                    "Input White",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0),
+                    input_white,
+                ),
+                scalar(
+                    "gamma",
+                    "Gamma",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.1, 8.0, 0.1, 2, "", 100.0),
+                    gamma,
+                ),
+                scalar(
+                    "output_black",
+                    "Output Black",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0),
+                    output_black,
+                ),
+                scalar(
+                    "output_white",
+                    "Output White",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 255.0, 5.0, 0, "", 100.0),
+                    output_white,
+                ),
             ],
-            EffectType::HueSaturation { hue_shift, saturation, lightness } => vec![
+            EffectType::HueSaturation {
+                hue_shift,
+                saturation,
+                lightness,
+            } => vec![
                 PropDecl {
                     field: "hue_shift".to_string(),
                     label: "Hue Shift".to_string(),
                     widget: WidgetKind::Angle,
-                    meta: ParamMeta { signed: true, ..ParamMeta::slider(-180.0, 180.0, 5.0, 0, "°", 100.0) },
-                    value: PropValue::Float { value: hue_shift.value, animated: hue_shift.is_animated() },
+                    meta: ParamMeta {
+                        signed: true,
+                        ..ParamMeta::slider(-180.0, 180.0, 5.0, 0, "°", 100.0)
+                    },
+                    value: PropValue::Float {
+                        value: hue_shift.value,
+                        animated: hue_shift.is_animated(),
+                    },
                 },
                 PropDecl {
                     field: "saturation".to_string(),
                     label: "Saturation".to_string(),
                     widget: WidgetKind::Slider,
-                    meta: ParamMeta { signed: true, ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0) },
-                    value: PropValue::Float { value: saturation.value, animated: saturation.is_animated() },
+                    meta: ParamMeta {
+                        signed: true,
+                        ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0)
+                    },
+                    value: PropValue::Float {
+                        value: saturation.value,
+                        animated: saturation.is_animated(),
+                    },
                 },
                 PropDecl {
                     field: "lightness".to_string(),
                     label: "Lightness".to_string(),
                     widget: WidgetKind::Slider,
-                    meta: ParamMeta { signed: true, ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0) },
-                    value: PropValue::Float { value: lightness.value, animated: lightness.is_animated() },
+                    meta: ParamMeta {
+                        signed: true,
+                        ..ParamMeta::slider(-100.0, 100.0, 5.0, 0, "", 100.0)
+                    },
+                    value: PropValue::Float {
+                        value: lightness.value,
+                        animated: lightness.is_animated(),
+                    },
                 },
             ],
             EffectType::Sharpen { amount, radius } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 200.0, 5.0, 0, "%", 100.0), amount),
-                scalar("radius", "Radius", WidgetKind::Slider, px1(0.0, 32.0, 0.5, 100.0), radius),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 200.0, 5.0, 0, "%", 100.0),
+                    amount,
+                ),
+                scalar(
+                    "radius",
+                    "Radius",
+                    WidgetKind::Slider,
+                    px1(0.0, 32.0, 0.5, 100.0),
+                    radius,
+                ),
             ],
             EffectType::Vignette { amount, softness } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount),
-                scalar("softness", "Softness", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), softness),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    amount,
+                ),
+                scalar(
+                    "softness",
+                    "Softness",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    softness,
+                ),
             ],
-            EffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint, highlight_tint_amount, shadow_tint, shadow_tint_amount } => vec![
-                scalar("levels", "Levels", WidgetKind::Slider, px1(2.0, 8.0, 1.0, 4.0), levels),
-                scalar("edge", "Edge", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 60.0), edge),
-                scalar("highlight_intensity", "Highlight Intensity", WidgetKind::Percentage, ParamMeta::slider(0.0, 200.0, 5.0, 0, "%", 100.0), highlight_intensity),
-                PropDecl::color("highlight_tint", "Highlight Tint", highlight_tint.value, highlight_tint.is_animated()),
-                scalar("highlight_tint_amount", "Highlight Tint Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0), highlight_tint_amount),
-                scalar("shadow_intensity", "Shadow Intensity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), shadow_intensity),
-                PropDecl::color("shadow_tint", "Shadow Tint", shadow_tint.value, shadow_tint.is_animated()),
-                scalar("shadow_tint_amount", "Shadow Tint Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0), shadow_tint_amount),
+            EffectType::CelShading {
+                levels,
+                edge,
+                highlight_intensity,
+                shadow_intensity,
+                highlight_tint,
+                highlight_tint_amount,
+                shadow_tint,
+                shadow_tint_amount,
+            } => vec![
+                scalar(
+                    "levels",
+                    "Levels",
+                    WidgetKind::Slider,
+                    px1(2.0, 8.0, 1.0, 4.0),
+                    levels,
+                ),
+                scalar(
+                    "edge",
+                    "Edge",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 60.0),
+                    edge,
+                ),
+                scalar(
+                    "highlight_intensity",
+                    "Highlight Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 200.0, 5.0, 0, "%", 100.0),
+                    highlight_intensity,
+                ),
+                PropDecl::color(
+                    "highlight_tint",
+                    "Highlight Tint",
+                    highlight_tint.value,
+                    highlight_tint.is_animated(),
+                ),
+                scalar(
+                    "highlight_tint_amount",
+                    "Highlight Tint Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0),
+                    highlight_tint_amount,
+                ),
+                scalar(
+                    "shadow_intensity",
+                    "Shadow Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    shadow_intensity,
+                ),
+                PropDecl::color(
+                    "shadow_tint",
+                    "Shadow Tint",
+                    shadow_tint.value,
+                    shadow_tint.is_animated(),
+                ),
+                scalar(
+                    "shadow_tint_amount",
+                    "Shadow Tint Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 0.0),
+                    shadow_tint_amount,
+                ),
             ],
             EffectType::OilPaint { radius, amount } => vec![
-                scalar("radius", "Radius", WidgetKind::Slider, px1(1.0, 4.0, 1.0, 2.0), radius),
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount)
+                scalar(
+                    "radius",
+                    "Radius",
+                    WidgetKind::Slider,
+                    px1(1.0, 4.0, 1.0, 2.0),
+                    radius,
+                ),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    amount,
+                ),
             ],
             // Match Color/Light: amount rides the generic scalar loop; the
             // reference-layer picker is a bespoke card row (layer list is
             // dynamic, declarations are static).
-            EffectType::MatchColor { amount, .. } | EffectType::MatchLight { amount, .. } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount)
-            ],
-            EffectType::InnerGlow { size, intensity, color, blend } => vec![
-                scalar("size", "Size", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 40.0), size),
-                scalar("intensity", "Intensity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 75.0), intensity),
+            EffectType::MatchColor { amount, .. } | EffectType::MatchLight { amount, .. } => {
+                vec![scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    amount,
+                )]
+            }
+            EffectType::InnerGlow {
+                size,
+                intensity,
+                color,
+                blend,
+            } => vec![
+                scalar(
+                    "size",
+                    "Size",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 40.0),
+                    size,
+                ),
+                scalar(
+                    "intensity",
+                    "Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 75.0),
+                    intensity,
+                ),
                 PropDecl::color("color", "Color", color.value, color.is_animated()),
                 PropDecl::enumeration(
                     "blend",
                     "Blend",
-                    GlowBlend::ALL.iter().map(|m| m.label().to_string()).collect(),
+                    GlowBlend::ALL
+                        .iter()
+                        .map(|m| m.label().to_string())
+                        .collect(),
                     blend.index(),
                 ),
             ],
             EffectType::Dither { amount, levels } => vec![
-                scalar("amount", "Amount", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0), amount),
-                scalar("levels", "Levels", WidgetKind::Slider, px1(2.0, 32.0, 1.0, 8.0), levels),
+                scalar(
+                    "amount",
+                    "Amount",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 100.0),
+                    amount,
+                ),
+                scalar(
+                    "levels",
+                    "Levels",
+                    WidgetKind::Slider,
+                    px1(2.0, 32.0, 1.0, 8.0),
+                    levels,
+                ),
             ],
-            EffectType::RimLight { mode, direction, width, color, intensity, blend } => vec![
+            EffectType::RimLight {
+                mode,
+                direction,
+                width,
+                color,
+                intensity,
+                blend,
+            } => vec![
                 PropDecl::enumeration(
                     "mode",
                     "Mode",
                     RimMode::ALL.iter().map(|m| m.label().to_string()).collect(),
                     mode.index(),
                 ),
-                scalar("direction", "Direction", WidgetKind::Slider, ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 135.0), direction),
-                scalar("width", "Width", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 30.0), width),
+                scalar(
+                    "direction",
+                    "Direction",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 135.0),
+                    direction,
+                ),
+                scalar(
+                    "width",
+                    "Width",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 30.0),
+                    width,
+                ),
                 PropDecl::color("color", "Color", color.value, color.is_animated()),
-                scalar("intensity", "Intensity", WidgetKind::Percentage, ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 80.0), intensity),
+                scalar(
+                    "intensity",
+                    "Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 80.0),
+                    intensity,
+                ),
                 PropDecl::enumeration(
                     "blend",
                     "Blend",
-                    GlowBlend::ALL.iter().map(|m| m.label().to_string()).collect(),
+                    GlowBlend::ALL
+                        .iter()
+                        .map(|m| m.label().to_string())
+                        .collect(),
                     blend.index(),
                 ),
             ],
@@ -4317,7 +5629,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                         WidgetKind::Slider,
                         ParamMeta::slider(f32::NEG_INFINITY, f32::INFINITY, step, 2, "", 100.0),
                         value,
-                        self.get_param_property(name).map(|p| p.is_animated()).unwrap_or(false),
+                        self.get_param_property(name)
+                            .map(|p| p.is_animated())
+                            .unwrap_or(false),
                     ));
                 }
                 for slot in self.color_slots() {
@@ -4347,9 +5661,18 @@ mod tests {
         // must round-trip an arbitrary custom color (wheel), not just
         // presets.
         let mut cases: Vec<(Effect, &'static str)> = vec![
-            (Effect::tint("t", Color::BLACK, Color::WHITE, 100.0), "map_black"),
-            (Effect::tint("t", Color::BLACK, Color::WHITE, 100.0), "map_white"),
-            (Effect::drop_shadow("d", 5.0, 45.0, 5.0, 80.0, Color::BLACK), "color"),
+            (
+                Effect::tint("t", Color::BLACK, Color::WHITE, 100.0),
+                "map_black",
+            ),
+            (
+                Effect::tint("t", Color::BLACK, Color::WHITE, 100.0),
+                "map_white",
+            ),
+            (
+                Effect::drop_shadow("d", 5.0, 45.0, 5.0, 80.0, Color::BLACK),
+                "color",
+            ),
             (
                 Effect::chroma_key("c", Color::from_hex("#00FF00").unwrap(), 30.0, 10.0),
                 "key_color",
@@ -4390,7 +5713,9 @@ mod tests {
         use crate::keyframe::Keyframe;
         use crate::timecode::TimeCode;
         let mut fx = Effect::stock("s", StockPlugin::Solid);
-        let prop = fx.get_color_property_mut("color").expect("stock color slot");
+        let prop = fx
+            .get_color_property_mut("color")
+            .expect("stock color slot");
         prop.add_keyframe(Keyframe::new(TimeCode::from_frames(0, 30.0), Color::BLACK));
         prop.add_keyframe(Keyframe::new(TimeCode::from_frames(30, 30.0), Color::WHITE));
         assert!(fx.get_color_property("color").unwrap().is_animated());
@@ -4415,7 +5740,9 @@ mod tests {
     fn bool_props_toggle_through_shared_accessors() {
         let mut fx = Effect::noise_generator("n", 50.0, false);
         assert!(!fx.get_bool_property("monochrome").unwrap().value);
-        fx.get_bool_property_mut("monochrome").unwrap().set_value(true);
+        fx.get_bool_property_mut("monochrome")
+            .unwrap()
+            .set_value(true);
         assert!(fx.get_bool_property("monochrome").unwrap().value);
         assert!(fx.set_bool_value("monochrome", false));
         assert!(fx.get_bool_property("mirror").is_none());
@@ -4423,30 +5750,46 @@ mod tests {
 
     fn fx_color_of(fx: &Effect, field: &str) -> Option<Color> {
         match &fx.effect_type {
-            EffectType::Tint { map_black, map_white, .. } => match field {
+            EffectType::Tint {
+                map_black,
+                map_white,
+                ..
+            } => match field {
                 "map_black" => Some(map_black.value),
                 "map_white" => Some(map_white.value),
                 _ => None,
             },
             EffectType::DropShadow { color, .. } => Some(color.value),
             EffectType::ChromaKey { key_color, .. } => Some(key_color.value),
-            EffectType::SwapColor { from_color, to_color, .. } => match field {
+            EffectType::SwapColor {
+                from_color,
+                to_color,
+                ..
+            } => match field {
                 "from_color" => Some(from_color.value),
                 "to_color" => Some(to_color.value),
                 _ => None,
             },
-            EffectType::Checkerboard { color_a, color_b, .. } => match field {
+            EffectType::Checkerboard {
+                color_a, color_b, ..
+            } => match field {
                 "color_a" => Some(color_a.value),
                 "color_b" => Some(color_b.value),
                 _ => None,
             },
-            EffectType::GradientRamp { color_a, color_b, .. } => match field {
+            EffectType::GradientRamp {
+                color_a, color_b, ..
+            } => match field {
                 "color_a" => Some(color_a.value),
                 "color_b" => Some(color_b.value),
                 _ => None,
             },
             EffectType::TextOutline { color, .. } => Some(color.value),
-            EffectType::CelShading { highlight_tint, shadow_tint, .. } => match field {
+            EffectType::CelShading {
+                highlight_tint,
+                shadow_tint,
+                ..
+            } => match field {
                 "highlight_tint" => Some(highlight_tint.value),
                 "shadow_tint" => Some(shadow_tint.value),
                 _ => None,
@@ -4456,14 +5799,21 @@ mod tests {
     }
 
     #[test]
-    fn cel_shading_legacy_files_load_with_defaults() {        // Pre-option files store only levels/edge; everything else defaults
+    fn cel_shading_legacy_files_load_with_defaults() {
+        // Pre-option files store only levels/edge; everything else defaults
         // to the legacy look (intensities 100, amounts 0).
         let fx: Effect = serde_json::from_str(
             r#"{"id": "c", "name": "Cel", "effect_type": {"type": "cel_shading", "levels": {"name": "Levels", "value": 4.0, "default_value": 4.0}, "edge": {"name": "Edge", "value": 60.0, "default_value": 60.0}}}"#,
         )
         .unwrap();
         match &fx.effect_type {
-            EffectType::CelShading { highlight_intensity, shadow_intensity, highlight_tint_amount, shadow_tint_amount, .. } => {
+            EffectType::CelShading {
+                highlight_intensity,
+                shadow_intensity,
+                highlight_tint_amount,
+                shadow_tint_amount,
+                ..
+            } => {
                 assert_eq!(highlight_intensity.value, 100.0);
                 assert_eq!(shadow_intensity.value, 100.0);
                 assert_eq!(highlight_tint_amount.value, 0.0);
@@ -4475,7 +5825,16 @@ mod tests {
         let names: Vec<String> = fx.declarations().iter().map(|d| d.field.clone()).collect();
         assert_eq!(
             names,
-            ["levels", "edge", "highlight_intensity", "highlight_tint", "highlight_tint_amount", "shadow_intensity", "shadow_tint", "shadow_tint_amount"],
+            [
+                "levels",
+                "edge",
+                "highlight_intensity",
+                "highlight_tint",
+                "highlight_tint_amount",
+                "shadow_intensity",
+                "shadow_tint",
+                "shadow_tint_amount"
+            ],
         );
     }
 
@@ -4484,7 +5843,10 @@ mod tests {
         // Factory + registry agree; empty curve renders nothing to tweak.
         let fx = Effect::curves("tc");
         assert_eq!(fx.effect_type.type_name(), "Tone Curve");
-        assert_eq!(fx.effect_type.ofx_plugin_id(), "net.sf.openfx.custom.tone_curve");
+        assert_eq!(
+            fx.effect_type.ofx_plugin_id(),
+            "net.sf.openfx.custom.tone_curve"
+        );
         match &fx.effect_type {
             EffectType::Curves { curve } => assert!(curve.is_empty()),
             _ => panic!("expected curves"),

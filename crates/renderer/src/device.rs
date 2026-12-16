@@ -35,11 +35,12 @@ impl GpuContext {
         });
 
         // First attempt: HighPerformance / default adapter
-        let adapter_opt = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: None,
-            force_fallback_adapter: false,
-        }));
+        let adapter_opt =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: None,
+                force_fallback_adapter: false,
+            }));
 
         // Fallback attempt: Software / fallback adapter if discrete is not available
         let adapter = match adapter_opt {

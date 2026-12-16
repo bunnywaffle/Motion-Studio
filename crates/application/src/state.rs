@@ -5,9 +5,9 @@ use gpui_kit::component::ThemeMode;
 use gpui_kit::{Entity, Subscription, WeakEntity};
 use project::{
     Asset, AutoTraceOptions, BlendMode, Color, Composition, Effect, EffectType, FillGradient,
-    GradientType, Keyframe, KeyframeInterpolation, KeyframeTangent, Layer, LayerSource,
-    Mask, MaskShapeKind, Path, PathPointKind, PlaybackClock, Project, Property, ShapeType,
-    TimeCode, TraceRange, TrackMatteMode, Vec2, WarpPin,
+    GradientType, Keyframe, KeyframeInterpolation, KeyframeTangent, Layer, LayerSource, Mask,
+    MaskShapeKind, Path, PathPointKind, PlaybackClock, Project, Property, ShapeType, TimeCode,
+    TraceRange, TrackMatteMode, Vec2, WarpPin,
 };
 use std::path::{Path as StdPath, PathBuf};
 use std::time::Duration;
@@ -18,7 +18,7 @@ use crate::modifier_graph_view::ModifierGraphView;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum EditorTool {
     #[default]
-    Move,          // 'V' Selection and translation
+    Move, // 'V' Selection and translation
     Hand,          // 'H' Pan view
     Rotate,        // 'W' Rotation
     Pen,           // 'G' Vector pen / path drawing
@@ -406,7 +406,8 @@ fn user_presets_file() -> Option<PathBuf> {
 
 /// App-owned writable config directory (`<config>/MotionStudio`).
 fn app_config_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from)
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
     Some(base.join("MotionStudio"))
@@ -423,7 +424,10 @@ fn plugin_registry_file() -> Option<PathBuf> {
 }
 
 /// Load installed effects + OFX bundles, tolerating missing files.
-fn load_plugin_state() -> (Vec<project::plugin::InstalledEffect>, Vec<project::plugin::OfxBundle>) {
+fn load_plugin_state() -> (
+    Vec<project::plugin::InstalledEffect>,
+    Vec<project::plugin::OfxBundle>,
+) {
     let Some(config) = app_config_dir() else {
         return (Vec::new(), Vec::new());
     };
@@ -466,12 +470,28 @@ pub fn load_stored_theme() -> ThemeMode {
 
 /// Persist the app theme to `path` (creates parent dirs).
 pub(crate) fn store_theme_to(path: &StdPath, mode: ThemeMode) -> Result<(), String> {
-    let file = AppSettingsFile { theme: Some(mode.name().to_string()) };
+    let file = AppSettingsFile {
+        theme: Some(mode.name().to_string()),
+    };
     let text = serde_json::to_string_pretty(&file).map_err(|e| format!("serialize failed: {e}"))?;
+    write_file_atomic(path, &text)
+}
+
+/// Write text to path atomically: sibling temp file, then rename over
+/// the destination, so a crash mid-write never truncates the old file.
+pub(crate) fn write_file_atomic(path: &StdPath, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create dir failed: {e}"))?;
+        }
     }
-    std::fs::write(path, text).map_err(|e| format!("write failed: {e}"))
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, text).map_err(|e| format!("write failed: {e}"))?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("rename failed: {e}"));
+    }
+    Ok(())
 }
 
 /// Persist the app theme to the real settings path (silently best-effort:
@@ -506,11 +526,8 @@ fn save_user_animation_presets(list: &[UserAnimationPreset]) -> Result<(), Strin
 
 /// Serialize a preset list to an explicit path, creating the directory.
 pub(crate) fn save_presets_to(path: &StdPath, list: &[UserAnimationPreset]) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("create dir failed: {e}"))?;
-    }
     let text = serde_json::to_string_pretty(list).map_err(|e| format!("serialize failed: {e}"))?;
-    std::fs::write(path, text).map_err(|e| format!("write failed: {e}"))
+    write_file_atomic(path, &text)
 }
 
 /// One undo/redo snapshot: the whole project plus UI context.
@@ -545,14 +562,30 @@ impl HistoryEntry {
 pub enum EasingPreset {
     Linear,
     Hold,
-    SineIn, SineOut, SineInOut,
-    QuadIn, QuadOut, QuadInOut,
-    CubicIn, CubicOut, CubicInOut,
-    QuartIn, QuartOut, QuartInOut,
-    QuintIn, QuintOut, QuintInOut,
-    ExpoIn, ExpoOut, ExpoInOut,
-    CircIn, CircOut, CircInOut,
-    BackIn, BackOut, BackInOut,
+    SineIn,
+    SineOut,
+    SineInOut,
+    QuadIn,
+    QuadOut,
+    QuadInOut,
+    CubicIn,
+    CubicOut,
+    CubicInOut,
+    QuartIn,
+    QuartOut,
+    QuartInOut,
+    QuintIn,
+    QuintOut,
+    QuintInOut,
+    ExpoIn,
+    ExpoOut,
+    ExpoInOut,
+    CircIn,
+    CircOut,
+    CircInOut,
+    BackIn,
+    BackOut,
+    BackInOut,
     EasyEase,
     AppleDecel,
     Punchy,
@@ -594,13 +627,16 @@ impl EasingPreset {
     }
 }
 
-fn apply_easing_to_prop<T: project::Interpolate>(prop: &mut project::Property<T>, easing: EasingPreset) {
+fn apply_easing_to_prop<T: project::Interpolate>(
+    prop: &mut project::Property<T>,
+    easing: EasingPreset,
+) {
     for kf in prop.keyframes_mut() {
         match easing {
             EasingPreset::Linear => {
                 kf.interpolation = project::KeyframeInterpolation::Linear;
-                kf.out_tangent = Some(project::KeyframeTangent::new(1.0/3.0, 1.0/3.0));
-                kf.in_tangent = Some(project::KeyframeTangent::new(2.0/3.0, 2.0/3.0));
+                kf.out_tangent = Some(project::KeyframeTangent::new(1.0 / 3.0, 1.0 / 3.0));
+                kf.in_tangent = Some(project::KeyframeTangent::new(2.0 / 3.0, 2.0 / 3.0));
             }
             EasingPreset::Hold => {
                 kf.interpolation = project::KeyframeInterpolation::Hold;
@@ -637,7 +673,7 @@ fn apply_easing_to_prop<T: project::Interpolate>(prop: &mut project::Property<T>
                     EasingPreset::EasyEase => ((0.42, 0.0), (0.58, 1.0)),
                     EasingPreset::AppleDecel => ((0.0, 0.0), (0.2, 1.0)),
                     EasingPreset::Punchy => ((0.8, 0.0), (0.2, 1.0)),
-                    _ => ((0.0, 0.0), (1.0, 1.0)) // Unreachable
+                    _ => ((0.0, 0.0), (1.0, 1.0)), // Unreachable
                 };
                 kf.out_tangent = Some(project::KeyframeTangent::new(out_p.0, out_p.1));
                 kf.in_tangent = Some(project::KeyframeTangent::new(in_p.0, in_p.1));
@@ -648,11 +684,26 @@ fn apply_easing_to_prop<T: project::Interpolate>(prop: &mut project::Property<T>
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnimationPreset {
-    FadeIn, SlideInUp, SlideInDown, SlideInLeft, SlideInRight,
-    PopIn, DropIn, WhipIn,
-    FadeOut, SlideOutUp, SlideOutDown, SlideOutLeft, SlideOutRight,
-    ShrinkOut, DropOut,
-    Pulse, Shake, Float, Spin, Flash,
+    FadeIn,
+    SlideInUp,
+    SlideInDown,
+    SlideInLeft,
+    SlideInRight,
+    PopIn,
+    DropIn,
+    WhipIn,
+    FadeOut,
+    SlideOutUp,
+    SlideOutDown,
+    SlideOutLeft,
+    SlideOutRight,
+    ShrinkOut,
+    DropOut,
+    Pulse,
+    Shake,
+    Float,
+    Spin,
+    Flash,
 }
 
 impl AnimationPreset {
@@ -770,32 +821,39 @@ fn graph_prop_mut<'a>(layer: &'a mut Layer, path: &str) -> Option<&'a mut Proper
             _ => None,
         },
         "shape.rect_width" => match &mut layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { width, .. } } => Some(width),
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { width, .. },
+            } => Some(width),
             _ => None,
         },
         "shape.rect_height" => match &mut layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { height, .. } } => Some(height),
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { height, .. },
+            } => Some(height),
             _ => None,
         },
         "shape.corner_radius" => match &mut layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, .. } } => {
-                Some(corner_radius)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { corner_radius, .. },
+            } => Some(corner_radius),
             _ => None,
         },
         "shape.ellipse_rx" => match &mut layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => Some(radius_x),
+            LayerSource::Shape {
+                shape_type: ShapeType::Ellipse { radius_x, .. },
+            } => Some(radius_x),
             _ => None,
         },
         "shape.ellipse_ry" => match &mut layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => Some(radius_y),
+            LayerSource::Shape {
+                shape_type: ShapeType::Ellipse { radius_y, .. },
+            } => Some(radius_y),
             _ => None,
         },
         _ => {
             let rest = base.strip_prefix("effect:")?;
             let (eid, pname) = rest.split_once(':')?;
-            
-            
+
             let fx = layer.get_effect_mut(eid)?;
             Some(fx.get_param_property_mut(pname)?)
         }
@@ -860,7 +918,11 @@ fn graph_prop_read(layer: &Layer, path: &str) -> Option<(Vec<GraphKey>, f32)> {
                 out_tan: k.out_tangent.map(|t| (t.x, t.y)),
             })
             .collect();
-        let cur = if axis == 0 { prop.value.x } else { prop.value.y };
+        let cur = if axis == 0 {
+            prop.value.x
+        } else {
+            prop.value.y
+        };
         (keys, cur)
     };
     Some(match base {
@@ -894,33 +956,33 @@ fn graph_prop_read(layer: &Layer, path: &str) -> Option<(Vec<GraphKey>, f32)> {
             _ => return None,
         },
         "shape.rect_width" => match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { width, .. } } => {
-                take_f32(width)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { width, .. },
+            } => take_f32(width),
             _ => return None,
         },
         "shape.rect_height" => match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { height, .. } } => {
-                take_f32(height)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { height, .. },
+            } => take_f32(height),
             _ => return None,
         },
         "shape.corner_radius" => match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, .. } } => {
-                take_f32(corner_radius)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Rectangle { corner_radius, .. },
+            } => take_f32(corner_radius),
             _ => return None,
         },
         "shape.ellipse_rx" => match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => {
-                take_f32(radius_x)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Ellipse { radius_x, .. },
+            } => take_f32(radius_x),
             _ => return None,
         },
         "shape.ellipse_ry" => match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => {
-                take_f32(radius_y)
-            }
+            LayerSource::Shape {
+                shape_type: ShapeType::Ellipse { radius_y, .. },
+            } => take_f32(radius_y),
             _ => return None,
         },
         _ => {
@@ -935,8 +997,14 @@ fn graph_prop_read(layer: &Layer, path: &str) -> Option<(Vec<GraphKey>, f32)> {
 /// Candidate graph paths for a layer (labels + palette).
 fn graph_candidates(layer: &Layer) -> Vec<(String, String)> {
     let mut out = vec![
-        ("transform.anchor_point.x".to_string(), "Anchor X".to_string()),
-        ("transform.anchor_point.y".to_string(), "Anchor Y".to_string()),
+        (
+            "transform.anchor_point.x".to_string(),
+            "Anchor X".to_string(),
+        ),
+        (
+            "transform.anchor_point.y".to_string(),
+            "Anchor Y".to_string(),
+        ),
         ("transform.position.x".to_string(), "Position X".to_string()),
         ("transform.position.y".to_string(), "Position Y".to_string()),
         ("transform.scale.x".to_string(), "Scale X".to_string()),
@@ -950,14 +1018,20 @@ fn graph_candidates(layer: &Layer) -> Vec<(String, String)> {
             out.push(("text.tracking".to_string(), "Tracking".to_string()));
             out.push(("text.leading".to_string(), "Leading".to_string()));
             out.push(("text.stroke_width".to_string(), "Stroke Width".to_string()));
-            out.push(("text.baseline_shift".to_string(), "Baseline Shift".to_string()));
+            out.push((
+                "text.baseline_shift".to_string(),
+                "Baseline Shift".to_string(),
+            ));
             out.push(("text.box_width".to_string(), "Box Width".to_string()));
         }
         LayerSource::Shape { shape_type } => match shape_type {
             ShapeType::Rectangle { .. } => {
                 out.push(("shape.rect_width".to_string(), "Rect Width".to_string()));
                 out.push(("shape.rect_height".to_string(), "Rect Height".to_string()));
-                out.push(("shape.corner_radius".to_string(), "Corner Radius".to_string()));
+                out.push((
+                    "shape.corner_radius".to_string(),
+                    "Corner Radius".to_string(),
+                ));
             }
             ShapeType::Ellipse { .. } => {
                 out.push(("shape.ellipse_rx".to_string(), "Ellipse RX".to_string()));
@@ -1055,7 +1129,8 @@ fn find_keyframe_mut<T>(
     at_s: f64,
     tol: f64,
 ) -> Option<&mut project::Keyframe<T>> {
-    kfs.iter_mut().find(|k| (k.time_seconds() - at_s).abs() <= tol)
+    kfs.iter_mut()
+        .find(|k| (k.time_seconds() - at_s).abs() <= tol)
 }
 
 /// Route a graph path to its keyframe track and run `edit` on the key
@@ -1085,7 +1160,11 @@ fn edit_graph_keyframe(
             };
             match find_keyframe_mut(prop.keyframes_mut(), at_s, tol) {
                 Some(kf) => {
-                    edit(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                    edit(
+                        &mut kf.interpolation,
+                        &mut kf.in_tangent,
+                        &mut kf.out_tangent,
+                    );
                     true
                 }
                 None => false,
@@ -1094,7 +1173,11 @@ fn edit_graph_keyframe(
         _ => with_graph_scalar(layer, path, |p| {
             match find_keyframe_mut(p.keyframes_mut(), at_s, tol) {
                 Some(kf) => {
-                    edit(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                    edit(
+                        &mut kf.interpolation,
+                        &mut kf.in_tangent,
+                        &mut kf.out_tangent,
+                    );
                     true
                 }
                 None => false,
@@ -1204,7 +1287,10 @@ impl EditorState {
             tc150,
         );
         bg_solid.transform.position.set_value(Vec2::ZERO);
-        bg_solid.transform.anchor_point.set_value(Vec2::new(960.0, 540.0));
+        bg_solid
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(960.0, 540.0));
 
         let mut accent = Layer::solid(
             "layer_accent",
@@ -1215,7 +1301,10 @@ impl EditorState {
             tc0,
             tc150,
         );
-        accent.transform.anchor_point.set_value(Vec2::new(150.0, 150.0));
+        accent
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(150.0, 150.0));
         accent.transform.position.set_value(Vec2::ZERO);
         accent.transform.position.add_keyframe(Keyframe::bezier(
             TimeCode::from_frames(0, fps),
@@ -1235,8 +1324,14 @@ impl EditorState {
             Some(KeyframeTangent::ease_in_out_in()),
             None,
         ));
-        accent.transform.rotation.add_keyframe(Keyframe::linear(TimeCode::from_frames(0, fps), 0.0));
-        accent.transform.rotation.add_keyframe(Keyframe::linear(TimeCode::from_frames(120, fps), 360.0));
+        accent
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(0, fps), 0.0));
+        accent
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(120, fps), 360.0));
 
         let mut title_card = Layer::solid(
             "layer_badge",
@@ -1247,10 +1342,20 @@ impl EditorState {
             TimeCode::from_frames(15, fps),
             tc150,
         );
-        title_card.transform.anchor_point.set_value(Vec2::new(200.0, 60.0));
-        title_card.transform.position.set_value(Vec2::new(0.0, 240.0));
-        title_card.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(15, fps), 0.0));
-        title_card.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(45, fps), 100.0));
+        title_card
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(200.0, 60.0));
+        title_card
+            .transform
+            .position
+            .set_value(Vec2::new(0.0, 240.0));
+        title_card
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(15, fps), 0.0));
+        title_card
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(45, fps), 100.0));
 
         if let Some(comp) = self.active_composition_mut() {
             comp.name = "Main Composition".to_string();
@@ -1284,7 +1389,10 @@ impl EditorState {
         let effect = layer
             .get_effect(effect_id)
             .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
-        let params = effect.shader_params().ok_or_else(|| "Not a Shader Lab effect".to_string())?.to_vec();
+        let params = effect
+            .shader_params()
+            .ok_or_else(|| "Not a Shader Lab effect".to_string())?
+            .to_vec();
         let param = params
             .iter()
             .find(|p| p.name == param_name)
@@ -1299,22 +1407,30 @@ impl EditorState {
         let next = match cur {
             Some(project::ShaderParamValue::Vec2(a)) => {
                 let mut b = a;
-                if index < 2 { b[index] = bump(b[index]); }
+                if index < 2 {
+                    b[index] = bump(b[index]);
+                }
                 project::ShaderParamValue::Vec2(b)
             }
             Some(project::ShaderParamValue::Vec3(a)) => {
                 let mut b = a;
-                if index < 3 { b[index] = bump(b[index]); }
+                if index < 3 {
+                    b[index] = bump(b[index]);
+                }
                 project::ShaderParamValue::Vec3(b)
             }
             Some(project::ShaderParamValue::Vec4(a)) => {
                 let mut b = a;
-                if index < 4 { b[index] = bump(b[index]); }
+                if index < 4 {
+                    b[index] = bump(b[index]);
+                }
                 project::ShaderParamValue::Vec4(b)
             }
             Some(project::ShaderParamValue::Color(c)) => {
                 let mut b = [c.r, c.g, c.b, c.a];
-                if index < 4 { b[index] = (bump(b[index])).clamp(0.0, 1.0); }
+                if index < 4 {
+                    b[index] = (bump(b[index])).clamp(0.0, 1.0);
+                }
                 project::ShaderParamValue::Color(Color::rgba(b[0], b[1], b[2], b[3]))
             }
             Some(project::ShaderParamValue::Float(v)) => param.coerce_float(bump(v)),
@@ -1397,7 +1513,10 @@ impl EditorState {
         let effect = layer
             .get_effect_mut(effect_id)
             .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
-        let params = effect.shader_params().ok_or_else(|| "Not a Shader Lab effect".to_string())?.to_vec();
+        let params = effect
+            .shader_params()
+            .ok_or_else(|| "Not a Shader Lab effect".to_string())?
+            .to_vec();
         let param = params
             .iter()
             .find(|p| p.name == param_name)
@@ -1437,7 +1556,10 @@ impl EditorState {
             .iter()
             .find(|(n, _)| n == param_name)
             .map(|(_, v)| v.clone());
-        let params = effect.shader_params().ok_or_else(|| "Not a Shader Lab effect".to_string())?.to_vec();
+        let params = effect
+            .shader_params()
+            .ok_or_else(|| "Not a Shader Lab effect".to_string())?
+            .to_vec();
         let param = params
             .iter()
             .find(|p| p.name == param_name)
@@ -1447,20 +1569,28 @@ impl EditorState {
         let v = v.clamp(lo, hi);
         let next = match current {
             Some(project::ShaderParamValue::Vec2(mut a)) => {
-                if index < 2 { a[index] = v; }
+                if index < 2 {
+                    a[index] = v;
+                }
                 project::ShaderParamValue::Vec2(a)
             }
             Some(project::ShaderParamValue::Vec3(mut a)) => {
-                if index < 3 { a[index] = v; }
+                if index < 3 {
+                    a[index] = v;
+                }
                 project::ShaderParamValue::Vec3(a)
             }
             Some(project::ShaderParamValue::Vec4(mut a)) => {
-                if index < 4 { a[index] = v; }
+                if index < 4 {
+                    a[index] = v;
+                }
                 project::ShaderParamValue::Vec4(a)
             }
             Some(project::ShaderParamValue::Color(c)) => {
                 let mut a = [c.r, c.g, c.b, c.a];
-                if index < 4 { a[index] = v.clamp(0.0, 1.0); }
+                if index < 4 {
+                    a[index] = v.clamp(0.0, 1.0);
+                }
                 project::ShaderParamValue::Color(Color::rgba(a[0], a[1], a[2], a[3]))
             }
             _ => param.coerce_float(v),
@@ -1494,7 +1624,10 @@ impl EditorState {
             let effect = layer
                 .get_effect(effect_id)
                 .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
-            let params = effect.shader_params().ok_or_else(|| "Not a Shader Lab effect".to_string())?.to_vec();
+            let params = effect
+                .shader_params()
+                .ok_or_else(|| "Not a Shader Lab effect".to_string())?
+                .to_vec();
             let param = params
                 .iter()
                 .find(|p| p.name == param_name)
@@ -1529,7 +1662,10 @@ impl EditorState {
         let effect = layer
             .get_effect_mut(effect_id)
             .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
-        let params = effect.shader_params().ok_or_else(|| "Not a Shader Lab effect".to_string())?.to_vec();
+        let params = effect
+            .shader_params()
+            .ok_or_else(|| "Not a Shader Lab effect".to_string())?
+            .to_vec();
         let param = params
             .iter()
             .find(|p| p.name == param_name)
@@ -1576,7 +1712,9 @@ impl EditorState {
             .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
         for (field, color) in pairs {
             if !(effect.set_color_value(field, *color) || effect.set_stock_color(field, *color)) {
-                return Err(format!("Color field {field} not found on effect {effect_id}"));
+                return Err(format!(
+                    "Color field {field} not found on effect {effect_id}"
+                ));
             }
         }
         Ok(())
@@ -1585,11 +1723,7 @@ impl EditorState {
     /// Validate and apply new Shader Lab source on the selected layer.
     /// Success swaps in the source (UI regenerates); failure keeps the
     /// last-good source running and records the error for the panel.
-    pub fn apply_shader_source(
-        &mut self,
-        effect_id: &str,
-        source: &str,
-    ) -> Result<(), String> {
+    pub fn apply_shader_source(&mut self, effect_id: &str, source: &str) -> Result<(), String> {
         self.checkpoint();
         let selected_id = self
             .selected_layer_id
@@ -1645,7 +1779,9 @@ impl EditorState {
                 None => return false,
             };
             let at_s = ms.parse::<i64>().map(|m| m as f64 / 1000.0).unwrap_or(0.0);
-            let Some(v) = parse_numeric_expression(text, self.graph_key_current_value(lid, path, at_s)) else {
+            let Some(v) =
+                parse_numeric_expression(text, self.graph_key_current_value(lid, path, at_s))
+            else {
                 return false;
             };
             return self.move_graph_keyframe(lid, path, at_s, at_s, v);
@@ -1727,17 +1863,24 @@ impl EditorState {
         if self.suppress_checkpoint {
             return;
         }
-        let entry = HistoryEntry::capture(self);
         // Coalesce: skip when identical to the last checkpoint (bursty
-        // wheel ticks and drag frames share one undo step).
-        if self.undo_stack.last().map(|e| {
-            e.project == entry.project
-                && e.active_comp_id == entry.active_comp_id
-                && e.selected_layer_id == entry.selected_layer_id
-        }).unwrap_or(false) {
+        // wheel ticks and drag frames share one undo step). Compare
+        // against self before cloning so a coalesced repeat is free.
+        // shortcut: full-project snapshots (one clone per checkpoint);
+        // switch to Arc<Project> if profiles show checkpoint cost.
+        if self
+            .undo_stack
+            .last()
+            .map(|e| {
+                e.project == self.project
+                    && e.active_comp_id == self.active_comp_id
+                    && e.selected_layer_id == self.selected_layer_id
+            })
+            .unwrap_or(false)
+        {
             return;
         }
-        self.undo_stack.push(entry);
+        self.undo_stack.push(HistoryEntry::capture(self));
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
@@ -1776,7 +1919,11 @@ impl EditorState {
 
     /// Start a fresh project (used by File > New Project). Clears history.
     pub fn new_project(&mut self, name: &str) {
-        let clean = if name.trim().is_empty() { "Untitled Project" } else { name.trim() };
+        let clean = if name.trim().is_empty() {
+            "Untitled Project"
+        } else {
+            name.trim()
+        };
         self.project = Project::new(
             format!("proj_{}", clean.to_lowercase().replace(' ', "_")),
             clean,
@@ -1815,7 +1962,7 @@ impl EditorState {
     pub fn save_project_to(&mut self, path: &std::path::Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&self.project)
             .map_err(|e| format!("Serialize failed: {e}"))?;
-        std::fs::write(path, text).map_err(|e| format!("Write failed: {e}"))?;
+        write_file_atomic(path, &text)?;
         self.project_path = Some(path.to_path_buf());
         self.remember_recent(path);
         Ok(())
@@ -1823,7 +1970,10 @@ impl EditorState {
 
     /// Save to the remembered path, or fail when the project is untitled.
     pub fn save_project(&mut self) -> Result<(), String> {
-        let path = self.project_path.clone().ok_or_else(|| "No path yet".to_string())?;
+        let path = self
+            .project_path
+            .clone()
+            .ok_or_else(|| "No path yet".to_string())?;
         self.save_project_to(&path)
     }
 
@@ -1832,6 +1982,9 @@ impl EditorState {
         let text = std::fs::read_to_string(path).map_err(|e| format!("Read failed: {e}"))?;
         let project: Project =
             serde_json::from_str(&text).map_err(|e| format!("Parse failed: {e}"))?;
+        project
+            .validate()
+            .map_err(|e| format!("Invalid project file: {e}"))?;
         let Some(first) = project.compositions.first() else {
             return Err("Project has no compositions".to_string());
         };
@@ -1899,8 +2052,15 @@ impl EditorState {
                 PreviewQuality::Quarter => 4,
                 PreviewQuality::Auto => {
                     if self.is_playing {
-                        let layer_count = self.active_composition().map(|c| c.layers.len()).unwrap_or(1);
-                        if layer_count > 2 { 2 } else { 1 }
+                        let layer_count = self
+                            .active_composition()
+                            .map(|c| c.layers.len())
+                            .unwrap_or(1);
+                        if layer_count > 2 {
+                            2
+                        } else {
+                            1
+                        }
                     } else {
                         1
                     }
@@ -1926,7 +2086,10 @@ impl EditorState {
     /// Seek to continuous `target_time` in seconds, returning true only if the quantized
     /// visual frame changed. Avoids redundant composition re-evaluations during ruler scrubbing.
     pub fn scrub_frame_quantized(&mut self, target_time: f64) -> bool {
-        let fps = self.active_composition().map(|c| c.frame_rate).unwrap_or(30.0);
+        let fps = self
+            .active_composition()
+            .map(|c| c.frame_rate)
+            .unwrap_or(30.0);
         let target_frame = (target_time * fps).round() as i64;
         let prev_frame = self.clock.current_frame();
         self.seek(target_time);
@@ -2128,10 +2291,10 @@ impl EditorState {
         let layer_name = name.unwrap_or("Adjustment Layer 1");
         let mut layer = Layer::adjustment(&id, layer_name, in_pt, out_pt);
         layer.transform.position.set_value(Vec2::ZERO);
-        layer.transform.anchor_point.set_value(Vec2::new(
-            (comp_w / 2) as f32,
-            (comp_h / 2) as f32,
-        ));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new((comp_w / 2) as f32, (comp_h / 2) as f32));
 
         let comp_mut = self
             .active_composition_mut()
@@ -2157,11 +2320,7 @@ impl EditorState {
                 counter += 1;
                 id = format!("layer_null_{counter}");
             }
-            (
-                id,
-                TimeCode::zero(comp.frame_rate),
-                comp.duration,
-            )
+            (id, TimeCode::zero(comp.frame_rate), comp.duration)
         };
 
         let layer_name = name.unwrap_or("Null 1");
@@ -2183,7 +2342,11 @@ impl EditorState {
     }
 
     /// Switch a null layer's viewport gizmo shape.
-    pub fn set_null_gizmo(&mut self, layer_id: &str, gizmo: project::NullGizmo) -> Result<(), String> {
+    pub fn set_null_gizmo(
+        &mut self,
+        layer_id: &str,
+        gizmo: project::NullGizmo,
+    ) -> Result<(), String> {
         self.checkpoint();
         let comp = self
             .active_composition_mut()
@@ -2270,16 +2433,18 @@ impl EditorState {
         let out_pt = duration;
 
         let mut layer = if is_image {
-            Layer::image_with_dimensions(&layer_id, &file_stem, &asset_id, width, height, in_pt, out_pt)
+            Layer::image_with_dimensions(
+                &layer_id, &file_stem, &asset_id, width, height, in_pt, out_pt,
+            )
         } else {
             Layer::video(&layer_id, &file_stem, &asset_id, in_pt, in_pt, out_pt)
         };
 
         layer.transform.position.set_value(Vec2::ZERO);
-        layer.transform.anchor_point.set_value(Vec2::new(
-            (width / 2) as f32,
-            (height / 2) as f32,
-        ));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
 
         let comp_mut = self
             .active_composition_mut()
@@ -2311,7 +2476,9 @@ impl EditorState {
     /// Import all supported media files in a directory.
     pub fn import_media_folder(&mut self, folder: &StdPath) -> Result<usize, String> {
         let entries = std::fs::read_dir(folder).map_err(|e| e.to_string())?;
-        let supported = ["png", "jpg", "jpeg", "mp4", "mov", "webm", "wav", "mp3", "ogg"];
+        let supported = [
+            "png", "jpg", "jpeg", "mp4", "mov", "webm", "wav", "mp3", "ogg",
+        ];
         let mut paths = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
@@ -2340,8 +2507,14 @@ impl EditorState {
         w: u32,
         h: u32,
     ) -> Result<Vec<u8>, String> {
-        let comp = proj.get_composition(cid).ok_or_else(|| "missing".to_string())?;
-        let fps = if comp.frame_rate > 0.0 { comp.frame_rate } else { 30.0 };
+        let comp = proj
+            .get_composition(cid)
+            .ok_or_else(|| "missing".to_string())?;
+        let fps = if comp.frame_rate > 0.0 {
+            comp.frame_rate
+        } else {
+            30.0
+        };
         let time = TimeCode::from_frames(fr, fps);
         let graph = SceneGraph::from_project(proj, cid).map_err(|e| format!("{e:?}"))?;
         let evaluator = LayerStackEvaluator::new();
@@ -2422,7 +2595,8 @@ impl EditorState {
         let rgba_bytes = buf.to_rgba8();
         let img = image::RgbaImage::from_raw(comp_w, comp_h, rgba_bytes)
             .ok_or_else(|| "Failed to construct RGBA image from buffer".to_string())?;
-        img.save(path).map_err(|e| format!("Failed to save PNG: {e}"))?;
+        img.save(path)
+            .map_err(|e| format!("Failed to save PNG: {e}"))?;
         Ok(())
     }
 
@@ -2473,10 +2647,10 @@ impl EditorState {
         };
 
         layer.transform.position.set_value(Vec2::ZERO);
-        layer.transform.anchor_point.set_value(Vec2::new(
-            (width / 2) as f32,
-            (height / 2) as f32,
-        ));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
 
         let comp_mut = self
             .active_composition_mut()
@@ -2753,8 +2927,8 @@ impl EditorState {
         &self,
         registry: &project::plugin::PluginRegistry,
     ) -> Result<(), String> {
-        let path = plugin_registry_file()
-            .ok_or_else(|| "No config directory available".to_string())?;
+        let path =
+            plugin_registry_file().ok_or_else(|| "No config directory available".to_string())?;
         project::plugin::save_registry(&path, registry)
     }
 
@@ -2762,10 +2936,9 @@ impl EditorState {
     /// first, so a broken package is rejected instead of listed.
     pub fn install_effect_package(&mut self, path: &StdPath) -> Result<String, String> {
         let dir = effects_dir().ok_or_else(|| "No config directory available".to_string())?;
-        let source = std::fs::read_to_string(path)
-            .map_err(|e| format!("Read effect failed: {e}"))?;
-        renderer::shader_lab::compile_source(&source)
-            .map_err(|e| format!("Shader error: {e}"))?;
+        let source =
+            std::fs::read_to_string(path).map_err(|e| format!("Read effect failed: {e}"))?;
+        renderer::shader_lab::compile_source(&source).map_err(|e| format!("Shader error: {e}"))?;
         let installed = project::plugin::install_effect_source(&source, &dir)?;
         let mut registry = self.plugin_registry();
         registry.disabled_effects.remove(&installed.file);
@@ -2821,9 +2994,7 @@ impl EditorState {
                 None => registry.ofx_bundles.push(bundle),
             }
         }
-        registry
-            .ofx_bundles
-            .sort_by_key(|b| b.name.to_lowercase());
+        registry.ofx_bundles.sort_by_key(|b| b.name.to_lowercase());
         self.save_plugin_registry(&registry)?;
         self.refresh_plugins();
         Ok(self.ofx_bundles.len())
@@ -2858,8 +3029,12 @@ impl EditorState {
             .get_effect_mut(effect_id)
             .ok_or_else(|| "No such effect".to_string())?;
         match &mut fx.effect_type {
-            EffectType::MatchColor { reference_layer, .. }
-            | EffectType::MatchLight { reference_layer, .. } => {
+            EffectType::MatchColor {
+                reference_layer, ..
+            }
+            | EffectType::MatchLight {
+                reference_layer, ..
+            } => {
                 *reference_layer = reference_layer_id.to_string();
                 Ok(())
             }
@@ -2895,7 +3070,12 @@ impl EditorState {
 
     /// Drag-and-drop reorder: move an effect to the hovered card's slot
     /// (one undo step). No-op when the target equals the current index.
-    pub fn move_effect_to(&mut self, layer_id: &str, effect_id: &str, index: usize) -> Result<(), String> {
+    pub fn move_effect_to(
+        &mut self,
+        layer_id: &str,
+        effect_id: &str,
+        index: usize,
+    ) -> Result<(), String> {
         let current = {
             let comp = self
                 .active_composition()
@@ -2924,7 +3104,11 @@ impl EditorState {
     }
 
     /// Toggle enabled state of an effect on a specific layer.
-    pub fn toggle_layer_effect_enabled(&mut self, layer_id: &str, effect_id: &str) -> Result<(), String> {
+    pub fn toggle_layer_effect_enabled(
+        &mut self,
+        layer_id: &str,
+        effect_id: &str,
+    ) -> Result<(), String> {
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
@@ -2997,7 +3181,12 @@ impl EditorState {
         layer
             .remove_mask(mask_id)
             .ok_or_else(|| format!("Mask {mask_id} not found on layer"))?;
-        if self.active_mask_edit.as_ref().map(|(_, m)| m == mask_id).unwrap_or(false) {
+        if self
+            .active_mask_edit
+            .as_ref()
+            .map(|(_, m)| m == mask_id)
+            .unwrap_or(false)
+        {
             self.active_mask_edit = None;
         }
         Ok(())
@@ -3148,7 +3337,9 @@ impl EditorState {
         let mask = layer
             .get_mask_mut(mask_id)
             .ok_or_else(|| format!("Mask {mask_id} not found on layer"))?;
-        Ok(mask.path.toggle_keyframe(current_tc, mask.path.evaluate_at(&current_tc)))
+        Ok(mask
+            .path
+            .toggle_keyframe(current_tc, mask.path.evaluate_at(&current_tc)))
     }
 
     /// Seek the playhead to the neighbouring mask-path keyframe.
@@ -3338,9 +3529,10 @@ impl EditorState {
         if mask.locked {
             return Err(format!("Mask {mask_id} is locked"));
         }
-        mask.path.value.remove_point(index).ok_or_else(|| {
-            format!("Mask node {index} out of range")
-        })?;
+        mask.path
+            .value
+            .remove_point(index)
+            .ok_or_else(|| format!("Mask node {index} out of range"))?;
         if mask.path.is_animated() {
             let snapshot = mask.path.value.clone();
             mask.path.add_keyframe(Keyframe::new(current_tc, snapshot));
@@ -3486,12 +3678,7 @@ impl EditorState {
     // --- Mask creation methods (After Effects parity) ---------------------
 
     /// Rename a mask (blank names fall back to "Mask").
-    pub fn rename_mask(
-        &mut self,
-        layer_id: &str,
-        mask_id: &str,
-        name: &str,
-    ) -> Result<(), String> {
+    pub fn rename_mask(&mut self, layer_id: &str, mask_id: &str, name: &str) -> Result<(), String> {
         self.checkpoint();
         let comp = self
             .active_composition_mut()
@@ -3531,9 +3718,15 @@ impl EditorState {
     /// Toggle mask locked status.
     pub fn toggle_mask_lock(&mut self, layer_id: &str, mask_id: &str) -> Result<(), String> {
         let is_locked = {
-            let comp = self.active_composition().ok_or_else(|| "No active composition".to_string())?;
-            let layer = comp.get_layer(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
-            let mask = layer.get_mask(mask_id).ok_or_else(|| format!("Mask {mask_id} not found"))?;
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            let mask = layer
+                .get_mask(mask_id)
+                .ok_or_else(|| format!("Mask {mask_id} not found"))?;
             mask.locked
         };
         self.set_mask_locked(layer_id, mask_id, !is_locked)
@@ -3673,22 +3866,25 @@ impl EditorState {
                 .map(|(w, h)| (w as f32, h as f32))
                 .unwrap_or((1920.0, 1080.0)),
             LayerSource::Video { .. } => (1920.0, 1080.0),
-            LayerSource::Text { text, font_size, .. } => {
+            LayerSource::Text {
+                text, font_size, ..
+            } => {
                 let len = text.value.chars().count().max(1) as f32;
                 let fs = font_size.value;
-                ((len * fs * 0.6 + 40.0).max(100.0), (fs * 1.4 + 20.0).max(40.0))
+                (
+                    (len * fs * 0.6 + 40.0).max(100.0),
+                    (fs * 1.4 + 20.0).max(40.0),
+                )
             }
             LayerSource::Shape { shape_type } => match shape_type {
                 ShapeType::Rectangle { width, height, .. } => (width.value, height.value),
-                ShapeType::Ellipse { radius_x, radius_y, .. } => {
-                    (radius_x.value * 2.0, radius_y.value * 2.0)
-                }
-                ShapeType::Path { path_data, .. } => {
-                    match Path::from_svg(path_data).frame(8.0) {
-                        Some((_, size)) => (size.x, size.y),
-                        None => (400.0, 300.0),
-                    }
-                }
+                ShapeType::Ellipse {
+                    radius_x, radius_y, ..
+                } => (radius_x.value * 2.0, radius_y.value * 2.0),
+                ShapeType::Path { path_data, .. } => match Path::from_svg(path_data).frame(8.0) {
+                    Some((_, size)) => (size.x, size.y),
+                    None => (400.0, 300.0),
+                },
             },
             LayerSource::NestedComposition { composition_id } => self
                 .project
@@ -3723,7 +3919,9 @@ impl EditorState {
                     ShapeType::Rectangle { width, height, .. } => {
                         Path::rectangle(0.0, 0.0, width.value, height.value)
                     }
-                    ShapeType::Ellipse { radius_x, radius_y, .. } => Path::ellipse(
+                    ShapeType::Ellipse {
+                        radius_x, radius_y, ..
+                    } => Path::ellipse(
                         radius_x.value,
                         radius_y.value,
                         radius_x.value,
@@ -3792,7 +3990,8 @@ impl EditorState {
         let mut mask = Mask::with_path(&id, "Motion Path", path);
         mask.path.set_animated(true);
         for (tc, _) in &samples {
-            mask.path.add_keyframe(Keyframe::new(*tc, mask.path.value.clone()));
+            mask.path
+                .add_keyframe(Keyframe::new(*tc, mask.path.value.clone()));
         }
         layer.masks.push(mask);
         Ok(id)
@@ -3816,7 +4015,9 @@ impl EditorState {
     /// downsamples internally and scales contours back up).
     fn decoded_image_native(&self, asset_id: &str) -> Option<std::sync::Arc<image::RgbaImage>> {
         let asset = self.project.get_asset(asset_id)?;
-        Some(std::sync::Arc::new(image::open(&asset.path).ok()?.to_rgba8()))
+        Some(std::sync::Arc::new(
+            image::open(&asset.path).ok()?.to_rgba8(),
+        ))
     }
 
     /// Build the 0..1 trace field for an evaluated layer's local content.
@@ -3836,7 +4037,9 @@ impl EditorState {
         let content = raster_layer_content(layer, base_w, base_h, &assets)?;
         // Content origin in layer-local coords (path shapes are framed).
         let (ox, oy) = match &layer.source {
-            LayerSource::Shape { shape_type: ShapeType::Path { path_data, .. } } => {
+            LayerSource::Shape {
+                shape_type: ShapeType::Path { path_data, .. },
+            } => {
                 let (o, _, _) = path_frame(path_data);
                 (o.x, o.y)
             }
@@ -3973,7 +4176,8 @@ impl EditorState {
                         assets.insert(asset_id.clone(), img);
                     }
                 }
-                let (bw, bh) = crate::raster::layer::layer_base_dims(&layer, comp_w, comp_h, &assets);
+                let (bw, bh) =
+                    crate::raster::layer::layer_base_dims(&layer, comp_w, comp_h, &assets);
                 let src_transform = self
                     .active_composition()
                     .and_then(|c| c.get_layer(layer_id))
@@ -3993,7 +4197,15 @@ impl EditorState {
             }
             let tc0 = TimeCode::zero(frame_rate);
             let dur = comp.duration;
-            let mut solid = Layer::solid(&id, "Traced Masks", Color::WHITE, w as u32, h as u32, tc0, dur);
+            let mut solid = Layer::solid(
+                &id,
+                "Traced Masks",
+                Color::WHITE,
+                w as u32,
+                h as u32,
+                tc0,
+                dur,
+            );
             // Match the source transform so traced coords line up.
             solid.transform = src_transform;
             comp.insert_layer(0, solid)
@@ -4024,7 +4236,10 @@ impl EditorState {
                 mask.path.set_animated(true);
                 for (tc, frame_paths) in frames.iter().zip(per_frame.iter()) {
                     let same_shape = frame_paths.len() == first.len()
-                        && frame_paths.iter().zip(first.iter()).all(|((_, h1), (_, h2))| h1 == h2);
+                        && frame_paths
+                            .iter()
+                            .zip(first.iter())
+                            .all(|((_, h1), (_, h2))| h1 == h2);
                     // Index-matched keyframes while the topology holds;
                     // frames with different topology simply hold.
                     if same_shape {
@@ -4035,11 +4250,13 @@ impl EditorState {
                 }
                 // Guarantee the playhead frame holds.
                 if !mask.path.has_keyframe_at(&frames[0]) {
-                    mask.path.add_keyframe(Keyframe::new(frames[0], path.clone()));
+                    mask.path
+                        .add_keyframe(Keyframe::new(frames[0], path.clone()));
                 }
             } else {
                 mask.path.set_animated(true);
-                mask.path.add_keyframe(Keyframe::new(frames[0], path.clone()));
+                mask.path
+                    .add_keyframe(Keyframe::new(frames[0], path.clone()));
             }
             ids.push(id.clone());
             layer.masks.push(mask);
@@ -4085,8 +4302,7 @@ impl EditorState {
                 .ok_or_else(|| format!("Layer {layer_id} not found"))?
                 .clone();
             let assets = std::collections::HashMap::new();
-            let (bw, bh) =
-                crate::raster::layer::layer_base_dims(&elayer, comp_w, comp_h, &assets);
+            let (bw, bh) = crate::raster::layer::layer_base_dims(&elayer, comp_w, comp_h, &assets);
             // Text needs a lower threshold to keep soft glyph edges.
             let opts = AutoTraceOptions {
                 threshold_pct: 20.0,
@@ -4140,7 +4356,8 @@ impl EditorState {
                 mask.mode = project::MaskMode::Subtract;
             }
             mask.path.set_animated(true);
-            mask.path.add_keyframe(Keyframe::new(current_tc, path.clone()));
+            mask.path
+                .add_keyframe(Keyframe::new(current_tc, path.clone()));
             ids.push(id.clone());
             layer.masks.push(mask);
         }
@@ -4246,11 +4463,7 @@ impl EditorState {
     }
 
     /// Set custom GLSL shader code on the selected layer.
-    pub fn set_glsl_code(
-        &mut self,
-        effect_id: &str,
-        code: String,
-    ) -> Result<(), String> {
+    pub fn set_glsl_code(&mut self, effect_id: &str, code: String) -> Result<(), String> {
         self.checkpoint();
         let selected_id = self
             .selected_layer_id
@@ -4333,7 +4546,12 @@ impl EditorState {
         let effect = layer
             .get_effect_mut(effect_id)
             .ok_or_else(|| format!("Effect {effect_id} not found on layer"))?;
-        if let project::EffectType::Tint { map_black: mb, map_white: mw, .. } = &mut effect.effect_type {
+        if let project::EffectType::Tint {
+            map_black: mb,
+            map_white: mw,
+            ..
+        } = &mut effect.effect_type
+        {
             if let Some(c) = map_black {
                 mb.set_value(c);
                 if mb.is_animated() {
@@ -4353,11 +4571,7 @@ impl EditorState {
     }
 
     /// Set drop shadow color on the selected layer's drop shadow effect.
-    pub fn set_drop_shadow_color(
-        &mut self,
-        effect_id: &str,
-        color: Color,
-    ) -> Result<(), String> {
+    pub fn set_drop_shadow_color(&mut self, effect_id: &str, color: Color) -> Result<(), String> {
         self.checkpoint();
         let selected_id = self
             .selected_layer_id
@@ -4387,10 +4601,7 @@ impl EditorState {
     }
 
     /// Toggle noise monochrome on the selected layer.
-    pub fn toggle_noise_monochrome(
-        &mut self,
-        effect_id: &str,
-    ) -> Result<(), String> {
+    pub fn toggle_noise_monochrome(&mut self, effect_id: &str) -> Result<(), String> {
         self.checkpoint();
         let selected_id = self
             .selected_layer_id
@@ -4433,7 +4644,10 @@ impl EditorState {
             let new_val = current + delta;
             layer.transform.position.set_value(new_val);
             if layer.transform.position.is_animated() {
-                layer.transform.position.add_keyframe(Keyframe::new(current_tc, new_val));
+                layer
+                    .transform
+                    .position
+                    .add_keyframe(Keyframe::new(current_tc, new_val));
             }
         }
     }
@@ -4462,7 +4676,10 @@ impl EditorState {
             let new_val = current + delta;
             layer.transform.anchor_point.set_value(new_val);
             if layer.transform.anchor_point.is_animated() {
-                layer.transform.anchor_point.add_keyframe(Keyframe::new(current_tc, new_val));
+                layer
+                    .transform
+                    .anchor_point
+                    .add_keyframe(Keyframe::new(current_tc, new_val));
             }
         }
     }
@@ -4496,7 +4713,10 @@ impl EditorState {
             let new_val = current + delta;
             layer.transform.scale.set_value(new_val);
             if layer.transform.scale.is_animated() {
-                layer.transform.scale.add_keyframe(Keyframe::new(current_tc, new_val));
+                layer
+                    .transform
+                    .scale
+                    .add_keyframe(Keyframe::new(current_tc, new_val));
             }
         }
     }
@@ -4512,7 +4732,10 @@ impl EditorState {
                     let v = layer.transform.scale.evaluate_at(&current_tc);
                     let snapped = if next { Vec2::new(v.x, v.x) } else { v };
                     layer.transform.scale.set_value(snapped);
-                    layer.transform.scale.add_keyframe(Keyframe::new(current_tc, snapped));
+                    layer
+                        .transform
+                        .scale
+                        .add_keyframe(Keyframe::new(current_tc, snapped));
                 }
             }
         }
@@ -4595,46 +4818,46 @@ impl EditorState {
                 _ => None,
             },
             "rect_w" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { width, .. } } => {
-                    Some(width.value)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { width, .. },
+                } => Some(width.value),
                 _ => None,
             },
             "rect_h" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { height, .. } } => {
-                    Some(height.value)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { height, .. },
+                } => Some(height.value),
                 _ => None,
             },
             "rect_cr" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, .. } } => {
-                    Some(corner_radius.value)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { corner_radius, .. },
+                } => Some(corner_radius.value),
                 _ => None,
             },
             "ellipse_rx" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => {
-                    Some(radius_x.value)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_x, .. },
+                } => Some(radius_x.value),
                 _ => None,
             },
             "ellipse_ry" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => {
-                    Some(radius_y.value)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_y, .. },
+                } => Some(radius_y.value),
                 _ => None,
             },
             // Ellipse Size row edits diameters (radii × 2).
             "ellipse_sw" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => {
-                    Some(radius_x.value * 2.0)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_x, .. },
+                } => Some(radius_x.value * 2.0),
                 _ => None,
             },
             "ellipse_sh" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => {
-                    Some(radius_y.value * 2.0)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_y, .. },
+                } => Some(radius_y.value * 2.0),
                 _ => None,
             },
             "shape_dash" => match &layer.source {
@@ -4675,7 +4898,8 @@ impl EditorState {
             },
             _ => {
                 // Shader Lab scalar (sl:) and component (slc:) keys.
-                let (rest, is_component) = match (key.strip_prefix("slc:"), key.strip_prefix("sl:")) {
+                let (rest, is_component) = match (key.strip_prefix("slc:"), key.strip_prefix("sl:"))
+                {
                     (Some(r), _) => (r, true),
                     (_, Some(r)) => (r, false),
                     _ => {
@@ -4707,11 +4931,19 @@ impl EditorState {
                 Some(match value {
                     project::ShaderParamValue::Float(v) => v,
                     project::ShaderParamValue::Int(v) => v as f32,
-                    project::ShaderParamValue::Bool(v) => if v { 1.0 } else { 0.0 },
+                    project::ShaderParamValue::Bool(v) => {
+                        if v {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
                     project::ShaderParamValue::Vec2(a) => a.get(idx).copied().unwrap_or(0.0),
                     project::ShaderParamValue::Vec3(a) => a.get(idx).copied().unwrap_or(0.0),
                     project::ShaderParamValue::Vec4(a) => a.get(idx).copied().unwrap_or(0.0),
-                    project::ShaderParamValue::Color(c) => [c.r, c.g, c.b, c.a].get(idx).copied().unwrap_or(0.0),
+                    project::ShaderParamValue::Color(c) => {
+                        [c.r, c.g, c.b, c.a].get(idx).copied().unwrap_or(0.0)
+                    }
                 })
             }
         }
@@ -4733,10 +4965,11 @@ impl EditorState {
                         Some(c) => c,
                         None => return false,
                     };
-                    let layer = match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
-                        Some(l) => l,
-                        None => return false,
-                    };
+                    let layer =
+                        match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
+                            Some(l) => l,
+                            None => return false,
+                        };
                     let p = if key.starts_with("pos_") {
                         if layer.transform.position.is_animated() {
                             layer.transform.position.evaluate_at(&current_tc)
@@ -4764,10 +4997,11 @@ impl EditorState {
                         Some(c) => c,
                         None => return false,
                     };
-                    let layer = match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
-                        Some(l) => l,
-                        None => return false,
-                    };
+                    let layer =
+                        match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
+                            Some(l) => l,
+                            None => return false,
+                        };
                     let s = if layer.transform.scale.is_animated() {
                         layer.transform.scale.evaluate_at(&current_tc)
                     } else {
@@ -4791,10 +5025,11 @@ impl EditorState {
                         Some(c) => c,
                         None => return false,
                     };
-                    let layer = match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
-                        Some(l) => l,
-                        None => return false,
-                    };
+                    let layer =
+                        match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
+                            Some(l) => l,
+                            None => return false,
+                        };
                     if layer.transform.rotation.is_animated() {
                         layer.transform.rotation.evaluate_at(&current_tc)
                     } else {
@@ -4810,10 +5045,11 @@ impl EditorState {
                         Some(c) => c,
                         None => return false,
                     };
-                    let layer = match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
-                        Some(l) => l,
-                        None => return false,
-                    };
+                    let layer =
+                        match comp.get_layer(self.selected_layer_id.as_deref().unwrap_or("")) {
+                            Some(l) => l,
+                            None => return false,
+                        };
                     if layer.opacity.is_animated() {
                         layer.opacity.evaluate_at(&current_tc)
                     } else {
@@ -4869,7 +5105,14 @@ impl EditorState {
                         };
                         match &layer.source {
                             LayerSource::Shape {
-                                shape_type: ShapeType::Rectangle { width, height, corner_radius, size_linked, .. },
+                                shape_type:
+                                    ShapeType::Rectangle {
+                                        width,
+                                        height,
+                                        corner_radius,
+                                        size_linked,
+                                        ..
+                                    },
                             } => (width.value, height.value, corner_radius.value, *size_linked),
                             _ => return false,
                         }
@@ -4886,7 +5129,9 @@ impl EditorState {
                             let nw = if linked && h > 0.0 { w * nh / h } else { w };
                             self.set_layer_rect_dimensions(&id, nw, nh, cr).is_ok()
                         }
-                        _ => self.set_layer_rect_dimensions(&id, w, h, v.max(0.0)).is_ok(),
+                        _ => self
+                            .set_layer_rect_dimensions(&id, w, h, v.max(0.0))
+                            .is_ok(),
                     }
                 } else {
                     false
@@ -4905,7 +5150,13 @@ impl EditorState {
                         };
                         match &layer.source {
                             LayerSource::Shape {
-                                shape_type: ShapeType::Ellipse { radius_x, radius_y, size_linked, .. },
+                                shape_type:
+                                    ShapeType::Ellipse {
+                                        radius_x,
+                                        radius_y,
+                                        size_linked,
+                                        ..
+                                    },
                             } => (radius_x.value, radius_y.value, *size_linked),
                             _ => return false,
                         }
@@ -4913,10 +5164,24 @@ impl EditorState {
                     // Linked Size scales proportionally (diameters stay in ratio).
                     let (nrx, nry) = if key == "ellipse_rx" {
                         let nrx = v.max(1.0);
-                        (nrx, if linked && rx > 0.0 { ry * nrx / rx } else { ry })
+                        (
+                            nrx,
+                            if linked && rx > 0.0 {
+                                ry * nrx / rx
+                            } else {
+                                ry
+                            },
+                        )
                     } else {
                         let nry = v.max(1.0);
-                        (if linked && ry > 0.0 { rx * nry / ry } else { rx }, nry)
+                        (
+                            if linked && ry > 0.0 {
+                                rx * nry / ry
+                            } else {
+                                rx
+                            },
+                            nry,
+                        )
                     };
                     self.set_layer_ellipse_radii(&id, nrx, nry).is_ok()
                 } else {
@@ -4938,17 +5203,37 @@ impl EditorState {
                         };
                         match &layer.source {
                             LayerSource::Shape {
-                                shape_type: ShapeType::Ellipse { radius_x, radius_y, size_linked, .. },
+                                shape_type:
+                                    ShapeType::Ellipse {
+                                        radius_x,
+                                        radius_y,
+                                        size_linked,
+                                        ..
+                                    },
                             } => (radius_x.value, radius_y.value, *size_linked),
                             _ => return false,
                         }
                     };
                     let (nrx, nry) = if key == "ellipse_sw" {
                         let nrx = (v.max(2.0)) / 2.0;
-                        (nrx, if linked && rx > 0.0 { ry * nrx / rx } else { ry })
+                        (
+                            nrx,
+                            if linked && rx > 0.0 {
+                                ry * nrx / rx
+                            } else {
+                                ry
+                            },
+                        )
                     } else {
                         let nry = (v.max(2.0)) / 2.0;
-                        (if linked && ry > 0.0 { rx * nry / ry } else { rx }, nry)
+                        (
+                            if linked && ry > 0.0 {
+                                rx * nry / ry
+                            } else {
+                                rx
+                            },
+                            nry,
+                        )
                     };
                     self.set_layer_ellipse_radii(&id, nrx, nry).is_ok()
                 } else {
@@ -5101,7 +5386,9 @@ impl EditorState {
                         Some(l) => l,
                         None => return false,
                     };
-                    return self.set_layer_font_weight(&lid, v.clamp(100.0, 900.0).round() as u16).is_ok();
+                    return self
+                        .set_layer_font_weight(&lid, v.clamp(100.0, 900.0).round() as u16)
+                        .is_ok();
                 }
                 false
             }
@@ -5125,7 +5412,10 @@ impl EditorState {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
                 layer.transform.rotation.set_value(deg);
                 if layer.transform.rotation.is_animated() {
-                    layer.transform.rotation.add_keyframe(Keyframe::new(current_tc, deg));
+                    layer
+                        .transform
+                        .rotation
+                        .add_keyframe(Keyframe::new(current_tc, deg));
                 }
             }
         }
@@ -5143,7 +5433,10 @@ impl EditorState {
                 let v = Vec2::new(x.max(1.0), y.max(1.0));
                 layer.transform.scale.set_value(v);
                 if layer.transform.scale.is_animated() {
-                    layer.transform.scale.add_keyframe(Keyframe::new(current_tc, v));
+                    layer
+                        .transform
+                        .scale
+                        .add_keyframe(Keyframe::new(current_tc, v));
                 }
             }
         }
@@ -5159,7 +5452,10 @@ impl EditorState {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
                 layer.transform.position.set_value(pos);
                 if layer.transform.position.is_animated() {
-                    layer.transform.position.add_keyframe(Keyframe::new(current_tc, pos));
+                    layer
+                        .transform
+                        .position
+                        .add_keyframe(Keyframe::new(current_tc, pos));
                 }
             }
         }
@@ -5175,7 +5471,10 @@ impl EditorState {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
                 layer.transform.anchor_point.set_value(anchor);
                 if layer.transform.anchor_point.is_animated() {
-                    layer.transform.anchor_point.add_keyframe(Keyframe::new(current_tc, anchor));
+                    layer
+                        .transform
+                        .anchor_point
+                        .add_keyframe(Keyframe::new(current_tc, anchor));
                 }
             }
         }
@@ -5198,7 +5497,11 @@ impl EditorState {
                 None => return,
             };
             let current_tc = self.clock.timecode();
-            let rot = layer.transform.rotation.evaluate_at(&current_tc).to_radians();
+            let rot = layer
+                .transform
+                .rotation
+                .evaluate_at(&current_tc)
+                .to_radians();
             let sc = layer.transform.scale.evaluate_at(&current_tc);
             let (sx, sy) = (sc.x / 100.0, sc.y / 100.0);
             let (cos, sin) = (rot.cos(), rot.sin());
@@ -5266,16 +5569,21 @@ impl EditorState {
                 }
             }
             LayerSource::Video { .. } => (1920.0, 1080.0),
-            LayerSource::Text { text, font_size, .. } => {
+            LayerSource::Text {
+                text, font_size, ..
+            } => {
                 let len = text.value.chars().count().max(1) as f32;
                 let fs = font_size.value;
-                ((len * fs * 0.6 + 40.0).max(100.0), (fs * 1.4 + 20.0).max(40.0))
+                (
+                    (len * fs * 0.6 + 40.0).max(100.0),
+                    (fs * 1.4 + 20.0).max(40.0),
+                )
             }
             LayerSource::Shape { shape_type } => match shape_type {
                 ShapeType::Rectangle { width, height, .. } => (width.value, height.value),
-                ShapeType::Ellipse { radius_x, radius_y, .. } => {
-                    (radius_x.value * 2.0, radius_y.value * 2.0)
-                }
+                ShapeType::Ellipse {
+                    radius_x, radius_y, ..
+                } => (radius_x.value * 2.0, radius_y.value * 2.0),
                 // Path bounds come from the evaluated world box; fall back
                 // to the composition center region size here.
                 ShapeType::Path { .. } => {
@@ -5352,7 +5660,11 @@ impl EditorState {
     }
 
     /// Set a shape layer's stroke width in px (Rectangle, Ellipse, Path).
-    pub fn set_layer_shape_stroke_width(&mut self, layer_id: &str, width: f32) -> Result<(), String> {
+    pub fn set_layer_shape_stroke_width(
+        &mut self,
+        layer_id: &str,
+        width: f32,
+    ) -> Result<(), String> {
         self.checkpoint();
         let current_tc = self.clock.timecode();
         let comp = self
@@ -5383,7 +5695,12 @@ impl EditorState {
 
     /// Set a shape layer's dash pattern field ("dash" | "dash_gap" |
     /// "dash_offset") in px, clamped ≥ 0 (Rectangle, Ellipse, Path).
-    pub fn set_layer_shape_dash(&mut self, layer_id: &str, field: &str, value: f32) -> Result<(), String> {
+    pub fn set_layer_shape_dash(
+        &mut self,
+        layer_id: &str,
+        field: &str,
+        value: f32,
+    ) -> Result<(), String> {
         self.checkpoint();
         let current_tc = self.clock.timecode();
         let comp = self
@@ -5477,7 +5794,11 @@ impl EditorState {
 
     /// Set a shape layer's stroke position ("inner" | "center" | "outer";
     /// Rectangle, Ellipse, Path). Unknown values fall back to center.
-    pub fn set_layer_shape_stroke_position(&mut self, layer_id: &str, value: &str) -> Result<(), String> {
+    pub fn set_layer_shape_stroke_position(
+        &mut self,
+        layer_id: &str,
+        value: &str,
+    ) -> Result<(), String> {
         self.checkpoint();
         let comp = self
             .active_composition_mut()
@@ -5494,9 +5815,15 @@ impl EditorState {
         match &mut layer.source {
             LayerSource::Shape {
                 shape_type:
-                    ShapeType::Rectangle { stroke_position, .. }
-                    | ShapeType::Ellipse { stroke_position, .. }
-                    | ShapeType::Path { stroke_position, .. },
+                    ShapeType::Rectangle {
+                        stroke_position, ..
+                    }
+                    | ShapeType::Ellipse {
+                        stroke_position, ..
+                    }
+                    | ShapeType::Path {
+                        stroke_position, ..
+                    },
             } => {
                 *stroke_position = clean;
                 Ok(())
@@ -5507,9 +5834,7 @@ impl EditorState {
 
     /// Mutable width-profile points of a shape layer (Rectangle, Ellipse,
     /// Path). Returns false for other sources.
-    fn shape_profile_mut(
-        layer: &mut Layer,
-    ) -> Option<&mut Vec<project::ProfilePoint>> {
+    fn shape_profile_mut(layer: &mut Layer) -> Option<&mut Vec<project::ProfilePoint>> {
         match &mut layer.source {
             LayerSource::Shape {
                 shape_type:
@@ -5542,15 +5867,21 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        let points = Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
+        let points =
+            Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
         {
-            let slot = points.get_mut(index).ok_or_else(|| format!("Profile point {index} out of range"))?;
+            let slot = points
+                .get_mut(index)
+                .ok_or_else(|| format!("Profile point {index} out of range"))?;
             slot.x = x.clamp(0.0, 1.0);
             slot.y = y.clamp(0.0, 2.0);
         }
         Self::sort_profile(points);
         let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 2.0));
-        Ok(points.iter().position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6).unwrap_or(index))
+        Ok(points
+            .iter()
+            .position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6)
+            .unwrap_or(index))
     }
 
     /// Add a width-profile point (one undo step), keeping sort order.
@@ -5568,15 +5899,26 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        let points = Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
-        points.push(project::ProfilePoint::new(x.clamp(0.0, 1.0), y.clamp(0.0, 2.0)));
+        let points =
+            Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
+        points.push(project::ProfilePoint::new(
+            x.clamp(0.0, 1.0),
+            y.clamp(0.0, 2.0),
+        ));
         Self::sort_profile(points);
         let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 2.0));
-        Ok(points.iter().position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6).unwrap_or(0))
+        Ok(points
+            .iter()
+            .position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6)
+            .unwrap_or(0))
     }
 
     /// Remove a width-profile point (one undo step).
-    pub fn remove_shape_profile_point(&mut self, layer_id: &str, index: usize) -> Result<(), String> {
+    pub fn remove_shape_profile_point(
+        &mut self,
+        layer_id: &str,
+        index: usize,
+    ) -> Result<(), String> {
         self.checkpoint();
         let comp = self
             .active_composition_mut()
@@ -5584,7 +5926,8 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        let points = Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
+        let points =
+            Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
         if index >= points.len() {
             return Err(format!("Profile point {index} out of range"));
         }
@@ -5601,7 +5944,8 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        let points = Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
+        let points =
+            Self::shape_profile_mut(layer).ok_or_else(|| "Not a shape layer".to_string())?;
         points.clear();
         Ok(())
     }
@@ -5644,13 +5988,18 @@ impl EditorState {
             .ok_or_else(|| "No active composition".to_string())?;
         let points = Self::effect_curve_mut(comp, layer_id, eff_id)?;
         {
-            let slot = points.get_mut(index).ok_or_else(|| format!("Curve point {index} out of range"))?;
+            let slot = points
+                .get_mut(index)
+                .ok_or_else(|| format!("Curve point {index} out of range"))?;
             slot.x = x.clamp(0.0, 1.0);
             slot.y = y.clamp(0.0, 1.0);
         }
         Self::sort_curve(points);
         let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
-        Ok(points.iter().position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6).unwrap_or(index))
+        Ok(points
+            .iter()
+            .position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6)
+            .unwrap_or(index))
     }
 
     /// Add a tone-curve point (one undo step). Returns the new index.
@@ -5666,10 +6015,16 @@ impl EditorState {
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
         let points = Self::effect_curve_mut(comp, layer_id, eff_id)?;
-        points.push(project::ProfilePoint::new(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)));
+        points.push(project::ProfilePoint::new(
+            x.clamp(0.0, 1.0),
+            y.clamp(0.0, 1.0),
+        ));
         Self::sort_curve(points);
         let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
-        Ok(points.iter().position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6).unwrap_or(0))
+        Ok(points
+            .iter()
+            .position(|p| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6)
+            .unwrap_or(0))
     }
 
     /// Remove a tone-curve point (one undo step).
@@ -5703,7 +6058,11 @@ impl EditorState {
     }
 
     /// Toggle linked Size editing on a Rectangle/Ellipse shape layer.
-    pub fn set_layer_shape_size_linked(&mut self, layer_id: &str, linked: bool) -> Result<(), String> {
+    pub fn set_layer_shape_size_linked(
+        &mut self,
+        layer_id: &str,
+        linked: bool,
+    ) -> Result<(), String> {
         self.checkpoint();
         let comp = self
             .active_composition_mut()
@@ -5714,8 +6073,7 @@ impl EditorState {
         match &mut layer.source {
             LayerSource::Shape {
                 shape_type:
-                    ShapeType::Rectangle { size_linked, .. }
-                    | ShapeType::Ellipse { size_linked, .. },
+                    ShapeType::Rectangle { size_linked, .. } | ShapeType::Ellipse { size_linked, .. },
             } => {
                 *size_linked = linked;
                 Ok(())
@@ -5764,15 +6122,15 @@ impl EditorState {
         let comp = self.active_composition()?;
         let layer = comp.get_layer(layer_id)?;
         match (&layer.source, key) {
+            (LayerSource::Text { fill_gradient, .. }, "text_fill") => {
+                fill_gradient.as_ref().map(|p| p.value.clone())
+            }
             (
                 LayerSource::Text {
-                    fill_gradient, ..
+                    stroke_gradient, ..
                 },
-                "text_fill",
-            ) => fill_gradient.as_ref().map(|p| p.value.clone()),
-            (LayerSource::Text { stroke_gradient, .. }, "text_stroke") => {
-                stroke_gradient.as_ref().map(|p| p.value.clone())
-            }
+                "text_stroke",
+            ) => stroke_gradient.as_ref().map(|p| p.value.clone()),
             (
                 LayerSource::Shape {
                     shape_type:
@@ -5843,7 +6201,10 @@ impl EditorState {
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         let slot = Self::fill_gradient_slot_mut(layer, key)?;
         let prop = slot.get_or_insert_with(|| {
-            Property::new(key, FillGradient::two_color(Color::WHITE, Color::BLACK, 90.0))
+            Property::new(
+                key,
+                FillGradient::two_color(Color::WHITE, Color::BLACK, 90.0),
+            )
         });
         let at = prop.value.add_stop(offset, color);
         if prop.is_animated() {
@@ -6065,7 +6426,9 @@ impl EditorState {
             }
             Ok(())
         } else {
-            Err(format!("Color field {field} not found on effect {effect_id}"))
+            Err(format!(
+                "Color field {field} not found on effect {effect_id}"
+            ))
         }
     }
 
@@ -6090,7 +6453,9 @@ impl EditorState {
         if effect.set_enum_value(field, index) {
             Ok(())
         } else {
-            Err(format!("Enum field {field} not found on effect {effect_id}"))
+            Err(format!(
+                "Enum field {field} not found on effect {effect_id}"
+            ))
         }
     }
 
@@ -6121,7 +6486,9 @@ impl EditorState {
             }
             Ok(())
         } else {
-            Err(format!("Bool field {field} not found on effect {effect_id}"))
+            Err(format!(
+                "Bool field {field} not found on effect {effect_id}"
+            ))
         }
     }
 
@@ -6153,7 +6520,9 @@ impl EditorState {
                 }
                 Ok(())
             }
-            None => Err(format!("Parameter {param_name} not found on effect {effect_id}")),
+            None => Err(format!(
+                "Parameter {param_name} not found on effect {effect_id}"
+            )),
         }
     }
 
@@ -6238,7 +6607,9 @@ impl EditorState {
         match &mut effect.effect_type {
             EffectType::Puppet { pins, .. } => {
                 if index >= pins.len() {
-                    return Err(format!("Puppet pin {index} out of range on effect {effect_id}"));
+                    return Err(format!(
+                        "Puppet pin {index} out of range on effect {effect_id}"
+                    ));
                 }
                 pins.remove(index);
                 Ok(())
@@ -6388,7 +6759,11 @@ impl EditorState {
         color: Color,
     ) -> Result<usize, String> {
         let mut stops = self.effect_gradient_stops(layer_id, effect_id)?;
-        let mut grad = FillGradient { stops: std::mem::take(&mut stops), angle: 0.0, gradient_type: GradientType::Linear };
+        let mut grad = FillGradient {
+            stops: std::mem::take(&mut stops),
+            angle: 0.0,
+            gradient_type: GradientType::Linear,
+        };
         let at = grad.add_stop(offset, color);
         self.set_effect_gradient_stops(layer_id, effect_id, grad.stops)?;
         Ok(at)
@@ -6404,7 +6779,11 @@ impl EditorState {
         offset: f32,
     ) -> Result<usize, String> {
         let mut stops = self.effect_gradient_stops(layer_id, effect_id)?;
-        let mut grad = FillGradient { stops: std::mem::take(&mut stops), angle: 0.0, gradient_type: GradientType::Linear };
+        let mut grad = FillGradient {
+            stops: std::mem::take(&mut stops),
+            angle: 0.0,
+            gradient_type: GradientType::Linear,
+        };
         let at = grad
             .set_stop_offset(index, offset)
             .ok_or_else(|| format!("Gradient stop {index} out of range"))?;
@@ -6467,7 +6846,11 @@ impl EditorState {
         effect_id: &str,
     ) -> Result<(), String> {
         let stops = self.effect_gradient_stops(layer_id, effect_id)?;
-        let grad = FillGradient { stops, angle: 0.0, gradient_type: GradientType::Linear };
+        let grad = FillGradient {
+            stops,
+            angle: 0.0,
+            gradient_type: GradientType::Linear,
+        };
         self.set_effect_gradient_stops(layer_id, effect_id, grad.reversed().stops)
     }
 
@@ -6487,7 +6870,10 @@ impl EditorState {
             let new_val = current + ddeg;
             layer.transform.rotation.set_value(new_val);
             if layer.transform.rotation.is_animated() {
-                layer.transform.rotation.add_keyframe(Keyframe::new(current_tc, new_val));
+                layer
+                    .transform
+                    .rotation
+                    .add_keyframe(Keyframe::new(current_tc, new_val));
             }
         }
     }
@@ -6515,7 +6901,9 @@ impl EditorState {
             let new_val = (current + dop).clamp(0.0, 100.0);
             layer.opacity.set_value(new_val);
             if layer.opacity.is_animated() {
-                layer.opacity.add_keyframe(Keyframe::new(current_tc, new_val));
+                layer
+                    .opacity
+                    .add_keyframe(Keyframe::new(current_tc, new_val));
             }
         }
     }
@@ -6548,8 +6936,7 @@ impl EditorState {
                 if let Some(rest) = key.strip_prefix("fx:") {
                     let parts: Vec<&str> = rest.split(':').collect();
                     if parts.len() >= 2 {
-                        let _ =
-                            self.nudge_layer_effect_param(layer_id, parts[0], parts[1], delta);
+                        let _ = self.nudge_layer_effect_param(layer_id, parts[0], parts[1], delta);
                     }
                 } else if let Some(rest) = key.strip_prefix("mask:") {
                     let parts: Vec<&str> = rest.split(':').collect();
@@ -6625,15 +7012,13 @@ impl EditorState {
                 let (cx0, cy0) = match self.timeline_current_value(&lid, key) {
                     Some(cur) => {
                         let other = match key {
-                            "anchor_x" => self
-                                .timeline_current_value(&lid, "anchor_y")
-                                .unwrap_or(0.0),
-                            "anchor_y" => self
-                                .timeline_current_value(&lid, "anchor_x")
-                                .unwrap_or(0.0),
-                            "pos_x" => {
-                                self.timeline_current_value(&lid, "pos_y").unwrap_or(0.0)
+                            "anchor_x" => {
+                                self.timeline_current_value(&lid, "anchor_y").unwrap_or(0.0)
                             }
+                            "anchor_y" => {
+                                self.timeline_current_value(&lid, "anchor_x").unwrap_or(0.0)
+                            }
+                            "pos_x" => self.timeline_current_value(&lid, "pos_y").unwrap_or(0.0),
                             _ => self.timeline_current_value(&lid, "pos_x").unwrap_or(0.0),
                         };
                         if key.ends_with("_x") {
@@ -6769,7 +7154,10 @@ impl EditorState {
                     layer.transform.anchor_point.clear_keyframes();
                 } else {
                     let val = layer.transform.anchor_point.value;
-                    layer.transform.anchor_point.add_keyframe(Keyframe::new(current_tc, val));
+                    layer
+                        .transform
+                        .anchor_point
+                        .add_keyframe(Keyframe::new(current_tc, val));
                 }
             }
             "transform.position" => {
@@ -6777,7 +7165,10 @@ impl EditorState {
                     layer.transform.position.clear_keyframes();
                 } else {
                     let val = layer.transform.position.value;
-                    layer.transform.position.add_keyframe(Keyframe::new(current_tc, val));
+                    layer
+                        .transform
+                        .position
+                        .add_keyframe(Keyframe::new(current_tc, val));
                 }
             }
             "transform.scale" => {
@@ -6785,7 +7176,10 @@ impl EditorState {
                     layer.transform.scale.clear_keyframes();
                 } else {
                     let val = layer.transform.scale.value;
-                    layer.transform.scale.add_keyframe(Keyframe::new(current_tc, val));
+                    layer
+                        .transform
+                        .scale
+                        .add_keyframe(Keyframe::new(current_tc, val));
                 }
             }
             "transform.rotation" => {
@@ -6793,7 +7187,10 @@ impl EditorState {
                     layer.transform.rotation.clear_keyframes();
                 } else {
                     let val = layer.transform.rotation.value;
-                    layer.transform.rotation.add_keyframe(Keyframe::new(current_tc, val));
+                    layer
+                        .transform
+                        .rotation
+                        .add_keyframe(Keyframe::new(current_tc, val));
                 }
             }
             "opacity" => {
@@ -6806,62 +7203,93 @@ impl EditorState {
             }
             "text.source" => {
                 if let LayerSource::Text { text, .. } = &mut layer.source {
-                    if text.is_animated() { text.clear_keyframes(); }
-                    else { text.add_keyframe(Keyframe::new(current_tc, text.value.clone())); }
+                    if text.is_animated() {
+                        text.clear_keyframes();
+                    } else {
+                        text.add_keyframe(Keyframe::new(current_tc, text.value.clone()));
+                    }
                 }
             }
             "text.font_size" => {
                 if let LayerSource::Text { font_size, .. } = &mut layer.source {
-                    if font_size.is_animated() { font_size.clear_keyframes(); }
-                    else { font_size.add_keyframe(Keyframe::new(current_tc, font_size.value)); }
+                    if font_size.is_animated() {
+                        font_size.clear_keyframes();
+                    } else {
+                        font_size.add_keyframe(Keyframe::new(current_tc, font_size.value));
+                    }
                 }
             }
             "text.tracking" => {
                 if let LayerSource::Text { tracking, .. } = &mut layer.source {
-                    if tracking.is_animated() { tracking.clear_keyframes(); }
-                    else { tracking.add_keyframe(Keyframe::new(current_tc, tracking.value)); }
+                    if tracking.is_animated() {
+                        tracking.clear_keyframes();
+                    } else {
+                        tracking.add_keyframe(Keyframe::new(current_tc, tracking.value));
+                    }
                 }
             }
             "text.leading" => {
                 if let LayerSource::Text { leading, .. } = &mut layer.source {
-                    if leading.is_animated() { leading.clear_keyframes(); }
-                    else { leading.add_keyframe(Keyframe::new(current_tc, leading.value)); }
+                    if leading.is_animated() {
+                        leading.clear_keyframes();
+                    } else {
+                        leading.add_keyframe(Keyframe::new(current_tc, leading.value));
+                    }
                 }
             }
             "text.stroke_width" => {
                 if let LayerSource::Text { stroke_width, .. } = &mut layer.source {
-                    if stroke_width.is_animated() { stroke_width.clear_keyframes(); }
-                    else { stroke_width.add_keyframe(Keyframe::new(current_tc, stroke_width.value)); }
+                    if stroke_width.is_animated() {
+                        stroke_width.clear_keyframes();
+                    } else {
+                        stroke_width.add_keyframe(Keyframe::new(current_tc, stroke_width.value));
+                    }
                 }
             }
             "text.baseline_shift" => {
                 if let LayerSource::Text { baseline_shift, .. } = &mut layer.source {
-                    if baseline_shift.is_animated() { baseline_shift.clear_keyframes(); }
-                    else { baseline_shift.add_keyframe(Keyframe::new(current_tc, baseline_shift.value)); }
+                    if baseline_shift.is_animated() {
+                        baseline_shift.clear_keyframes();
+                    } else {
+                        baseline_shift
+                            .add_keyframe(Keyframe::new(current_tc, baseline_shift.value));
+                    }
                 }
             }
             "text.box_width" => {
                 if let LayerSource::Text { box_width, .. } = &mut layer.source {
-                    if box_width.is_animated() { box_width.clear_keyframes(); }
-                    else { box_width.add_keyframe(Keyframe::new(current_tc, box_width.value)); }
+                    if box_width.is_animated() {
+                        box_width.clear_keyframes();
+                    } else {
+                        box_width.add_keyframe(Keyframe::new(current_tc, box_width.value));
+                    }
                 }
             }
             "text.fill_color" => {
                 if let LayerSource::Text { fill_color, .. } = &mut layer.source {
-                    if fill_color.is_animated() { fill_color.clear_keyframes(); }
-                    else { fill_color.add_keyframe(Keyframe::new(current_tc, fill_color.value)); }
+                    if fill_color.is_animated() {
+                        fill_color.clear_keyframes();
+                    } else {
+                        fill_color.add_keyframe(Keyframe::new(current_tc, fill_color.value));
+                    }
                 }
             }
             "text.stroke_color" => {
                 if let LayerSource::Text { stroke_color, .. } = &mut layer.source {
-                    if stroke_color.is_animated() { stroke_color.clear_keyframes(); }
-                    else { stroke_color.add_keyframe(Keyframe::new(current_tc, stroke_color.value)); }
+                    if stroke_color.is_animated() {
+                        stroke_color.clear_keyframes();
+                    } else {
+                        stroke_color.add_keyframe(Keyframe::new(current_tc, stroke_color.value));
+                    }
                 }
             }
             "solid.color" => {
                 if let LayerSource::Solid { color, .. } = &mut layer.source {
-                    if color.is_animated() { color.clear_keyframes(); }
-                    else { color.add_keyframe(Keyframe::new(current_tc, color.value)); }
+                    if color.is_animated() {
+                        color.clear_keyframes();
+                    } else {
+                        color.add_keyframe(Keyframe::new(current_tc, color.value));
+                    }
                 }
             }
             "shape.fill" => {
@@ -6871,8 +7299,12 @@ impl EditorState {
                         | ShapeType::Ellipse { fill, .. }
                         | ShapeType::Path { fill, .. } => fill,
                     };
-                    if fill.is_animated() { fill.clear_keyframes(); }
-                    else { let v = fill.value; fill.add_keyframe(Keyframe::new(current_tc, v)); }
+                    if fill.is_animated() {
+                        fill.clear_keyframes();
+                    } else {
+                        let v = fill.value;
+                        fill.add_keyframe(Keyframe::new(current_tc, v));
+                    }
                 }
             }
             "solid.gradient" => {
@@ -6896,38 +7328,76 @@ impl EditorState {
                 }
             }
             "text.stroke_gradient" => {
-                if let LayerSource::Text { stroke_gradient, .. } = &mut layer.source {
+                if let LayerSource::Text {
+                    stroke_gradient, ..
+                } = &mut layer.source
+                {
                     Self::toggle_gradient_animation(stroke_gradient, current_tc);
                 }
             }
             "shape.rect_width" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { width, .. } } = &mut layer.source {
-                    if width.is_animated() { width.clear_keyframes(); }
-                    else { let val = width.value; width.add_keyframe(Keyframe::new(current_tc, val)); }
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { width, .. },
+                } = &mut layer.source
+                {
+                    if width.is_animated() {
+                        width.clear_keyframes();
+                    } else {
+                        let val = width.value;
+                        width.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.rect_height" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { height, .. } } = &mut layer.source {
-                    if height.is_animated() { height.clear_keyframes(); }
-                    else { let val = height.value; height.add_keyframe(Keyframe::new(current_tc, val)); }
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { height, .. },
+                } = &mut layer.source
+                {
+                    if height.is_animated() {
+                        height.clear_keyframes();
+                    } else {
+                        let val = height.value;
+                        height.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.corner_radius" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { corner_radius, .. } } = &mut layer.source {
-                    if corner_radius.is_animated() { corner_radius.clear_keyframes(); }
-                    else { let val = corner_radius.value; corner_radius.add_keyframe(Keyframe::new(current_tc, val)); }
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { corner_radius, .. },
+                } = &mut layer.source
+                {
+                    if corner_radius.is_animated() {
+                        corner_radius.clear_keyframes();
+                    } else {
+                        let val = corner_radius.value;
+                        corner_radius.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.ellipse_rx" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { radius_x, .. } } = &mut layer.source {
-                    if radius_x.is_animated() { radius_x.clear_keyframes(); }
-                    else { let val = radius_x.value; radius_x.add_keyframe(Keyframe::new(current_tc, val)); }
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Ellipse { radius_x, .. },
+                } = &mut layer.source
+                {
+                    if radius_x.is_animated() {
+                        radius_x.clear_keyframes();
+                    } else {
+                        let val = radius_x.value;
+                        radius_x.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.ellipse_ry" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { radius_y, .. } } = &mut layer.source {
-                    if radius_y.is_animated() { radius_y.clear_keyframes(); }
-                    else { let val = radius_y.value; radius_y.add_keyframe(Keyframe::new(current_tc, val)); }
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Ellipse { radius_y, .. },
+                } = &mut layer.source
+                {
+                    if radius_y.is_animated() {
+                        radius_y.clear_keyframes();
+                    } else {
+                        let val = radius_y.value;
+                        radius_y.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.stroke_width" => {
@@ -6937,8 +7407,12 @@ impl EditorState {
                         | project::ShapeType::Ellipse { stroke_width, .. }
                         | project::ShapeType::Path { stroke_width, .. } => stroke_width,
                     };
-                    if prop.is_animated() { prop.clear_keyframes(); }
-                    else { let val = prop.value; prop.add_keyframe(Keyframe::new(current_tc, val)); }
+                    if prop.is_animated() {
+                        prop.clear_keyframes();
+                    } else {
+                        let val = prop.value;
+                        prop.add_keyframe(Keyframe::new(current_tc, val));
+                    }
                 }
             }
             "shape.dash" | "shape.dash_gap" | "shape.dash_offset" => {
@@ -6949,15 +7423,26 @@ impl EditorState {
                         | (project::ShapeType::Path { dash, .. }, "shape.dash") => Some(dash),
                         (project::ShapeType::Rectangle { dash_gap, .. }, "shape.dash_gap")
                         | (project::ShapeType::Ellipse { dash_gap, .. }, "shape.dash_gap")
-                        | (project::ShapeType::Path { dash_gap, .. }, "shape.dash_gap") => Some(dash_gap),
-                        (project::ShapeType::Rectangle { dash_offset, .. }, "shape.dash_offset")
+                        | (project::ShapeType::Path { dash_gap, .. }, "shape.dash_gap") => {
+                            Some(dash_gap)
+                        }
+                        (
+                            project::ShapeType::Rectangle { dash_offset, .. },
+                            "shape.dash_offset",
+                        )
                         | (project::ShapeType::Ellipse { dash_offset, .. }, "shape.dash_offset")
-                        | (project::ShapeType::Path { dash_offset, .. }, "shape.dash_offset") => Some(dash_offset),
+                        | (project::ShapeType::Path { dash_offset, .. }, "shape.dash_offset") => {
+                            Some(dash_offset)
+                        }
                         _ => None,
                     };
                     if let Some(p) = prop {
-                        if p.is_animated() { p.clear_keyframes(); }
-                        else { let val = p.value; p.add_keyframe(Keyframe::new(current_tc, val)); }
+                        if p.is_animated() {
+                            p.clear_keyframes();
+                        } else {
+                            let val = p.value;
+                            p.add_keyframe(Keyframe::new(current_tc, val));
+                        }
                     }
                 }
             }
@@ -7074,11 +7559,9 @@ impl EditorState {
                     p.add_keyframe(Keyframe::new(tc, current));
                     done = true;
                 }) {
-
                     Some(_) => done,
 
                     None => false,
-
                 }
             }
         }
@@ -7156,11 +7639,13 @@ impl EditorState {
             Some(v) => v,
             None => return false,
         };
-        
+
         match base {
-            "transform.anchor_point" => {
-                layer.transform.anchor_point.remove_keyframe_at(&tc).is_some()
-            }
+            "transform.anchor_point" => layer
+                .transform
+                .anchor_point
+                .remove_keyframe_at(&tc)
+                .is_some(),
             "transform.position" => layer.transform.position.remove_keyframe_at(&tc).is_some(),
             "transform.scale" => layer.transform.scale.remove_keyframe_at(&tc).is_some(),
             _ => {
@@ -7168,10 +7653,8 @@ impl EditorState {
                 match with_graph_scalar(layer, path, |p| {
                     done = p.remove_keyframe_at(&tc).is_some();
                 }) {
-
                     Some(_) => done,
                     None => false,
-
                 }
             }
         }
@@ -7207,7 +7690,8 @@ impl EditorState {
         })
     }
 
-    pub fn cycle_graph_key_interp(&mut self, layer_id: &str, path: &str, at_s: f64) -> bool {        self.checkpoint();
+    pub fn cycle_graph_key_interp(&mut self, layer_id: &str, path: &str, at_s: f64) -> bool {
+        self.checkpoint();
         let fps = match self.active_composition() {
             Some(c) => c.frame_rate,
             None => return false,
@@ -7253,8 +7737,12 @@ impl EditorState {
             None => return false,
         };
         let tol = 0.5 / fps.max(1.0);
-        edit_graph_keyframe(layer, path, at_s, tol, |interp, in_tan, out_tan| {
-            match ease {
+        edit_graph_keyframe(
+            layer,
+            path,
+            at_s,
+            tol,
+            |interp, in_tan, out_tan| match ease {
                 KeyEase::Linear => {
                     *interp = KeyframeInterpolation::Linear;
                     *out_tan = Some(KeyframeTangent::linear_out());
@@ -7275,8 +7763,8 @@ impl EditorState {
                     *in_tan = None;
                     *out_tan = None;
                 }
-            }
-        })
+            },
+        )
     }
 
     /// Set bezier tangents on a keyframe (forces Bezier interpolation).
@@ -7334,29 +7822,50 @@ impl EditorState {
         match base {
             "transform.anchor_point" => {
                 let kfs = layer.transform.anchor_point.keyframes_mut();
-                let kf = match kfs.iter_mut().find(|k| (k.time_seconds() - at_s).abs() <= tol) {
+                let kf = match kfs
+                    .iter_mut()
+                    .find(|k| (k.time_seconds() - at_s).abs() <= tol)
+                {
                     Some(k) => k,
                     None => return false,
                 };
-                apply(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                apply(
+                    &mut kf.interpolation,
+                    &mut kf.in_tangent,
+                    &mut kf.out_tangent,
+                );
                 true
             }
             "transform.position" => {
                 let kfs = layer.transform.position.keyframes_mut();
-                let kf = match kfs.iter_mut().find(|k| (k.time_seconds() - at_s).abs() <= tol) {
+                let kf = match kfs
+                    .iter_mut()
+                    .find(|k| (k.time_seconds() - at_s).abs() <= tol)
+                {
                     Some(k) => k,
                     None => return false,
                 };
-                apply(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                apply(
+                    &mut kf.interpolation,
+                    &mut kf.in_tangent,
+                    &mut kf.out_tangent,
+                );
                 true
             }
             "transform.scale" => {
                 let kfs = layer.transform.scale.keyframes_mut();
-                let kf = match kfs.iter_mut().find(|k| (k.time_seconds() - at_s).abs() <= tol) {
+                let kf = match kfs
+                    .iter_mut()
+                    .find(|k| (k.time_seconds() - at_s).abs() <= tol)
+                {
                     Some(k) => k,
                     None => return false,
                 };
-                apply(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                apply(
+                    &mut kf.interpolation,
+                    &mut kf.in_tangent,
+                    &mut kf.out_tangent,
+                );
                 true
             }
             _ => {
@@ -7368,15 +7877,17 @@ impl EditorState {
                         .position(|k| (k.time_seconds() - at_s).abs() <= tol)
                     {
                         let kf = &mut p.keyframes_mut()[kf];
-                        apply(&mut kf.interpolation, &mut kf.in_tangent, &mut kf.out_tangent);
+                        apply(
+                            &mut kf.interpolation,
+                            &mut kf.in_tangent,
+                            &mut kf.out_tangent,
+                        );
                         done = true;
                     }
                 }) {
-
                     Some(_) => done,
 
                     None => false,
-
                 }
             }
         }
@@ -7392,10 +7903,7 @@ impl EditorState {
                 se.keys
                     .into_iter()
                     .map(|k| ((k.t - at_s).abs(), k.v))
-                    .min_by(|a, b| {
-                        a.0.partial_cmp(&b.0)
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
+                    .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
                     .map(|(_, v)| v)
             })
     }
@@ -7442,11 +7950,23 @@ impl EditorState {
         }
         let axis = comp_sfx.unwrap_or(1);
         let get_vec = |p: &Property<Vec2>| {
-            let v = if p.is_animated() { p.evaluate_at_seconds(sec) } else { p.value };
-            if axis == 0 { v.x } else { v.y }
+            let v = if p.is_animated() {
+                p.evaluate_at_seconds(sec)
+            } else {
+                p.value
+            };
+            if axis == 0 {
+                v.x
+            } else {
+                v.y
+            }
         };
         let get_f32 = |p: &Property<f32>| {
-            if p.is_animated() { p.evaluate_at_seconds(sec) } else { p.value }
+            if p.is_animated() {
+                p.evaluate_at_seconds(sec)
+            } else {
+                p.value
+            }
         };
         Some(match base {
             "transform.anchor_point" => get_vec(&layer.transform.anchor_point),
@@ -7479,25 +7999,33 @@ impl EditorState {
                 _ => return None,
             },
             "shape.rect_width" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { width, .. } } => get_f32(width),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { width, .. },
+                } => get_f32(width),
                 _ => return None,
             },
             "shape.rect_height" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { height, .. } } => get_f32(height),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { height, .. },
+                } => get_f32(height),
                 _ => return None,
             },
             "shape.corner_radius" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, .. } } => {
-                    get_f32(corner_radius)
-                }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { corner_radius, .. },
+                } => get_f32(corner_radius),
                 _ => return None,
             },
             "shape.ellipse_rx" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => get_f32(radius_x),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_x, .. },
+                } => get_f32(radius_x),
                 _ => return None,
             },
             "shape.ellipse_ry" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => get_f32(radius_y),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_y, .. },
+                } => get_f32(radius_y),
                 _ => return None,
             },
             _ => {
@@ -7597,11 +8125,9 @@ impl EditorState {
                     p.add_keyframe(kf);
                     done = true;
                 }) {
-
                     Some(_) => done,
 
                     None => false,
-
                 }
             }
         }
@@ -7612,7 +8138,7 @@ impl EditorState {
         self.checkpoint();
         let current_tc = self.clock.timecode();
         let t0 = current_tc.seconds();
-        
+
         let comp = match self.active_composition_mut() {
             Some(c) => c,
             None => return,
@@ -7631,25 +8157,26 @@ impl EditorState {
             kf.in_tangent = Some(project::KeyframeTangent::new(ease_in.0, ease_in.1));
             kf
         };
-        let ez_vec2 = |time_s: f64, val: project::Vec2, ease_out: (f32, f32), ease_in: (f32, f32)| {
-            let mut kf = project::Keyframe::new(tc(time_s), val);
-            kf.interpolation = project::KeyframeInterpolation::Bezier;
-            kf.out_tangent = Some(project::KeyframeTangent::new(ease_out.0, ease_out.1));
-            kf.in_tangent = Some(project::KeyframeTangent::new(ease_in.0, ease_in.1));
-            kf
-        };
+        let ez_vec2 =
+            |time_s: f64, val: project::Vec2, ease_out: (f32, f32), ease_in: (f32, f32)| {
+                let mut kf = project::Keyframe::new(tc(time_s), val);
+                kf.interpolation = project::KeyframeInterpolation::Bezier;
+                kf.out_tangent = Some(project::KeyframeTangent::new(ease_out.0, ease_out.1));
+                kf.in_tangent = Some(project::KeyframeTangent::new(ease_in.0, ease_in.1));
+                kf
+            };
         let lin_f32 = |time_s: f64, val: f32| {
             let mut kf = project::Keyframe::new(tc(time_s), val);
             kf.interpolation = project::KeyframeInterpolation::Linear;
-            kf.out_tangent = Some(project::KeyframeTangent::new(1.0/3.0, 1.0/3.0));
-            kf.in_tangent = Some(project::KeyframeTangent::new(2.0/3.0, 2.0/3.0));
+            kf.out_tangent = Some(project::KeyframeTangent::new(1.0 / 3.0, 1.0 / 3.0));
+            kf.in_tangent = Some(project::KeyframeTangent::new(2.0 / 3.0, 2.0 / 3.0));
             kf
         };
         let lin_vec2 = |time_s: f64, val: project::Vec2| {
             let mut kf = project::Keyframe::new(tc(time_s), val);
             kf.interpolation = project::KeyframeInterpolation::Linear;
-            kf.out_tangent = Some(project::KeyframeTangent::new(1.0/3.0, 1.0/3.0));
-            kf.in_tangent = Some(project::KeyframeTangent::new(2.0/3.0, 2.0/3.0));
+            kf.out_tangent = Some(project::KeyframeTangent::new(1.0 / 3.0, 1.0 / 3.0));
+            kf.in_tangent = Some(project::KeyframeTangent::new(2.0 / 3.0, 2.0 / 3.0));
             kf
         };
         let hold_f32 = |time_s: f64, val: f32| {
@@ -7658,9 +8185,21 @@ impl EditorState {
             kf
         };
 
-        let current_pos = if layer.transform.position.is_animated() { layer.transform.position.evaluate_at(&current_tc) } else { layer.transform.position.value };
-        let current_scale = if layer.transform.scale.is_animated() { layer.transform.scale.evaluate_at(&current_tc) } else { layer.transform.scale.value };
-        let current_rot = if layer.transform.rotation.is_animated() { layer.transform.rotation.evaluate_at(&current_tc) } else { layer.transform.rotation.value };
+        let current_pos = if layer.transform.position.is_animated() {
+            layer.transform.position.evaluate_at(&current_tc)
+        } else {
+            layer.transform.position.value
+        };
+        let current_scale = if layer.transform.scale.is_animated() {
+            layer.transform.scale.evaluate_at(&current_tc)
+        } else {
+            layer.transform.scale.value
+        };
+        let current_rot = if layer.transform.rotation.is_animated() {
+            layer.transform.rotation.evaluate_at(&current_tc)
+        } else {
+            layer.transform.rotation.value
+        };
 
         let back_out = ((0.175, 0.885), (0.32, 1.275));
         let back_in = ((0.6, -0.28), (0.735, 0.045));
@@ -7673,91 +8212,312 @@ impl EditorState {
 
         match preset {
             AnimationPreset::FadeIn => {
-                layer.opacity.add_keyframe(ez_f32(t0, 0.0, easy_ease.0, easy_ease.1));
-                layer.opacity.add_keyframe(ez_f32(t0 + 0.5, 100.0, easy_ease.0, easy_ease.1));
+                layer
+                    .opacity
+                    .add_keyframe(ez_f32(t0, 0.0, easy_ease.0, easy_ease.1));
+                layer
+                    .opacity
+                    .add_keyframe(ez_f32(t0 + 0.5, 100.0, easy_ease.0, easy_ease.1));
             }
             AnimationPreset::FadeOut => {
-                layer.opacity.add_keyframe(ez_f32(t0, 100.0, ease_in.0, ease_in.1));
-                layer.opacity.add_keyframe(ez_f32(t0 + 0.5, 0.0, ease_in.0, ease_in.1));
+                layer
+                    .opacity
+                    .add_keyframe(ez_f32(t0, 100.0, ease_in.0, ease_in.1));
+                layer
+                    .opacity
+                    .add_keyframe(ez_f32(t0 + 0.5, 0.0, ease_in.0, ease_in.1));
             }
             AnimationPreset::SlideInUp => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x, y: current_pos.y + 200.0 }, ease_out.0, ease_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, current_pos, ease_out.0, ease_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y + 200.0,
+                    },
+                    ease_out.0,
+                    ease_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    current_pos,
+                    ease_out.0,
+                    ease_out.1,
+                ));
             }
             AnimationPreset::SlideInDown => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x, y: current_pos.y - 200.0 }, ease_out.0, ease_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, current_pos, ease_out.0, ease_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y - 200.0,
+                    },
+                    ease_out.0,
+                    ease_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    current_pos,
+                    ease_out.0,
+                    ease_out.1,
+                ));
             }
             AnimationPreset::SlideInLeft => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x + 200.0, y: current_pos.y }, ease_out.0, ease_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, current_pos, ease_out.0, ease_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x + 200.0,
+                        y: current_pos.y,
+                    },
+                    ease_out.0,
+                    ease_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    current_pos,
+                    ease_out.0,
+                    ease_out.1,
+                ));
             }
             AnimationPreset::SlideInRight => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x - 200.0, y: current_pos.y }, ease_out.0, ease_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, current_pos, ease_out.0, ease_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x - 200.0,
+                        y: current_pos.y,
+                    },
+                    ease_out.0,
+                    ease_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    current_pos,
+                    ease_out.0,
+                    ease_out.1,
+                ));
             }
             AnimationPreset::PopIn => {
-                layer.transform.scale.add_keyframe(ez_vec2(t0, project::Vec2 { x: 0.0, y: 0.0 }, back_out.0, back_out.1));
-                layer.transform.scale.add_keyframe(ez_vec2(t0 + 0.4, project::Vec2 { x: 100.0, y: 100.0 }, back_out.0, back_out.1));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 { x: 0.0, y: 0.0 },
+                    back_out.0,
+                    back_out.1,
+                ));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0 + 0.4,
+                    project::Vec2 { x: 100.0, y: 100.0 },
+                    back_out.0,
+                    back_out.1,
+                ));
             }
             AnimationPreset::DropIn => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x, y: current_pos.y - 300.0 }, back_out.0, back_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.6, current_pos, back_out.0, back_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y - 300.0,
+                    },
+                    back_out.0,
+                    back_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.6,
+                    current_pos,
+                    back_out.0,
+                    back_out.1,
+                ));
             }
             AnimationPreset::WhipIn => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, project::Vec2 { x: current_pos.x + 400.0, y: current_pos.y }, expo_out.0, expo_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.35, current_pos, expo_out.0, expo_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    project::Vec2 {
+                        x: current_pos.x + 400.0,
+                        y: current_pos.y,
+                    },
+                    expo_out.0,
+                    expo_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.35,
+                    current_pos,
+                    expo_out.0,
+                    expo_out.1,
+                ));
             }
             AnimationPreset::SlideOutUp => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, expo_in.0, expo_in.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x, y: current_pos.y - 200.0 }, expo_in.0, expo_in.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    expo_in.0,
+                    expo_in.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y - 200.0,
+                    },
+                    expo_in.0,
+                    expo_in.1,
+                ));
             }
             AnimationPreset::SlideOutDown => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, expo_in.0, expo_in.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x, y: current_pos.y + 200.0 }, expo_in.0, expo_in.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    expo_in.0,
+                    expo_in.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y + 200.0,
+                    },
+                    expo_in.0,
+                    expo_in.1,
+                ));
             }
             AnimationPreset::SlideOutLeft => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, expo_in.0, expo_in.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x - 200.0, y: current_pos.y }, expo_in.0, expo_in.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    expo_in.0,
+                    expo_in.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x - 200.0,
+                        y: current_pos.y,
+                    },
+                    expo_in.0,
+                    expo_in.1,
+                ));
             }
             AnimationPreset::SlideOutRight => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, expo_in.0, expo_in.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x + 200.0, y: current_pos.y }, expo_in.0, expo_in.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    expo_in.0,
+                    expo_in.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x + 200.0,
+                        y: current_pos.y,
+                    },
+                    expo_in.0,
+                    expo_in.1,
+                ));
             }
             AnimationPreset::ShrinkOut => {
-                layer.transform.scale.add_keyframe(ez_vec2(t0, current_scale, back_in.0, back_in.1));
-                layer.transform.scale.add_keyframe(ez_vec2(t0 + 0.4, project::Vec2 { x: 0.0, y: 0.0 }, back_in.0, back_in.1));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0,
+                    current_scale,
+                    back_in.0,
+                    back_in.1,
+                ));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0 + 0.4,
+                    project::Vec2 { x: 0.0, y: 0.0 },
+                    back_in.0,
+                    back_in.1,
+                ));
             }
             AnimationPreset::DropOut => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, expo_in.0, expo_in.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x, y: current_pos.y + 300.0 }, expo_in.0, expo_in.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    expo_in.0,
+                    expo_in.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y + 300.0,
+                    },
+                    expo_in.0,
+                    expo_in.1,
+                ));
             }
             AnimationPreset::Pulse => {
-                layer.transform.scale.add_keyframe(ez_vec2(t0, current_scale, sine_in_out.0, sine_in_out.1));
-                layer.transform.scale.add_keyframe(ez_vec2(t0 + 0.25, project::Vec2 { x: current_scale.x * 1.1, y: current_scale.y * 1.1 }, sine_in_out.0, sine_in_out.1));
-                layer.transform.scale.add_keyframe(ez_vec2(t0 + 0.5, current_scale, sine_in_out.0, sine_in_out.1));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0,
+                    current_scale,
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0 + 0.25,
+                    project::Vec2 {
+                        x: current_scale.x * 1.1,
+                        y: current_scale.y * 1.1,
+                    },
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
+                layer.transform.scale.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    current_scale,
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
             }
             AnimationPreset::Shake => {
                 let steps = [0.0, -20.0, 20.0, -15.0, 15.0, -8.0, 8.0, 0.0];
                 let dt = 0.5 / 7.0;
                 for (i, &offset) in steps.iter().enumerate() {
-                    layer.transform.position.add_keyframe(lin_vec2(t0 + (i as f64) * dt, project::Vec2 { x: current_pos.x + offset, y: current_pos.y }));
+                    layer.transform.position.add_keyframe(lin_vec2(
+                        t0 + (i as f64) * dt,
+                        project::Vec2 {
+                            x: current_pos.x + offset,
+                            y: current_pos.y,
+                        },
+                    ));
                 }
             }
             AnimationPreset::Float => {
-                layer.transform.position.add_keyframe(ez_vec2(t0, current_pos, sine_in_out.0, sine_in_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 0.5, project::Vec2 { x: current_pos.x, y: current_pos.y - 15.0 }, sine_in_out.0, sine_in_out.1));
-                layer.transform.position.add_keyframe(ez_vec2(t0 + 1.0, current_pos, sine_in_out.0, sine_in_out.1));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0,
+                    current_pos,
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 0.5,
+                    project::Vec2 {
+                        x: current_pos.x,
+                        y: current_pos.y - 15.0,
+                    },
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
+                layer.transform.position.add_keyframe(ez_vec2(
+                    t0 + 1.0,
+                    current_pos,
+                    sine_in_out.0,
+                    sine_in_out.1,
+                ));
             }
             AnimationPreset::Spin => {
-                layer.transform.rotation.add_keyframe(lin_f32(t0, current_rot));
-                layer.transform.rotation.add_keyframe(lin_f32(t0 + 0.5, current_rot + 360.0));
+                layer
+                    .transform
+                    .rotation
+                    .add_keyframe(lin_f32(t0, current_rot));
+                layer
+                    .transform
+                    .rotation
+                    .add_keyframe(lin_f32(t0 + 0.5, current_rot + 360.0));
             }
             AnimationPreset::Flash => {
                 let dt = 0.4 / 4.0;
                 for i in 0..5 {
                     let val = if i % 2 == 0 { 100.0 } else { 0.0 };
-                    layer.opacity.add_keyframe(hold_f32(t0 + (i as f64) * dt, val));
+                    layer
+                        .opacity
+                        .add_keyframe(hold_f32(t0 + (i as f64) * dt, val));
                 }
             }
         }
@@ -7772,7 +8532,11 @@ impl EditorState {
         name: impl Into<String>,
     ) -> Result<usize, String> {
         let name = name.into().trim().to_string();
-        let name = if name.is_empty() { "Untitled Animation".to_string() } else { name };
+        let name = if name.is_empty() {
+            "Untitled Animation".to_string()
+        } else {
+            name
+        };
         let comp = self
             .active_composition()
             .ok_or_else(|| "no active composition".to_string())?;
@@ -7784,7 +8548,11 @@ impl EditorState {
             return Err("Layer has no animated properties to save".to_string());
         }
         let count = preset.tracks.len();
-        match self.user_animation_presets.iter().position(|p| p.name == name) {
+        match self
+            .user_animation_presets
+            .iter()
+            .position(|p| p.name == name)
+        {
             Some(i) => self.user_animation_presets[i] = preset,
             None => self.user_animation_presets.push(preset),
         }
@@ -7847,7 +8615,8 @@ impl EditorState {
     }
 
     pub fn toggle_layer_keyframe_at_current_time(&mut self, layer_id: &str, prop_path: &str) {
-        self.checkpoint();        let current_tc = self.clock.timecode();
+        self.checkpoint();
+        let current_tc = self.clock.timecode();
         let comp = match self.active_composition_mut() {
             Some(c) => c,
             None => return,
@@ -7864,7 +8633,10 @@ impl EditorState {
                 } else {
                     layer.transform.anchor_point.value
                 };
-                layer.transform.anchor_point.toggle_keyframe(current_tc, val);
+                layer
+                    .transform
+                    .anchor_point
+                    .toggle_keyframe(current_tc, val);
             }
             "transform.position" => {
                 let val = if layer.transform.position.is_animated() {
@@ -7899,7 +8671,10 @@ impl EditorState {
                 layer.opacity.toggle_keyframe(current_tc, val);
             }
             "text.font_size" => {
-                if let LayerSource::Text { ref mut font_size, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut font_size, ..
+                } = layer.source
+                {
                     let val = if font_size.is_animated() {
                         font_size.evaluate_at(&current_tc)
                     } else {
@@ -7909,7 +8684,10 @@ impl EditorState {
                 }
             }
             "text.tracking" => {
-                if let LayerSource::Text { ref mut tracking, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut tracking, ..
+                } = layer.source
+                {
                     let val = if tracking.is_animated() {
                         tracking.evaluate_at(&current_tc)
                     } else {
@@ -7919,7 +8697,10 @@ impl EditorState {
                 }
             }
             "text.leading" => {
-                if let LayerSource::Text { ref mut leading, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut leading, ..
+                } = layer.source
+                {
                     let val = if leading.is_animated() {
                         leading.evaluate_at(&current_tc)
                     } else {
@@ -7929,7 +8710,11 @@ impl EditorState {
                 }
             }
             "text.stroke_width" => {
-                if let LayerSource::Text { ref mut stroke_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_width,
+                    ..
+                } = layer.source
+                {
                     let val = if stroke_width.is_animated() {
                         stroke_width.evaluate_at(&current_tc)
                     } else {
@@ -7939,7 +8724,11 @@ impl EditorState {
                 }
             }
             "text.baseline_shift" => {
-                if let LayerSource::Text { ref mut baseline_shift, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut baseline_shift,
+                    ..
+                } = layer.source
+                {
                     let val = if baseline_shift.is_animated() {
                         baseline_shift.evaluate_at(&current_tc)
                     } else {
@@ -7949,7 +8738,10 @@ impl EditorState {
                 }
             }
             "text.box_width" => {
-                if let LayerSource::Text { ref mut box_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut box_width, ..
+                } = layer.source
+                {
                     let val = if box_width.is_animated() {
                         box_width.evaluate_at(&current_tc)
                     } else {
@@ -7959,7 +8751,10 @@ impl EditorState {
                 }
             }
             "text.fill_color" => {
-                if let LayerSource::Text { ref mut fill_color, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut fill_color, ..
+                } = layer.source
+                {
                     let val = if fill_color.is_animated() {
                         fill_color.evaluate_at(&current_tc)
                     } else {
@@ -7969,7 +8764,11 @@ impl EditorState {
                 }
             }
             "text.stroke_color" => {
-                if let LayerSource::Text { ref mut stroke_color, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_color,
+                    ..
+                } = layer.source
+                {
                     let val = if stroke_color.is_animated() {
                         stroke_color.evaluate_at(&current_tc)
                     } else {
@@ -8004,32 +8803,56 @@ impl EditorState {
                 }
             }
             "solid.gradient" => {
-                if let LayerSource::Solid { ref mut fill_gradient, .. } = layer.source {
+                if let LayerSource::Solid {
+                    ref mut fill_gradient,
+                    ..
+                } = layer.source
+                {
                     Self::toggle_gradient_keyframe(fill_gradient, current_tc);
                 }
             }
             "shape.gradient" => {
                 if let LayerSource::Shape { ref mut shape_type } = layer.source {
                     let slot = match shape_type {
-                        ShapeType::Rectangle { ref mut fill_gradient, .. }
-                        | ShapeType::Ellipse { ref mut fill_gradient, .. }
-                        | ShapeType::Path { ref mut fill_gradient, .. } => fill_gradient,
+                        ShapeType::Rectangle {
+                            ref mut fill_gradient,
+                            ..
+                        }
+                        | ShapeType::Ellipse {
+                            ref mut fill_gradient,
+                            ..
+                        }
+                        | ShapeType::Path {
+                            ref mut fill_gradient,
+                            ..
+                        } => fill_gradient,
                     };
                     Self::toggle_gradient_keyframe(slot, current_tc);
                 }
             }
             "text.fill_gradient" => {
-                if let LayerSource::Text { ref mut fill_gradient, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut fill_gradient,
+                    ..
+                } = layer.source
+                {
                     Self::toggle_gradient_keyframe(fill_gradient, current_tc);
                 }
             }
             "text.stroke_gradient" => {
-                if let LayerSource::Text { ref mut stroke_gradient, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_gradient,
+                    ..
+                } = layer.source
+                {
                     Self::toggle_gradient_keyframe(stroke_gradient, current_tc);
                 }
             }
             "shape.rect_width" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut width, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { ref mut width, .. },
+                } = layer.source
+                {
                     let val = if width.is_animated() {
                         width.evaluate_at(&current_tc)
                     } else {
@@ -8039,7 +8862,10 @@ impl EditorState {
                 }
             }
             "shape.rect_height" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut height, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { ref mut height, .. },
+                } = layer.source
+                {
                     let val = if height.is_animated() {
                         height.evaluate_at(&current_tc)
                     } else {
@@ -8049,7 +8875,14 @@ impl EditorState {
                 }
             }
             "shape.corner_radius" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut corner_radius, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Rectangle {
+                            ref mut corner_radius,
+                            ..
+                        },
+                } = layer.source
+                {
                     let val = if corner_radius.is_animated() {
                         corner_radius.evaluate_at(&current_tc)
                     } else {
@@ -8059,7 +8892,13 @@ impl EditorState {
                 }
             }
             "shape.ellipse_rx" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref mut radius_x, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Ellipse {
+                            ref mut radius_x, ..
+                        },
+                } = layer.source
+                {
                     let val = if radius_x.is_animated() {
                         radius_x.evaluate_at(&current_tc)
                     } else {
@@ -8069,7 +8908,13 @@ impl EditorState {
                 }
             }
             "shape.ellipse_ry" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref mut radius_y, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Ellipse {
+                            ref mut radius_y, ..
+                        },
+                } = layer.source
+                {
                     let val = if radius_y.is_animated() {
                         radius_y.evaluate_at(&current_tc)
                     } else {
@@ -8152,7 +8997,11 @@ impl EditorState {
     /// Retrieve the modifier graph attached to a property path on a layer.
     /// Any scrub-keyed alias folds through the canonical funnel first, so
     /// storage (always canonical) is found in one lookup.
-    pub fn get_layer_modifier_graph(&self, layer_id: &str, prop_path: &str) -> Option<project::ModifierGraph> {
+    pub fn get_layer_modifier_graph(
+        &self,
+        layer_id: &str,
+        prop_path: &str,
+    ) -> Option<project::ModifierGraph> {
         // Node-graph effects carry their graph inline on the effect itself
         // (`graph:{fx_id}`), not in the layer's modifier-graph map.
         if let Some(fx_id) = prop_path.strip_prefix("graph:") {
@@ -8230,7 +9079,12 @@ impl EditorState {
     }
 
     /// Set or update the modifier graph for a property path on a layer.
-    pub fn set_layer_modifier_graph(&mut self, layer_id: &str, prop_path: &str, graph: project::ModifierGraph) {
+    pub fn set_layer_modifier_graph(
+        &mut self,
+        layer_id: &str,
+        prop_path: &str,
+        graph: project::ModifierGraph,
+    ) {
         // Node-graph effects store the graph inline (see get_layer_modifier_graph).
         if let Some(fx_id) = prop_path.strip_prefix("graph:") {
             let fx: &str = fx_id;
@@ -8251,7 +9105,11 @@ impl EditorState {
     }
 
     /// Ensure a modifier graph exists for a property (creating default passthrough if missing) and return it.
-    pub fn ensure_layer_modifier_graph(&mut self, layer_id: &str, prop_path: &str) -> project::ModifierGraph {
+    pub fn ensure_layer_modifier_graph(
+        &mut self,
+        layer_id: &str,
+        prop_path: &str,
+    ) -> project::ModifierGraph {
         if let Some(existing) = self.get_layer_modifier_graph(layer_id, prop_path) {
             existing
         } else {
@@ -8282,8 +9140,12 @@ impl EditorState {
             None => return 0.0,
         };
         match prop_path {
-            "transform.anchor_point.x" | "anchor_x" => layer.transform.anchor_point.evaluate_at(&tc).x,
-            "transform.anchor_point.y" | "anchor_y" => layer.transform.anchor_point.evaluate_at(&tc).y,
+            "transform.anchor_point.x" | "anchor_x" => {
+                layer.transform.anchor_point.evaluate_at(&tc).x
+            }
+            "transform.anchor_point.y" | "anchor_y" => {
+                layer.transform.anchor_point.evaluate_at(&tc).y
+            }
             "transform.position.x" | "pos_x" => layer.transform.position.evaluate_at(&tc).x,
             "transform.position.y" | "pos_y" => layer.transform.position.evaluate_at(&tc).y,
             "transform.scale.x" | "scale_x" => layer.transform.scale.evaluate_at(&tc).x,
@@ -8291,51 +9153,81 @@ impl EditorState {
             "transform.rotation" | "rotation" => layer.transform.rotation.evaluate_at(&tc),
             "opacity" => layer.opacity.evaluate_at(&tc),
             "shape.rect_width" | "rect_w" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { width, .. } } => width.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { width, .. },
+                } => width.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.rect_height" | "rect_h" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { height, .. } } => height.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { height, .. },
+                } => height.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.corner_radius" | "rect_cr" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, .. } } => corner_radius.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { corner_radius, .. },
+                } => corner_radius.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.ellipse_rx" | "ellipse_rx" | "ellipse_sw" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_x, .. } } => {
-                    if prop_path == "ellipse_sw" { radius_x.evaluate_at(&tc) * 2.0 } else { radius_x.evaluate_at(&tc) }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_x, .. },
+                } => {
+                    if prop_path == "ellipse_sw" {
+                        radius_x.evaluate_at(&tc) * 2.0
+                    } else {
+                        radius_x.evaluate_at(&tc)
+                    }
                 }
                 _ => 0.0,
             },
             "shape.ellipse_ry" | "ellipse_ry" | "ellipse_sh" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Ellipse { radius_y, .. } } => {
-                    if prop_path == "ellipse_sh" { radius_y.evaluate_at(&tc) * 2.0 } else { radius_y.evaluate_at(&tc) }
+                LayerSource::Shape {
+                    shape_type: ShapeType::Ellipse { radius_y, .. },
+                } => {
+                    if prop_path == "ellipse_sh" {
+                        radius_y.evaluate_at(&tc) * 2.0
+                    } else {
+                        radius_y.evaluate_at(&tc)
+                    }
                 }
                 _ => 0.0,
             },
             "shape.stroke_width" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { stroke_width, .. }
-                    | ShapeType::Ellipse { stroke_width, .. }
-                    | ShapeType::Path { stroke_width, .. } } => stroke_width.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle { stroke_width, .. }
+                        | ShapeType::Ellipse { stroke_width, .. }
+                        | ShapeType::Path { stroke_width, .. },
+                } => stroke_width.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.dash" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { dash, .. }
-                    | ShapeType::Ellipse { dash, .. }
-                    | ShapeType::Path { dash, .. } } => dash.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle { dash, .. }
+                        | ShapeType::Ellipse { dash, .. }
+                        | ShapeType::Path { dash, .. },
+                } => dash.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.dash_gap" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { dash_gap, .. }
-                    | ShapeType::Ellipse { dash_gap, .. }
-                    | ShapeType::Path { dash_gap, .. } } => dash_gap.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle { dash_gap, .. }
+                        | ShapeType::Ellipse { dash_gap, .. }
+                        | ShapeType::Path { dash_gap, .. },
+                } => dash_gap.evaluate_at(&tc),
                 _ => 0.0,
             },
             "shape.dash_offset" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { dash_offset, .. }
-                    | ShapeType::Ellipse { dash_offset, .. }
-                    | ShapeType::Path { dash_offset, .. } } => dash_offset.evaluate_at(&tc),
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle { dash_offset, .. }
+                        | ShapeType::Ellipse { dash_offset, .. }
+                        | ShapeType::Path { dash_offset, .. },
+                } => dash_offset.evaluate_at(&tc),
                 _ => 0.0,
             },
             "text.font_size" => match &layer.source {
@@ -8381,9 +9273,12 @@ impl EditorState {
                 _ => 0.0,
             },
             "shape.fill" => match &layer.source {
-                LayerSource::Shape { shape_type: ShapeType::Rectangle { fill, .. }
-                    | ShapeType::Ellipse { fill, .. }
-                    | ShapeType::Path { fill, .. } } => fill.evaluate_at(&tc).r,
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle { fill, .. }
+                        | ShapeType::Ellipse { fill, .. }
+                        | ShapeType::Path { fill, .. },
+                } => fill.evaluate_at(&tc).r,
                 _ => 0.0,
             },
             _ => {
@@ -8409,9 +9304,17 @@ impl EditorState {
                             if let Some(prop) = fx.get_param_property(parts[1]) {
                                 return prop.evaluate_at(&tc);
                             }
-                            if let project::EffectType::ShaderLab { params, values, .. } = &fx.effect_type {
-                                if let Some(p) = params.iter().find(|p| p.name.eq_ignore_ascii_case(parts[1])) {
-                                    let v = values.get(&p.name).cloned().unwrap_or_else(|| p.default.clone());
+                            if let project::EffectType::ShaderLab { params, values, .. } =
+                                &fx.effect_type
+                            {
+                                if let Some(p) = params
+                                    .iter()
+                                    .find(|p| p.name.eq_ignore_ascii_case(parts[1]))
+                                {
+                                    let v = values
+                                        .get(&p.name)
+                                        .cloned()
+                                        .unwrap_or_else(|| p.default.clone());
                                     match v {
                                         project::ShaderParamValue::Float(f) => return f,
                                         project::ShaderParamValue::Int(i) => return i as f32,
@@ -8459,20 +9362,48 @@ impl EditorState {
         // Remove any property link on this property and its aliases
         let _ = layer.remove_property_link(prop_path);
         match prop_path {
-            "anchor_x" => { let _ = layer.remove_property_link("transform.anchor_point.x"); }
-            "anchor_y" => { let _ = layer.remove_property_link("transform.anchor_point.y"); }
-            "pos_x" => { let _ = layer.remove_property_link("transform.position.x"); }
-            "pos_y" => { let _ = layer.remove_property_link("transform.position.y"); }
-            "scale_x" => { let _ = layer.remove_property_link("transform.scale.x"); }
-            "scale_y" => { let _ = layer.remove_property_link("transform.scale.y"); }
-            "rotation" => { let _ = layer.remove_property_link("transform.rotation"); }
-            "transform.anchor_point.x" => { let _ = layer.remove_property_link("anchor_x"); }
-            "transform.anchor_point.y" => { let _ = layer.remove_property_link("anchor_y"); }
-            "transform.position.x" => { let _ = layer.remove_property_link("pos_x"); }
-            "transform.position.y" => { let _ = layer.remove_property_link("pos_y"); }
-            "transform.scale.x" => { let _ = layer.remove_property_link("scale_x"); }
-            "transform.scale.y" => { let _ = layer.remove_property_link("scale_y"); }
-            "transform.rotation" => { let _ = layer.remove_property_link("rotation"); }
+            "anchor_x" => {
+                let _ = layer.remove_property_link("transform.anchor_point.x");
+            }
+            "anchor_y" => {
+                let _ = layer.remove_property_link("transform.anchor_point.y");
+            }
+            "pos_x" => {
+                let _ = layer.remove_property_link("transform.position.x");
+            }
+            "pos_y" => {
+                let _ = layer.remove_property_link("transform.position.y");
+            }
+            "scale_x" => {
+                let _ = layer.remove_property_link("transform.scale.x");
+            }
+            "scale_y" => {
+                let _ = layer.remove_property_link("transform.scale.y");
+            }
+            "rotation" => {
+                let _ = layer.remove_property_link("transform.rotation");
+            }
+            "transform.anchor_point.x" => {
+                let _ = layer.remove_property_link("anchor_x");
+            }
+            "transform.anchor_point.y" => {
+                let _ = layer.remove_property_link("anchor_y");
+            }
+            "transform.position.x" => {
+                let _ = layer.remove_property_link("pos_x");
+            }
+            "transform.position.y" => {
+                let _ = layer.remove_property_link("pos_y");
+            }
+            "transform.scale.x" => {
+                let _ = layer.remove_property_link("scale_x");
+            }
+            "transform.scale.y" => {
+                let _ = layer.remove_property_link("scale_y");
+            }
+            "transform.rotation" => {
+                let _ = layer.remove_property_link("rotation");
+            }
             _ => {}
         }
 
@@ -8528,49 +9459,76 @@ impl EditorState {
                 layer.opacity.clear_keyframes();
             }
             "text.font_size" | "font_size" => {
-                if let LayerSource::Text { ref mut font_size, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut font_size, ..
+                } = layer.source
+                {
                     font_size.reset();
                     font_size.clear_keyframes();
                 }
             }
             "text.tracking" | "tracking" => {
-                if let LayerSource::Text { ref mut tracking, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut tracking, ..
+                } = layer.source
+                {
                     tracking.reset();
                     tracking.clear_keyframes();
                 }
             }
             "text.leading" | "leading" => {
-                if let LayerSource::Text { ref mut leading, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut leading, ..
+                } = layer.source
+                {
                     leading.reset();
                     leading.clear_keyframes();
                 }
             }
             "text.stroke_width" | "stroke_width" => {
-                if let LayerSource::Text { ref mut stroke_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_width,
+                    ..
+                } = layer.source
+                {
                     stroke_width.reset();
                     stroke_width.clear_keyframes();
                 }
             }
             "text.baseline_shift" | "baseline_shift" => {
-                if let LayerSource::Text { ref mut baseline_shift, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut baseline_shift,
+                    ..
+                } = layer.source
+                {
                     baseline_shift.reset();
                     baseline_shift.clear_keyframes();
                 }
             }
             "text.box_width" | "box_width" => {
-                if let LayerSource::Text { ref mut box_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut box_width, ..
+                } = layer.source
+                {
                     box_width.reset();
                     box_width.clear_keyframes();
                 }
             }
             "text.fill_color" | "fill_color" => {
-                if let LayerSource::Text { ref mut fill_color, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut fill_color, ..
+                } = layer.source
+                {
                     fill_color.reset();
                     fill_color.clear_keyframes();
                 }
             }
             "text.stroke_color" => {
-                if let LayerSource::Text { ref mut stroke_color, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_color,
+                    ..
+                } = layer.source
+                {
                     stroke_color.reset();
                     stroke_color.clear_keyframes();
                 }
@@ -8593,56 +9551,102 @@ impl EditorState {
                 }
             }
             "solid.gradient" => {
-                if let LayerSource::Solid { ref mut fill_gradient, .. } = layer.source {
+                if let LayerSource::Solid {
+                    ref mut fill_gradient,
+                    ..
+                } = layer.source
+                {
                     *fill_gradient = None;
                 }
             }
             "shape.gradient" => {
                 if let LayerSource::Shape { ref mut shape_type } = layer.source {
                     let slot = match shape_type {
-                        ShapeType::Rectangle { ref mut fill_gradient, .. }
-                        | ShapeType::Ellipse { ref mut fill_gradient, .. }
-                        | ShapeType::Path { ref mut fill_gradient, .. } => fill_gradient,
+                        ShapeType::Rectangle {
+                            ref mut fill_gradient,
+                            ..
+                        }
+                        | ShapeType::Ellipse {
+                            ref mut fill_gradient,
+                            ..
+                        }
+                        | ShapeType::Path {
+                            ref mut fill_gradient,
+                            ..
+                        } => fill_gradient,
                     };
                     *slot = None;
                 }
             }
             "text.fill_gradient" => {
-                if let LayerSource::Text { ref mut fill_gradient, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut fill_gradient,
+                    ..
+                } = layer.source
+                {
                     *fill_gradient = None;
                 }
             }
             "text.stroke_gradient" => {
-                if let LayerSource::Text { ref mut stroke_gradient, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_gradient,
+                    ..
+                } = layer.source
+                {
                     *stroke_gradient = None;
                 }
             }
             "shape.rect_width" | "rect_width" | "width" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut width, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { ref mut width, .. },
+                } = layer.source
+                {
                     width.reset();
                     width.clear_keyframes();
                 }
             }
             "shape.rect_height" | "rect_height" | "height" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut height, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type: project::ShapeType::Rectangle { ref mut height, .. },
+                } = layer.source
+                {
                     height.reset();
                     height.clear_keyframes();
                 }
             }
             "shape.corner_radius" | "corner_radius" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref mut corner_radius, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Rectangle {
+                            ref mut corner_radius,
+                            ..
+                        },
+                } = layer.source
+                {
                     corner_radius.reset();
                     corner_radius.clear_keyframes();
                 }
             }
             "shape.ellipse_rx" | "radius_x" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref mut radius_x, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Ellipse {
+                            ref mut radius_x, ..
+                        },
+                } = layer.source
+                {
                     radius_x.reset();
                     radius_x.clear_keyframes();
                 }
             }
             "shape.ellipse_ry" | "radius_y" => {
-                if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref mut radius_y, .. } } = layer.source {
+                if let LayerSource::Shape {
+                    shape_type:
+                        project::ShapeType::Ellipse {
+                            ref mut radius_y, ..
+                        },
+                } = layer.source
+                {
                     radius_y.reset();
                     radius_y.clear_keyframes();
                 }
@@ -8691,7 +9695,10 @@ impl EditorState {
             .map(|l| l.name.clone())
             .unwrap_or_else(|| "Layer".to_string());
         self.copied_property_link = Some((layer_id.to_string(), prop_path.to_string()));
-        self.property_link_toast = Some(format!("Copied with Property Links: {} · {}", layer_name, prop_path));
+        self.property_link_toast = Some(format!(
+            "Copied with Property Links: {} · {}",
+            layer_name, prop_path
+        ));
     }
 
     /// Paste the copied property link to target property on target layer.
@@ -8722,7 +9729,10 @@ impl EditorState {
 
         // Bind the property link on the target layer (canonicalized so
         // scrub-keyed aliases resolve to the same binding everwhere).
-        layer.set_property_link(Self::canonical_modifier_path(target_prop_path), project::PropertyLink::new(&src_lid, &src_prop));
+        layer.set_property_link(
+            Self::canonical_modifier_path(target_prop_path),
+            project::PropertyLink::new(&src_lid, &src_prop),
+        );
 
         match target_prop_path {
             "transform.anchor_point.x" | "anchor_x" => {
@@ -8732,7 +9742,10 @@ impl EditorState {
                 layer.transform.anchor_point.value_mut().y = src_val;
             }
             "transform.anchor_point" => {
-                layer.transform.anchor_point.set_value(Vec2::new(src_val, src_val));
+                layer
+                    .transform
+                    .anchor_point
+                    .set_value(Vec2::new(src_val, src_val));
             }
             "transform.position.x" | "pos_x" => {
                 layer.transform.position.value_mut().x = src_val;
@@ -8741,7 +9754,10 @@ impl EditorState {
                 layer.transform.position.value_mut().y = src_val;
             }
             "transform.position" => {
-                layer.transform.position.set_value(Vec2::new(src_val, src_val));
+                layer
+                    .transform
+                    .position
+                    .set_value(Vec2::new(src_val, src_val));
             }
             "transform.scale.x" | "scale_x" => {
                 layer.transform.scale.value_mut().x = src_val;
@@ -8759,32 +9775,52 @@ impl EditorState {
                 layer.opacity.set_value(src_val);
             }
             "text.font_size" | "font_size" => {
-                if let LayerSource::Text { ref mut font_size, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut font_size, ..
+                } = layer.source
+                {
                     font_size.set_value(src_val);
                 }
             }
             "text.tracking" | "tracking" => {
-                if let LayerSource::Text { ref mut tracking, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut tracking, ..
+                } = layer.source
+                {
                     tracking.set_value(src_val);
                 }
             }
             "text.leading" | "leading" => {
-                if let LayerSource::Text { ref mut leading, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut leading, ..
+                } = layer.source
+                {
                     leading.set_value(src_val);
                 }
             }
             "text.stroke_width" | "stroke_width" => {
-                if let LayerSource::Text { ref mut stroke_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut stroke_width,
+                    ..
+                } = layer.source
+                {
                     stroke_width.set_value(src_val);
                 }
             }
             "text.baseline_shift" | "baseline_shift" => {
-                if let LayerSource::Text { ref mut baseline_shift, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut baseline_shift,
+                    ..
+                } = layer.source
+                {
                     baseline_shift.set_value(src_val);
                 }
             }
             "text.box_width" | "box_width" => {
-                if let LayerSource::Text { ref mut box_width, .. } = layer.source {
+                if let LayerSource::Text {
+                    ref mut box_width, ..
+                } = layer.source
+                {
                     box_width.set_value(src_val);
                 }
             }
@@ -8825,20 +9861,48 @@ impl EditorState {
                 let _ = layer.remove_property_link(prop_path);
                 let _ = layer.remove_property_link(&Self::canonical_modifier_path(prop_path));
                 match prop_path {
-                    "anchor_x" => { let _ = layer.remove_property_link("transform.anchor_point.x"); }
-                    "anchor_y" => { let _ = layer.remove_property_link("transform.anchor_point.y"); }
-                    "pos_x" => { let _ = layer.remove_property_link("transform.position.x"); }
-                    "pos_y" => { let _ = layer.remove_property_link("transform.position.y"); }
-                    "scale_x" => { let _ = layer.remove_property_link("transform.scale.x"); }
-                    "scale_y" => { let _ = layer.remove_property_link("transform.scale.y"); }
-                    "rotation" => { let _ = layer.remove_property_link("transform.rotation"); }
-                    "transform.anchor_point.x" => { let _ = layer.remove_property_link("anchor_x"); }
-                    "transform.anchor_point.y" => { let _ = layer.remove_property_link("anchor_y"); }
-                    "transform.position.x" => { let _ = layer.remove_property_link("pos_x"); }
-                    "transform.position.y" => { let _ = layer.remove_property_link("pos_y"); }
-                    "transform.scale.x" => { let _ = layer.remove_property_link("scale_x"); }
-                    "transform.scale.y" => { let _ = layer.remove_property_link("scale_y"); }
-                    "transform.rotation" => { let _ = layer.remove_property_link("rotation"); }
+                    "anchor_x" => {
+                        let _ = layer.remove_property_link("transform.anchor_point.x");
+                    }
+                    "anchor_y" => {
+                        let _ = layer.remove_property_link("transform.anchor_point.y");
+                    }
+                    "pos_x" => {
+                        let _ = layer.remove_property_link("transform.position.x");
+                    }
+                    "pos_y" => {
+                        let _ = layer.remove_property_link("transform.position.y");
+                    }
+                    "scale_x" => {
+                        let _ = layer.remove_property_link("transform.scale.x");
+                    }
+                    "scale_y" => {
+                        let _ = layer.remove_property_link("transform.scale.y");
+                    }
+                    "rotation" => {
+                        let _ = layer.remove_property_link("transform.rotation");
+                    }
+                    "transform.anchor_point.x" => {
+                        let _ = layer.remove_property_link("anchor_x");
+                    }
+                    "transform.anchor_point.y" => {
+                        let _ = layer.remove_property_link("anchor_y");
+                    }
+                    "transform.position.x" => {
+                        let _ = layer.remove_property_link("pos_x");
+                    }
+                    "transform.position.y" => {
+                        let _ = layer.remove_property_link("pos_y");
+                    }
+                    "transform.scale.x" => {
+                        let _ = layer.remove_property_link("scale_x");
+                    }
+                    "transform.scale.y" => {
+                        let _ = layer.remove_property_link("scale_y");
+                    }
+                    "transform.rotation" => {
+                        let _ = layer.remove_property_link("rotation");
+                    }
                     _ => {}
                 }
             }
@@ -8864,25 +9928,52 @@ impl EditorState {
         match prop_path {
             "anchor_x" => layer.is_property_linked("transform.anchor_point.x"),
             "anchor_y" => layer.is_property_linked("transform.anchor_point.y"),
-            "pos_x" => layer.is_property_linked("transform.position.x") || layer.is_property_linked("transform.position"),
-            "pos_y" => layer.is_property_linked("transform.position.y") || layer.is_property_linked("transform.position"),
-            "scale_x" => layer.is_property_linked("transform.scale.x") || layer.is_property_linked("transform.scale"),
-            "scale_y" => layer.is_property_linked("transform.scale.y") || layer.is_property_linked("transform.scale"),
-            "scale_u" => layer.is_property_linked("transform.scale.x") || layer.is_property_linked("transform.scale"),
+            "pos_x" => {
+                layer.is_property_linked("transform.position.x")
+                    || layer.is_property_linked("transform.position")
+            }
+            "pos_y" => {
+                layer.is_property_linked("transform.position.y")
+                    || layer.is_property_linked("transform.position")
+            }
+            "scale_x" => {
+                layer.is_property_linked("transform.scale.x")
+                    || layer.is_property_linked("transform.scale")
+            }
+            "scale_y" => {
+                layer.is_property_linked("transform.scale.y")
+                    || layer.is_property_linked("transform.scale")
+            }
+            "scale_u" => {
+                layer.is_property_linked("transform.scale.x")
+                    || layer.is_property_linked("transform.scale")
+            }
             "rotation" => layer.is_property_linked("transform.rotation"),
             "transform.anchor_point.x" => layer.is_property_linked("anchor_x"),
             "transform.anchor_point.y" => layer.is_property_linked("anchor_y"),
-            "transform.position.x" => layer.is_property_linked("pos_x") || layer.is_property_linked("transform.position"),
-            "transform.position.y" => layer.is_property_linked("pos_y") || layer.is_property_linked("transform.position"),
-            "transform.scale.x" => layer.is_property_linked("scale_x") || layer.is_property_linked("transform.scale"),
-            "transform.scale.y" => layer.is_property_linked("scale_y") || layer.is_property_linked("transform.scale"),
+            "transform.position.x" => {
+                layer.is_property_linked("pos_x") || layer.is_property_linked("transform.position")
+            }
+            "transform.position.y" => {
+                layer.is_property_linked("pos_y") || layer.is_property_linked("transform.position")
+            }
+            "transform.scale.x" => {
+                layer.is_property_linked("scale_x") || layer.is_property_linked("transform.scale")
+            }
+            "transform.scale.y" => {
+                layer.is_property_linked("scale_y") || layer.is_property_linked("transform.scale")
+            }
             "transform.rotation" => layer.is_property_linked("rotation"),
             _ => false,
         }
     }
 
     /// Retrieve the property link attached to a layer's property, checking aliases.
-    pub fn get_layer_property_link(&self, layer_id: &str, prop_path: &str) -> Option<project::PropertyLink> {
+    pub fn get_layer_property_link(
+        &self,
+        layer_id: &str,
+        prop_path: &str,
+    ) -> Option<project::PropertyLink> {
         let comp = self.active_composition()?;
         let layer = comp.get_layer(layer_id)?;
         if let Some(link) = layer.get_property_link(prop_path) {
@@ -8942,7 +10033,10 @@ impl EditorState {
         visited: &std::collections::HashSet<(String, String)>,
     ) -> Vec2 {
         let tc = self.clock.timecode();
-        let Some(layer) = self.active_composition().and_then(|c| c.get_layer(layer_id)) else {
+        let Some(layer) = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+        else {
             return base;
         };
         let Some(mg) = layer.get_modifier_graph(whole_path) else {
@@ -8990,7 +10084,11 @@ impl EditorState {
                 })
                 .unwrap_or(Vec2::ZERO);
             let v = self.fold_whole_path_graph(layer_id, whole, raw, visited);
-            if prop_path.ends_with(".x") { v.x } else { v.y }
+            if prop_path.ends_with(".x") {
+                v.x
+            } else {
+                v.y
+            }
         } else {
             self.get_layer_property_base_value(layer_id, prop_path)
         };
@@ -9101,9 +10199,11 @@ impl EditorState {
     /// Delete all keyframes on any layer in the active composition referencing this asset.
     pub fn delete_all_keyframes_for_asset(&mut self, asset_id: &str) {
         let matching_layer_ids: Vec<String> = if let Some(comp) = self.active_composition() {
-            comp.layers.iter().filter_map(|l| {
-                match &l.source {
-                    LayerSource::Image { asset_id: aid } | LayerSource::Video { asset_id: aid, .. } => {
+            comp.layers
+                .iter()
+                .filter_map(|l| match &l.source {
+                    LayerSource::Image { asset_id: aid }
+                    | LayerSource::Video { asset_id: aid, .. } => {
                         if aid == asset_id || l.name == asset_id || l.id == asset_id {
                             Some(l.id.clone())
                         } else {
@@ -9117,8 +10217,8 @@ impl EditorState {
                             None
                         }
                     }
-                }
-            }).collect()
+                })
+                .collect()
         } else {
             Vec::new()
         };
@@ -9146,55 +10246,89 @@ impl EditorState {
                 None => return,
             };
             match prop_path {
-                "transform.anchor_point" => layer.transform.anchor_point.previous_keyframe_time(&current_tc),
-                "transform.position" => layer.transform.position.previous_keyframe_time(&current_tc),
+                "transform.anchor_point" => layer
+                    .transform
+                    .anchor_point
+                    .previous_keyframe_time(&current_tc),
+                "transform.position" => {
+                    layer.transform.position.previous_keyframe_time(&current_tc)
+                }
                 "transform.scale" => layer.transform.scale.previous_keyframe_time(&current_tc),
-                "transform.rotation" => layer.transform.rotation.previous_keyframe_time(&current_tc),
+                "transform.rotation" => {
+                    layer.transform.rotation.previous_keyframe_time(&current_tc)
+                }
                 "opacity" => layer.opacity.previous_keyframe_time(&current_tc),
                 "text.font_size" => {
                     if let LayerSource::Text { ref font_size, .. } = layer.source {
                         font_size.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.tracking" => {
                     if let LayerSource::Text { ref tracking, .. } = layer.source {
                         tracking.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.leading" => {
                     if let LayerSource::Text { ref leading, .. } = layer.source {
                         leading.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_width" => {
-                    if let LayerSource::Text { ref stroke_width, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref stroke_width, ..
+                    } = layer.source
+                    {
                         stroke_width.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.baseline_shift" => {
-                    if let LayerSource::Text { ref baseline_shift, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref baseline_shift, ..
+                    } = layer.source
+                    {
                         baseline_shift.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.box_width" => {
                     if let LayerSource::Text { ref box_width, .. } = layer.source {
                         box_width.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.fill_color" => {
                     if let LayerSource::Text { ref fill_color, .. } = layer.source {
                         fill_color.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_color" => {
-                    if let LayerSource::Text { ref stroke_color, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref stroke_color, ..
+                    } = layer.source
+                    {
                         stroke_color.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "solid.color" => {
                     if let LayerSource::Solid { ref color, .. } = layer.source {
                         color.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.fill" => {
                     if let LayerSource::Shape { ref shape_type } = layer.source {
@@ -9204,57 +10338,118 @@ impl EditorState {
                             | ShapeType::Path { ref fill, .. } => fill,
                         };
                         fill.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "solid.gradient" => {
-                    if let LayerSource::Solid { ref fill_gradient, .. } = layer.source {
-                        fill_gradient.as_ref().and_then(|p| p.previous_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Solid {
+                        ref fill_gradient, ..
+                    } = layer.source
+                    {
+                        fill_gradient
+                            .as_ref()
+                            .and_then(|p| p.previous_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "shape.gradient" => {
                     if let LayerSource::Shape { ref shape_type } = layer.source {
                         let slot = match shape_type {
-                            ShapeType::Rectangle { ref fill_gradient, .. }
-                            | ShapeType::Ellipse { ref fill_gradient, .. }
-                            | ShapeType::Path { ref fill_gradient, .. } => fill_gradient,
+                            ShapeType::Rectangle {
+                                ref fill_gradient, ..
+                            }
+                            | ShapeType::Ellipse {
+                                ref fill_gradient, ..
+                            }
+                            | ShapeType::Path {
+                                ref fill_gradient, ..
+                            } => fill_gradient,
                         };
-                        slot.as_ref().and_then(|p| p.previous_keyframe_time(&current_tc))
-                    } else { None }
+                        slot.as_ref()
+                            .and_then(|p| p.previous_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "text.fill_gradient" => {
-                    if let LayerSource::Text { ref fill_gradient, .. } = layer.source {
-                        fill_gradient.as_ref().and_then(|p| p.previous_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Text {
+                        ref fill_gradient, ..
+                    } = layer.source
+                    {
+                        fill_gradient
+                            .as_ref()
+                            .and_then(|p| p.previous_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_gradient" => {
-                    if let LayerSource::Text { ref stroke_gradient, .. } = layer.source {
-                        stroke_gradient.as_ref().and_then(|p| p.previous_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Text {
+                        ref stroke_gradient,
+                        ..
+                    } = layer.source
+                    {
+                        stroke_gradient
+                            .as_ref()
+                            .and_then(|p| p.previous_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "shape.rect_width" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref width, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Rectangle { ref width, .. },
+                    } = layer.source
+                    {
                         width.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.rect_height" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref height, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Rectangle { ref height, .. },
+                    } = layer.source
+                    {
                         height.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.corner_radius" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref corner_radius, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type:
+                            project::ShapeType::Rectangle {
+                                ref corner_radius, ..
+                            },
+                    } = layer.source
+                    {
                         corner_radius.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.ellipse_rx" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_x, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Ellipse { ref radius_x, .. },
+                    } = layer.source
+                    {
                         radius_x.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.ellipse_ry" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_y, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Ellipse { ref radius_y, .. },
+                    } = layer.source
+                    {
                         radius_y.previous_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 _ => {
                     if let Some(rest) = prop_path.strip_prefix("effect:") {
@@ -9282,10 +10477,12 @@ impl EditorState {
                             let mask_id = parts[0];
                             let param_name = parts[1];
                             if param_name == "path" {
-                                layer.get_mask(mask_id)
+                                layer
+                                    .get_mask(mask_id)
                                     .and_then(|m| m.path.previous_keyframe_time(&current_tc))
                             } else {
-                                layer.get_mask(mask_id)
+                                layer
+                                    .get_mask(mask_id)
                                     .and_then(|m| m.get_param_property(param_name))
                                     .and_then(|prop| prop.previous_keyframe_time(&current_tc))
                             }
@@ -9317,7 +10514,9 @@ impl EditorState {
                 None => return,
             };
             match prop_path {
-                "transform.anchor_point" => layer.transform.anchor_point.next_keyframe_time(&current_tc),
+                "transform.anchor_point" => {
+                    layer.transform.anchor_point.next_keyframe_time(&current_tc)
+                }
                 "transform.position" => layer.transform.position.next_keyframe_time(&current_tc),
                 "transform.scale" => layer.transform.scale.next_keyframe_time(&current_tc),
                 "transform.rotation" => layer.transform.rotation.next_keyframe_time(&current_tc),
@@ -9325,47 +10524,74 @@ impl EditorState {
                 "text.font_size" => {
                     if let LayerSource::Text { ref font_size, .. } = layer.source {
                         font_size.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.tracking" => {
                     if let LayerSource::Text { ref tracking, .. } = layer.source {
                         tracking.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.leading" => {
                     if let LayerSource::Text { ref leading, .. } = layer.source {
                         leading.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_width" => {
-                    if let LayerSource::Text { ref stroke_width, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref stroke_width, ..
+                    } = layer.source
+                    {
                         stroke_width.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.baseline_shift" => {
-                    if let LayerSource::Text { ref baseline_shift, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref baseline_shift, ..
+                    } = layer.source
+                    {
                         baseline_shift.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.box_width" => {
                     if let LayerSource::Text { ref box_width, .. } = layer.source {
                         box_width.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.fill_color" => {
                     if let LayerSource::Text { ref fill_color, .. } = layer.source {
                         fill_color.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_color" => {
-                    if let LayerSource::Text { ref stroke_color, .. } = layer.source {
+                    if let LayerSource::Text {
+                        ref stroke_color, ..
+                    } = layer.source
+                    {
                         stroke_color.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "solid.color" => {
                     if let LayerSource::Solid { ref color, .. } = layer.source {
                         color.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.fill" => {
                     if let LayerSource::Shape { ref shape_type } = layer.source {
@@ -9375,57 +10601,118 @@ impl EditorState {
                             | ShapeType::Path { ref fill, .. } => fill,
                         };
                         fill.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "solid.gradient" => {
-                    if let LayerSource::Solid { ref fill_gradient, .. } = layer.source {
-                        fill_gradient.as_ref().and_then(|p| p.next_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Solid {
+                        ref fill_gradient, ..
+                    } = layer.source
+                    {
+                        fill_gradient
+                            .as_ref()
+                            .and_then(|p| p.next_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "shape.gradient" => {
                     if let LayerSource::Shape { ref shape_type } = layer.source {
                         let slot = match shape_type {
-                            ShapeType::Rectangle { ref fill_gradient, .. }
-                            | ShapeType::Ellipse { ref fill_gradient, .. }
-                            | ShapeType::Path { ref fill_gradient, .. } => fill_gradient,
+                            ShapeType::Rectangle {
+                                ref fill_gradient, ..
+                            }
+                            | ShapeType::Ellipse {
+                                ref fill_gradient, ..
+                            }
+                            | ShapeType::Path {
+                                ref fill_gradient, ..
+                            } => fill_gradient,
                         };
-                        slot.as_ref().and_then(|p| p.next_keyframe_time(&current_tc))
-                    } else { None }
+                        slot.as_ref()
+                            .and_then(|p| p.next_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "text.fill_gradient" => {
-                    if let LayerSource::Text { ref fill_gradient, .. } = layer.source {
-                        fill_gradient.as_ref().and_then(|p| p.next_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Text {
+                        ref fill_gradient, ..
+                    } = layer.source
+                    {
+                        fill_gradient
+                            .as_ref()
+                            .and_then(|p| p.next_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "text.stroke_gradient" => {
-                    if let LayerSource::Text { ref stroke_gradient, .. } = layer.source {
-                        stroke_gradient.as_ref().and_then(|p| p.next_keyframe_time(&current_tc))
-                    } else { None }
+                    if let LayerSource::Text {
+                        ref stroke_gradient,
+                        ..
+                    } = layer.source
+                    {
+                        stroke_gradient
+                            .as_ref()
+                            .and_then(|p| p.next_keyframe_time(&current_tc))
+                    } else {
+                        None
+                    }
                 }
                 "shape.rect_width" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref width, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Rectangle { ref width, .. },
+                    } = layer.source
+                    {
                         width.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.rect_height" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref height, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Rectangle { ref height, .. },
+                    } = layer.source
+                    {
                         height.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.corner_radius" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref corner_radius, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type:
+                            project::ShapeType::Rectangle {
+                                ref corner_radius, ..
+                            },
+                    } = layer.source
+                    {
                         corner_radius.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.ellipse_rx" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_x, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Ellipse { ref radius_x, .. },
+                    } = layer.source
+                    {
                         radius_x.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 "shape.ellipse_ry" => {
-                    if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_y, .. } } = layer.source {
+                    if let LayerSource::Shape {
+                        shape_type: project::ShapeType::Ellipse { ref radius_y, .. },
+                    } = layer.source
+                    {
                         radius_y.next_keyframe_time(&current_tc)
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 _ => {
                     if let Some(rest) = prop_path.strip_prefix("effect:") {
@@ -9453,10 +10740,12 @@ impl EditorState {
                             let mask_id = parts[0];
                             let param_name = parts[1];
                             if param_name == "path" {
-                                layer.get_mask(mask_id)
+                                layer
+                                    .get_mask(mask_id)
                                     .and_then(|m| m.path.next_keyframe_time(&current_tc))
                             } else {
-                                layer.get_mask(mask_id)
+                                layer
+                                    .get_mask(mask_id)
                                     .and_then(|m| m.get_param_property(param_name))
                                     .and_then(|prop| prop.next_keyframe_time(&current_tc))
                             }
@@ -9514,7 +10803,12 @@ impl EditorState {
 
     /// Apply an easing preset (Linear, Ease In, Ease Out, Easy Ease, Hold) to all keyframes
     /// of the specified property path on the layer.
-    pub fn set_layer_property_easing(&mut self, layer_id: &str, prop_path: &str, easing: EasingPreset) {
+    pub fn set_layer_property_easing(
+        &mut self,
+        layer_id: &str,
+        prop_path: &str,
+        easing: EasingPreset,
+    ) {
         self.checkpoint();
         let comp = match self.active_composition_mut() {
             Some(c) => c,
@@ -9525,7 +10819,9 @@ impl EditorState {
             None => return,
         };
         match prop_path {
-            "transform.anchor_point" => apply_easing_to_prop(&mut layer.transform.anchor_point, easing),
+            "transform.anchor_point" => {
+                apply_easing_to_prop(&mut layer.transform.anchor_point, easing)
+            }
             "transform.position" | "transform.position.x" | "transform.position.y" => {
                 apply_easing_to_prop(&mut layer.transform.position, easing)
             }
@@ -9550,7 +10846,11 @@ impl EditorState {
     }
 
     /// Return normalized keyframe points `(time_ratio, scalar_value, interpolation)` for the spline graph.
-    pub fn get_spline_keyframe_points(&self, layer_id: &str, prop_path: &str) -> Vec<(f32, f32, project::KeyframeInterpolation)> {
+    pub fn get_spline_keyframe_points(
+        &self,
+        layer_id: &str,
+        prop_path: &str,
+    ) -> Vec<(f32, f32, project::KeyframeInterpolation)> {
         let comp = match self.active_composition() {
             Some(c) => c,
             None => return Vec::new(),
@@ -9604,7 +10904,12 @@ impl EditorState {
     }
 
     /// Evaluates `sample_count` curve samples across composition duration for spline graph plotting.
-    pub fn get_spline_curve_samples(&self, layer_id: &str, prop_path: &str, sample_count: usize) -> Vec<(f32, f32)> {
+    pub fn get_spline_curve_samples(
+        &self,
+        layer_id: &str,
+        prop_path: &str,
+        sample_count: usize,
+    ) -> Vec<(f32, f32)> {
         let comp = match self.active_composition() {
             Some(c) => c,
             None => return Vec::new(),
@@ -9623,21 +10928,13 @@ impl EditorState {
                 "transform.position" | "transform.position.x" => {
                     layer.transform.position.evaluate_at_seconds(time_sec).x
                 }
-                "transform.position.y" => {
-                    layer.transform.position.evaluate_at_seconds(time_sec).y
-                }
-                "transform.rotation" => {
-                    layer.transform.rotation.evaluate_at_seconds(time_sec)
-                }
+                "transform.position.y" => layer.transform.position.evaluate_at_seconds(time_sec).y,
+                "transform.rotation" => layer.transform.rotation.evaluate_at_seconds(time_sec),
                 "transform.scale" | "transform.scale.x" => {
                     layer.transform.scale.evaluate_at_seconds(time_sec).x
                 }
-                "transform.scale.y" => {
-                    layer.transform.scale.evaluate_at_seconds(time_sec).y
-                }
-                "opacity" => {
-                    layer.opacity.evaluate_at_seconds(time_sec)
-                }
+                "transform.scale.y" => layer.transform.scale.evaluate_at_seconds(time_sec).y,
+                "opacity" => layer.opacity.evaluate_at_seconds(time_sec),
                 _ => 0.0,
             };
             curve.push((frac as f32, val));
@@ -9691,7 +10988,14 @@ impl EditorState {
             id = format!("comp_{counter}");
         }
         let duration = project::TimeCode::from_frames(frames, fps);
-        let comp = project::Composition::new(&id, name, width.clamp(320, 7680), height.clamp(240, 4320), fps, duration);
+        let comp = project::Composition::new(
+            &id,
+            name,
+            width.clamp(320, 7680),
+            height.clamp(240, 4320),
+            fps,
+            duration,
+        );
         let _ = self.project.add_composition(comp);
         self.active_comp_id = id.clone();
         self.selected_layer_id = None;
@@ -9736,7 +11040,12 @@ impl EditorState {
     }
 
     /// Set track matte mode and optional target matte layer ID on the specified layer.
-    pub fn set_layer_track_matte(&mut self, layer_id: &str, mode: TrackMatteMode, target_id: Option<String>) {
+    pub fn set_layer_track_matte(
+        &mut self,
+        layer_id: &str,
+        mode: TrackMatteMode,
+        target_id: Option<String>,
+    ) {
         self.checkpoint();
         if let Some(comp) = self.active_composition_mut() {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
@@ -9795,16 +11104,15 @@ impl EditorState {
             None => Some(AffineTransform2D::IDENTITY),
         };
         let compensated = match (child_world, new_parent_world) {
-            (Some(cw), Some(pw)) => {
-                pw.inverse().and_then(|inv_pw| {
-                    let new_local = if parent_id.is_some() { inv_pw * cw } else { cw };
-                    let anchor = self.active_composition()
-                        .and_then(|c| c.get_layer(layer_id))
-                        .map(|l| *l.transform.anchor_point.value())
-                        .unwrap_or(Vec2::ZERO);
-                    AffineTransform2D::decompose_components(new_local, anchor)
-                })
-            }
+            (Some(cw), Some(pw)) => pw.inverse().and_then(|inv_pw| {
+                let new_local = if parent_id.is_some() { inv_pw * cw } else { cw };
+                let anchor = self
+                    .active_composition()
+                    .and_then(|c| c.get_layer(layer_id))
+                    .map(|l| *l.transform.anchor_point.value())
+                    .unwrap_or(Vec2::ZERO);
+                AffineTransform2D::decompose_components(new_local, anchor)
+            }),
             _ => None,
         };
 
@@ -9853,8 +11161,7 @@ impl EditorState {
         }
         let mut world = AffineTransform2D::IDENTITY;
         for (anchor, pos, scale, rot) in chain.iter().rev() {
-            let local =
-                AffineTransform2D::from_transform_components(*pos, *scale, *rot, *anchor);
+            let local = AffineTransform2D::from_transform_components(*pos, *scale, *rot, *anchor);
             world *= local;
         }
         Some(world)
@@ -9977,7 +11284,10 @@ impl EditorState {
         // center like every other new layer (mirrors the viewer estimate).
         let est_w = (text.chars().count().max(1) as f32 * font_size * 0.6 + 40.0).max(100.0);
         let est_h: f32 = (font_size * 1.4 + 20.0).max(40.0);
-        layer.transform.anchor_point.set_value(Vec2::new(est_w / 2.0, est_h / 2.0));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(est_w / 2.0, est_h / 2.0));
 
         let comp_mut = self
             .active_composition_mut()
@@ -10047,7 +11357,10 @@ impl EditorState {
 
         let target_pos = pos.unwrap_or(Vec2::ZERO);
         layer.transform.position.set_value(target_pos);
-        layer.transform.anchor_point.set_value(Vec2::new(width / 2.0, height / 2.0));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(width / 2.0, height / 2.0));
 
         let comp_mut = self
             .active_composition_mut()
@@ -10116,7 +11429,10 @@ impl EditorState {
 
         let target_pos = pos.unwrap_or(Vec2::ZERO);
         layer.transform.position.set_value(target_pos);
-        layer.transform.anchor_point.set_value(Vec2::new(radius_x, radius_y));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(radius_x, radius_y));
 
         let comp_mut = self
             .active_composition_mut()
@@ -10208,11 +11524,7 @@ impl EditorState {
     /// 4. otherwise → new Path layer.
     ///
     /// Returns the affected layer id.
-    pub fn pen_press_at(
-        &mut self,
-        point: Vec2,
-        picked: Option<String>,
-    ) -> Result<String, String> {
+    pub fn pen_press_at(&mut self, point: Vec2, picked: Option<String>) -> Result<String, String> {
         self.checkpoint();
 
         // 1. Mask editing wins while armed and valid.
@@ -10297,9 +11609,17 @@ impl EditorState {
         }
 
         // 3. Ignore background solid as a hit-test target for mask creation
-        let is_bg = picked.as_deref().map(|id| {
-            id == "layer_bg" || self.active_composition().and_then(|c| c.get_layer(id)).map(|l| l.name.to_lowercase().contains("background")).unwrap_or(false)
-        }).unwrap_or(false);
+        let is_bg = picked
+            .as_deref()
+            .map(|id| {
+                id == "layer_bg"
+                    || self
+                        .active_composition()
+                        .and_then(|c| c.get_layer(id))
+                        .map(|l| l.name.to_lowercase().contains("background"))
+                        .unwrap_or(false)
+            })
+            .unwrap_or(false);
         let picked = if is_bg { None } else { picked };
 
         // 4. Route by picked layer under the cursor
@@ -10307,10 +11627,17 @@ impl EditorState {
             let (is_path_shape, is_text) = self
                 .active_composition()
                 .and_then(|c| c.get_layer(&pid))
-                .map(|l| (
-                    matches!(&l.source, LayerSource::Shape { shape_type: ShapeType::Path { .. } }),
-                    matches!(&l.source, LayerSource::Text { .. }),
-                ))
+                .map(|l| {
+                    (
+                        matches!(
+                            &l.source,
+                            LayerSource::Shape {
+                                shape_type: ShapeType::Path { .. }
+                            }
+                        ),
+                        matches!(&l.source, LayerSource::Text { .. }),
+                    )
+                })
                 .unwrap_or((false, false));
 
             let local = self.comp_to_layer_local(&pid, point).unwrap_or(point);
@@ -10354,7 +11681,9 @@ impl EditorState {
                     .ok_or_else(|| format!("Layer {pid} not found"))?;
 
                 // If layer already has an unclosed mask, continue drawing on it:
-                if let Some(unclosed_m) = layer.masks.iter_mut().rev().find(|m| !m.path.value.closed) {
+                if let Some(unclosed_m) =
+                    layer.masks.iter_mut().rev().find(|m| !m.path.value.closed)
+                {
                     let mid = unclosed_m.id.clone();
                     if unclosed_m.path.value.points.len() >= 3 {
                         let first_p = unclosed_m.path.value.points[0].pos;
@@ -10443,11 +11772,7 @@ impl EditorState {
 
     /// Text-tool press: select the topmost text layer under the cursor for
     /// in-Properties editing, else create a new text layer at the point.
-    pub fn text_press_at(
-        &mut self,
-        point: Vec2,
-        picked: Option<String>,
-    ) -> Result<String, String> {
+    pub fn text_press_at(&mut self, point: Vec2, picked: Option<String>) -> Result<String, String> {
         if let Some(pid) = picked {
             let is_text = self
                 .active_composition()
@@ -10577,7 +11902,13 @@ impl EditorState {
                 }
             }
             LayerSource::Video { .. } => (1920.0, 1080.0),
-            LayerSource::Text { font_size, text, box_width, box_height, .. } => {
+            LayerSource::Text {
+                font_size,
+                text,
+                box_width,
+                box_height,
+                ..
+            } => {
                 let bw = box_width.value;
                 let bh = box_height.value;
                 if bw > 0.0 && bh > 0.0 {
@@ -10585,14 +11916,24 @@ impl EditorState {
                 } else {
                     let len = text.value.chars().count().max(1) as f32;
                     let fs = font_size.value;
-                    let est_w = if bw > 0.0 { bw } else { (len * fs * 0.6 + 40.0).max(100.0) };
-                    let est_h = if bh > 0.0 { bh } else { (fs * 1.4 + 20.0).max(40.0) };
+                    let est_w = if bw > 0.0 {
+                        bw
+                    } else {
+                        (len * fs * 0.6 + 40.0).max(100.0)
+                    };
+                    let est_h = if bh > 0.0 {
+                        bh
+                    } else {
+                        (fs * 1.4 + 20.0).max(40.0)
+                    };
                     (est_w, est_h)
                 }
             }
             LayerSource::Shape { shape_type } => match shape_type {
                 ShapeType::Rectangle { width, height, .. } => (width.value, height.value),
-                ShapeType::Ellipse { radius_x, radius_y, .. } => (radius_x.value * 2.0, radius_y.value * 2.0),
+                ShapeType::Ellipse {
+                    radius_x, radius_y, ..
+                } => (radius_x.value * 2.0, radius_y.value * 2.0),
                 ShapeType::Path { path_data, .. } => {
                     match project::Path::from_svg(path_data).frame(8.0) {
                         Some((origin, size)) => return origin + size * 0.5,
@@ -10670,7 +12011,11 @@ impl EditorState {
         match prop_path {
             "transform.anchor_point" => {
                 let prop = &mut layer.transform.anchor_point;
-                if let Some(idx) = prop.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                if let Some(idx) = prop
+                    .keyframes()
+                    .iter()
+                    .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                {
                     let mut kf = prop.keyframes()[idx].clone();
                     kf.time = new_tc;
                     prop.keyframes_mut().remove(idx);
@@ -10680,7 +12025,11 @@ impl EditorState {
             }
             "transform.position" => {
                 let prop = &mut layer.transform.position;
-                if let Some(idx) = prop.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                if let Some(idx) = prop
+                    .keyframes()
+                    .iter()
+                    .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                {
                     let mut kf = prop.keyframes()[idx].clone();
                     kf.time = new_tc;
                     prop.keyframes_mut().remove(idx);
@@ -10690,7 +12039,11 @@ impl EditorState {
             }
             "transform.scale" => {
                 let prop = &mut layer.transform.scale;
-                if let Some(idx) = prop.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                if let Some(idx) = prop
+                    .keyframes()
+                    .iter()
+                    .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                {
                     let mut kf = prop.keyframes()[idx].clone();
                     kf.time = new_tc;
                     prop.keyframes_mut().remove(idx);
@@ -10700,7 +12053,11 @@ impl EditorState {
             }
             "transform.rotation" => {
                 let prop = &mut layer.transform.rotation;
-                if let Some(idx) = prop.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                if let Some(idx) = prop
+                    .keyframes()
+                    .iter()
+                    .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                {
                     let mut kf = prop.keyframes()[idx].clone();
                     kf.time = new_tc;
                     prop.keyframes_mut().remove(idx);
@@ -10710,7 +12067,11 @@ impl EditorState {
             }
             "opacity" => {
                 let prop = &mut layer.opacity;
-                if let Some(idx) = prop.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                if let Some(idx) = prop
+                    .keyframes()
+                    .iter()
+                    .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                {
                     let mut kf = prop.keyframes()[idx].clone();
                     kf.time = new_tc;
                     prop.keyframes_mut().remove(idx);
@@ -10721,7 +12082,11 @@ impl EditorState {
             _ => {
                 let mut moved = false;
                 let _ = with_graph_scalar(layer, prop_path, |p| {
-                    if let Some(idx) = p.keyframes().iter().position(|k| (k.time_seconds() - from_time_s).abs() <= tol) {
+                    if let Some(idx) = p
+                        .keyframes()
+                        .iter()
+                        .position(|k| (k.time_seconds() - from_time_s).abs() <= tol)
+                    {
                         let mut kf = p.keyframes()[idx].clone();
                         kf.time = new_tc;
                         p.keyframes_mut().remove(idx);
@@ -10738,7 +12103,11 @@ impl EditorState {
     }
 
     /// Duplicate an effect on the specified layer.
-    pub fn duplicate_layer_effect(&mut self, layer_id: &str, effect_id: &str) -> Result<String, String> {
+    pub fn duplicate_layer_effect(
+        &mut self,
+        layer_id: &str,
+        effect_id: &str,
+    ) -> Result<String, String> {
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
@@ -10775,7 +12144,10 @@ impl EditorState {
                 // Position
                 let pos = layer.transform.position.evaluate_at(&tc);
                 layer.transform.position.set_animated(true);
-                layer.transform.position.add_keyframe(Keyframe::new(tc, pos));
+                layer
+                    .transform
+                    .position
+                    .add_keyframe(Keyframe::new(tc, pos));
 
                 // Scale
                 let sc = layer.transform.scale.evaluate_at(&tc);
@@ -10785,12 +12157,18 @@ impl EditorState {
                 // Rotation
                 let rot = layer.transform.rotation.evaluate_at(&tc);
                 layer.transform.rotation.set_animated(true);
-                layer.transform.rotation.add_keyframe(Keyframe::new(tc, rot));
+                layer
+                    .transform
+                    .rotation
+                    .add_keyframe(Keyframe::new(tc, rot));
 
                 // Anchor Point
                 let anc = layer.transform.anchor_point.evaluate_at(&tc);
                 layer.transform.anchor_point.set_animated(true);
-                layer.transform.anchor_point.add_keyframe(Keyframe::new(tc, anc));
+                layer
+                    .transform
+                    .anchor_point
+                    .add_keyframe(Keyframe::new(tc, anc));
 
                 // Opacity
                 let op = layer.opacity.evaluate_at(&tc);
@@ -10839,7 +12217,11 @@ impl EditorState {
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
 
         match &mut layer.source {
-            LayerSource::Solid { width: w, height: h, .. } => {
+            LayerSource::Solid {
+                width: w,
+                height: h,
+                ..
+            } => {
                 *w = width.max(1);
                 *h = height.max(1);
                 Ok(())
@@ -10973,8 +12355,12 @@ impl EditorState {
     /// Set the font family on a Text layer.
     pub fn set_layer_font_family(&mut self, layer_id: &str, family: &str) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { font_family, .. } => {
                 *font_family = family.trim().to_string();
@@ -10987,8 +12373,12 @@ impl EditorState {
     /// Set font weight (100..900) on a Text layer.
     pub fn set_layer_font_weight(&mut self, layer_id: &str, weight: u16) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { weight: w, .. } => {
                 *w = weight.clamp(100, 900);
@@ -11001,8 +12391,12 @@ impl EditorState {
     /// Toggle faux italic on a Text layer.
     pub fn toggle_layer_italic(&mut self, layer_id: &str) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { italic, .. } => {
                 *italic = !*italic;
@@ -11015,8 +12409,12 @@ impl EditorState {
     /// Toggle all-caps on a Text layer.
     pub fn toggle_layer_caps(&mut self, layer_id: &str) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { all_caps, .. } => {
                 *all_caps = !*all_caps;
@@ -11029,8 +12427,12 @@ impl EditorState {
     /// Set faux italic on a Text layer.
     pub fn set_layer_italic(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { italic, .. } => {
                 *italic = val;
@@ -11043,8 +12445,12 @@ impl EditorState {
     /// Set all-caps on a Text layer.
     pub fn set_layer_caps(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { all_caps, .. } => {
                 *all_caps = val;
@@ -11055,10 +12461,18 @@ impl EditorState {
     }
 
     /// Set paragraph alignment on a Text layer.
-    pub fn set_layer_text_align(&mut self, layer_id: &str, align: project::TextAlign) -> Result<(), String> {
+    pub fn set_layer_text_align(
+        &mut self,
+        layer_id: &str,
+        align: project::TextAlign,
+    ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { align: a, .. } => {
                 *a = align;
@@ -11070,16 +12484,33 @@ impl EditorState {
 
     /// Set a scalar text property (tracking / leading / stroke_width /
     /// baseline_shift / box_width / box_height) on a Text layer. Keyframe-aware.
-    pub fn set_layer_text_scalar(&mut self, layer_id: &str, field: &str, v: f32) -> Result<(), String> {
+    pub fn set_layer_text_scalar(
+        &mut self,
+        layer_id: &str,
+        field: &str,
+        v: f32,
+    ) -> Result<(), String> {
         self.checkpoint();
         if !v.is_finite() {
             return Err("Non-finite value".to_string());
         }
         let current_tc = self.clock.timecode();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
-            LayerSource::Text { tracking, leading, stroke_width, baseline_shift, box_width, box_height, .. } => {
+            LayerSource::Text {
+                tracking,
+                leading,
+                stroke_width,
+                baseline_shift,
+                box_width,
+                box_height,
+                ..
+            } => {
                 let prop = match field {
                     "tracking" => tracking,
                     "leading" => leading,
@@ -11109,8 +12540,12 @@ impl EditorState {
     /// Set faux underline on a Text layer.
     pub fn set_layer_underline(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { underline, .. } => {
                 *underline = val;
@@ -11123,8 +12558,12 @@ impl EditorState {
     /// Set small-caps mode on a Text layer.
     pub fn set_layer_small_caps(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { small_caps, .. } => {
                 *small_caps = val;
@@ -11137,8 +12576,12 @@ impl EditorState {
     /// Set superscript mode on a Text layer.
     pub fn set_layer_superscript(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { superscript, .. } => {
                 *superscript = val;
@@ -11151,8 +12594,12 @@ impl EditorState {
     /// Set subscript mode on a Text layer.
     pub fn set_layer_subscript(&mut self, layer_id: &str, val: bool) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { subscript, .. } => {
                 *subscript = val;
@@ -11163,12 +12610,22 @@ impl EditorState {
     }
 
     /// Set stroke position on a Text layer ("center", "inside", "outside").
-    pub fn set_layer_stroke_position(&mut self, layer_id: &str, pos: impl Into<String>) -> Result<(), String> {
+    pub fn set_layer_stroke_position(
+        &mut self,
+        layer_id: &str,
+        pos: impl Into<String>,
+    ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
-            LayerSource::Text { stroke_position, .. } => {
+            LayerSource::Text {
+                stroke_position, ..
+            } => {
                 *stroke_position = pos.into();
                 Ok(())
             }
@@ -11177,10 +12634,18 @@ impl EditorState {
     }
 
     /// Set paint order on a Text layer ("fill_over_stroke", "stroke_over_fill").
-    pub fn set_layer_paint_order(&mut self, layer_id: &str, order: impl Into<String>) -> Result<(), String> {
+    pub fn set_layer_paint_order(
+        &mut self,
+        layer_id: &str,
+        order: impl Into<String>,
+    ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { paint_order, .. } => {
                 *paint_order = order.into();
@@ -11191,10 +12656,18 @@ impl EditorState {
     }
 
     /// Set vertical alignment on a Text layer ("top", "middle", "bottom").
-    pub fn set_layer_vertical_align(&mut self, layer_id: &str, align: impl Into<String>) -> Result<(), String> {
+    pub fn set_layer_vertical_align(
+        &mut self,
+        layer_id: &str,
+        align: impl Into<String>,
+    ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { vertical_align, .. } => {
                 *vertical_align = align.into();
@@ -11208,8 +12681,12 @@ impl EditorState {
     pub fn set_layer_stroke_color(&mut self, layer_id: &str, color: Color) -> Result<(), String> {
         self.checkpoint();
         let current_tc = self.clock.timecode();
-        let comp = self.active_composition_mut().ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp.get_layer_mut(layer_id).ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
         match &mut layer.source {
             LayerSource::Text { stroke_color, .. } => {
                 stroke_color.set_value(color);
@@ -11240,7 +12717,13 @@ impl EditorState {
 
         match &mut layer.source {
             LayerSource::Shape {
-                shape_type: ShapeType::Rectangle { width: w, height: h, corner_radius: cr, .. },
+                shape_type:
+                    ShapeType::Rectangle {
+                        width: w,
+                        height: h,
+                        corner_radius: cr,
+                        ..
+                    },
             } => {
                 w.set_value(width.max(1.0));
                 h.set_value(height.max(1.0));
@@ -11268,7 +12751,13 @@ impl EditorState {
 
         match &mut layer.source {
             LayerSource::Shape {
-                shape_type: ShapeType::Rectangle { width: w, height: h, corner_radius: cr, .. },
+                shape_type:
+                    ShapeType::Rectangle {
+                        width: w,
+                        height: h,
+                        corner_radius: cr,
+                        ..
+                    },
             } => {
                 let cur_w = w.value;
                 let cur_h = h.value;
@@ -11299,7 +12788,12 @@ impl EditorState {
 
         match &mut layer.source {
             LayerSource::Shape {
-                shape_type: ShapeType::Ellipse { radius_x: rx, radius_y: ry, .. },
+                shape_type:
+                    ShapeType::Ellipse {
+                        radius_x: rx,
+                        radius_y: ry,
+                        ..
+                    },
             } => {
                 rx.set_value(radius_x.max(1.0));
                 ry.set_value(radius_y.max(1.0));
@@ -11325,7 +12819,12 @@ impl EditorState {
 
         match &mut layer.source {
             LayerSource::Shape {
-                shape_type: ShapeType::Ellipse { radius_x: rx, radius_y: ry, .. },
+                shape_type:
+                    ShapeType::Ellipse {
+                        radius_x: rx,
+                        radius_y: ry,
+                        ..
+                    },
             } => {
                 let cur_rx = rx.value;
                 let cur_ry = ry.value;
@@ -11338,7 +12837,11 @@ impl EditorState {
     }
 
     /// Trim layer In-Point to `in_point`.
-    pub fn trim_layer_in_point(&mut self, layer_id: &str, in_point: TimeCode) -> Result<(), String> {
+    pub fn trim_layer_in_point(
+        &mut self,
+        layer_id: &str,
+        in_point: TimeCode,
+    ) -> Result<(), String> {
         let fps = match self.active_composition() {
             Some(c) => c.frame_rate,
             None => return Err("No active composition".to_string()),
@@ -11356,7 +12859,11 @@ impl EditorState {
     }
 
     /// Trim layer Out-Point to `out_point`.
-    pub fn trim_layer_out_point(&mut self, layer_id: &str, out_point: TimeCode) -> Result<(), String> {
+    pub fn trim_layer_out_point(
+        &mut self,
+        layer_id: &str,
+        out_point: TimeCode,
+    ) -> Result<(), String> {
         let (fps, comp_dur_frames) = match self.active_composition() {
             Some(c) => (c.frame_rate, c.duration.frames()),
             None => return Err("No active composition".to_string()),
@@ -11373,7 +12880,11 @@ impl EditorState {
     }
 
     /// Nudge layer In-Point by `delta_frames`.
-    pub fn nudge_layer_in_point(&mut self, layer_id: &str, delta_frames: i64) -> Result<(), String> {
+    pub fn nudge_layer_in_point(
+        &mut self,
+        layer_id: &str,
+        delta_frames: i64,
+    ) -> Result<(), String> {
         // Per-tick trim nudges share the trim-start checkpoint (no spam).
         let (current_in, fps) = {
             let comp = self
@@ -11389,7 +12900,11 @@ impl EditorState {
     }
 
     /// Nudge layer Out-Point by `delta_frames`.
-    pub fn nudge_layer_out_point(&mut self, layer_id: &str, delta_frames: i64) -> Result<(), String> {
+    pub fn nudge_layer_out_point(
+        &mut self,
+        layer_id: &str,
+        delta_frames: i64,
+    ) -> Result<(), String> {
         // Per-tick trim nudges share the trim-start checkpoint (no spam).
         let (current_out, fps) = {
             let comp = self
@@ -11524,7 +13039,9 @@ pub fn parse_numeric_expression(text: &str, current: Option<f32>) -> Option<f32>
 
     // Clean common units and punctuation
     let mut s = trimmed.to_lowercase().replace(',', "");
-    let suffixes = ["px", "pt", "deg", "°", "rad", "fps", "frames", "frame", "sec", "s", "f", "%"];
+    let suffixes = [
+        "px", "pt", "deg", "°", "rad", "fps", "frames", "frame", "sec", "s", "f", "%",
+    ];
     for suffix in suffixes {
         if let Some(stripped) = s.strip_suffix(suffix) {
             s = stripped.trim_end().to_string();
@@ -11542,7 +13059,9 @@ pub fn parse_numeric_expression(text: &str, current: Option<f32>) -> Option<f32>
     if !s.contains('/') && !s.contains('*') && !s.contains('(') && !s.contains(')') {
         let numeric: String = s
             .chars()
-            .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+' || *c == 'e' || *c == 'E')
+            .take_while(|c| {
+                c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+' || *c == 'e' || *c == 'E'
+            })
             .collect();
         return numeric.parse::<f32>().ok();
     }
@@ -11736,5 +13255,26 @@ fn evaluate_math_expression(input: &str) -> Option<f32> {
         Some(result)
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_replaces_existing_file_and_leaves_no_temp() {
+        let dir = std::env::temp_dir().join(format!("motion_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        write_file_atomic(&path, "one").expect("first write");
+        write_file_atomic(&path, "two").expect("replace write");
+        assert_eq!(std::fs::read_to_string(&path).expect("read back"), "two");
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .expect("dir")
+            .filter_map(|e| e.ok())
+            .collect();
+        assert_eq!(leftovers.len(), 1, "no temp file left behind");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

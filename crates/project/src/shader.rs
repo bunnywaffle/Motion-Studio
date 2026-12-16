@@ -134,7 +134,10 @@ impl ShaderParam {
 
     /// Clamp / round a raw float edit into a value of this param's type.
     pub fn coerce_float(&self, v: f32) -> ShaderParamValue {
-        let v = v.clamp(self.min.unwrap_or(f32::NEG_INFINITY), self.max.unwrap_or(f32::INFINITY));
+        let v = v.clamp(
+            self.min.unwrap_or(f32::NEG_INFINITY),
+            self.max.unwrap_or(f32::INFINITY),
+        );
         match &self.param_type {
             ShaderParamType::Float | ShaderParamType::Angle => ShaderParamValue::Float(v),
             ShaderParamType::Int => ShaderParamValue::Int(v.round() as i32),
@@ -254,7 +257,10 @@ fn parse_uniform_decl(line: &str) -> Option<(String, String, Option<String>)> {
     let (ty, rest) = match ty.as_str() {
         "highp" | "mediump" | "lowp" => {
             let mut p2 = rest.splitn(2, char::is_whitespace);
-            (p2.next()?.trim().to_string(), p2.next().unwrap_or("").trim())
+            (
+                p2.next()?.trim().to_string(),
+                p2.next().unwrap_or("").trim(),
+            )
         }
         _ => (ty, rest),
     };
@@ -263,7 +269,10 @@ fn parse_uniform_decl(line: &str) -> Option<(String, String, Option<String>)> {
     }
     let (name, default) = match rest.split_once('=') {
         Some((n, d)) => (n.trim().to_string(), Some(d.trim().to_string())),
-        None => (rest.split_whitespace().next().unwrap_or("").to_string(), None),
+        None => (
+            rest.split_whitespace().next().unwrap_or("").to_string(),
+            None,
+        ),
     };
     // Reject array uniforms and empty names.
     if name.is_empty() || name.contains('[') || ty.contains('[') {
@@ -302,7 +311,10 @@ fn default_value_for(ty: &ShaderParamType, literal: Option<&str>) -> ShaderParam
                     return ShaderParamValue::Bool(false);
                 }
             }
-            ShaderParamType::Vec2 | ShaderParamType::Vec3 | ShaderParamType::Vec4 | ShaderParamType::Color => {
+            ShaderParamType::Vec2
+            | ShaderParamType::Vec3
+            | ShaderParamType::Vec4
+            | ShaderParamType::Color => {
                 // `vec3(1.0, 0.5, 0.0)` or `1.0, 0.5, 0.0`.
                 let inner = lit
                     .trim_start_matches(|c: char| c.is_alphabetic() || c == '<')
@@ -370,7 +382,10 @@ pub fn parse_shader_params(source: &str) -> Vec<ShaderParam> {
             }
             continue;
         };
-        if RESERVED_UNIFORMS.iter().any(|r| r.eq_ignore_ascii_case(&name)) {
+        if RESERVED_UNIFORMS
+            .iter()
+            .any(|r| r.eq_ignore_ascii_case(&name))
+        {
             pending_meta.clear();
             continue;
         }
@@ -397,7 +412,8 @@ pub fn parse_shader_params(source: &str) -> Vec<ShaderParam> {
             Some("vec4") => ShaderParamType::Vec4,
             _ => match glsl_ty.as_str() {
                 "float" => {
-                    if name.to_lowercase().contains("color") || name.to_lowercase().contains("tint") {
+                    if name.to_lowercase().contains("color") || name.to_lowercase().contains("tint")
+                    {
                         ShaderParamType::Color
                     } else {
                         ShaderParamType::Float
@@ -408,7 +424,8 @@ pub fn parse_shader_params(source: &str) -> Vec<ShaderParam> {
                 "vec2" => ShaderParamType::Vec2,
                 "vec3" => ShaderParamType::Vec3,
                 "vec4" => {
-                    if name.to_lowercase().contains("color") || name.to_lowercase().contains("tint") {
+                    if name.to_lowercase().contains("color") || name.to_lowercase().contains("tint")
+                    {
                         ShaderParamType::Color
                     } else {
                         ShaderParamType::Vec4
@@ -600,7 +617,10 @@ mod tests {
         assert_eq!(params.len(), 1);
         match &params[0].param_type {
             ShaderParamType::Enum { options } => {
-                assert_eq!(options, &vec!["Soft".to_string(), "Hard".to_string(), "Glow".to_string()]);
+                assert_eq!(
+                    options,
+                    &vec!["Soft".to_string(), "Hard".to_string(), "Glow".to_string()]
+                );
             }
             other => panic!("expected enum, got {other:?}"),
         }
@@ -621,10 +641,7 @@ mod tests {
         let meta = parse_shader_meta(presets::VIGNETTE);
         assert_eq!(meta.get("name").map(String::as_str), Some("Vignette"));
         assert_eq!(ShaderParamValue::Float(1.5).display(), "1.500");
-        assert_eq!(
-            ShaderParamValue::Color(Color::WHITE).display(),
-            "#FFFFFF"
-        );
+        assert_eq!(ShaderParamValue::Color(Color::WHITE).display(), "#FFFFFF");
     }
 
     #[test]

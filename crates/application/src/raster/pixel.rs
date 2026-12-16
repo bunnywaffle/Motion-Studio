@@ -16,18 +16,33 @@ pub struct Px {
 
 impl Px {
     pub fn clear() -> Self {
-        Self { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
+        Self {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.0,
+        }
     }
 
     /// Straight color -> premultiplied pixel.
     pub fn from_color(c: Color) -> Self {
-        Self { r: c.r * c.a, g: c.g * c.a, b: c.b * c.a, a: c.a }
+        Self {
+            r: c.r * c.a,
+            g: c.g * c.a,
+            b: c.b * c.a,
+            a: c.a,
+        }
     }
 
     /// Straight color with explicit alpha scale -> premultiplied pixel.
     pub fn from_color_scaled(c: Color, a_scale: f32) -> Self {
         let a = (c.a * a_scale).clamp(0.0, 1.0);
-        Self { r: c.r * a, g: c.g * a, b: c.b * a, a }
+        Self {
+            r: c.r * a,
+            g: c.g * a,
+            b: c.b * a,
+            a,
+        }
     }
 
     /// Premultiplied pixel -> straight color.
@@ -82,8 +97,7 @@ impl Px {
             // Dithered take: keep the source pixel (made opaque) with
             // probability sa, else leave the backdrop untouched. An opaque
             // speckle covers, so the composite is just the speckle.
-            let h = ((x as u32).wrapping_mul(0x85eb_ca6b)
-                ^ (y as u32).wrapping_mul(0xc2b2_ae35))
+            let h = ((x as u32).wrapping_mul(0x85eb_ca6b) ^ (y as u32).wrapping_mul(0xc2b2_ae35))
                 % 1000;
             if h as f32 / 1000.0 > sa {
                 return;
@@ -113,11 +127,19 @@ pub(crate) fn blend_color(mode: BlendMode, dst: [f32; 3], src: [f32; 3]) -> [f32
             return blend_color_nsep(mode, dst, src);
         }
         BlendMode::Normal => {
-            return [src[0].clamp(0.0, 1.0), src[1].clamp(0.0, 1.0), src[2].clamp(0.0, 1.0)];
+            return [
+                src[0].clamp(0.0, 1.0),
+                src[1].clamp(0.0, 1.0),
+                src[2].clamp(0.0, 1.0),
+            ];
         }
         // Dissolve never reaches the color math (dithered in blend_over_at).
         BlendMode::Dissolve => {
-            return [src[0].clamp(0.0, 1.0), src[1].clamp(0.0, 1.0), src[2].clamp(0.0, 1.0)];
+            return [
+                src[0].clamp(0.0, 1.0),
+                src[1].clamp(0.0, 1.0),
+                src[2].clamp(0.0, 1.0),
+            ];
         }
         _ => {}
     }
@@ -126,18 +148,34 @@ pub(crate) fn blend_color(mode: BlendMode, dst: [f32; 3], src: [f32; 3]) -> [f32
             BlendMode::Multiply => d * s,
             BlendMode::Screen => 1.0 - (1.0 - d) * (1.0 - s),
             BlendMode::Overlay => {
-                if d < 0.5 { 2.0 * d * s } else { 1.0 - 2.0 * (1.0 - d) * (1.0 - s) }
+                if d < 0.5 {
+                    2.0 * d * s
+                } else {
+                    1.0 - 2.0 * (1.0 - d) * (1.0 - s)
+                }
             }
             BlendMode::Darken => d.min(s),
             BlendMode::Lighten => d.max(s),
             BlendMode::ColorDodge => {
-                if s >= 1.0 { 1.0 } else { (d / (1.0 - s)).min(1.0) }
+                if s >= 1.0 {
+                    1.0
+                } else {
+                    (d / (1.0 - s)).min(1.0)
+                }
             }
             BlendMode::ColorBurn => {
-                if s <= 0.0 { 0.0 } else { (1.0 - (1.0 - d) / s).max(0.0) }
+                if s <= 0.0 {
+                    0.0
+                } else {
+                    (1.0 - (1.0 - d) / s).max(0.0)
+                }
             }
             BlendMode::HardLight => {
-                if s < 0.5 { 2.0 * d * s } else { 1.0 - 2.0 * (1.0 - d) * (1.0 - s) }
+                if s < 0.5 {
+                    2.0 * d * s
+                } else {
+                    1.0 - 2.0 * (1.0 - d) * (1.0 - s)
+                }
             }
             // W3C/PDF Soft Light (not the legacy Pegtop approximation).
             BlendMode::SoftLight => {
@@ -156,7 +194,11 @@ pub(crate) fn blend_color(mode: BlendMode, dst: [f32; 3], src: [f32; 3]) -> [f32
             BlendMode::LinearBurn => d + s - 1.0,
             BlendMode::VividLight => {
                 if s <= 0.5 {
-                    if s <= 0.0 { 0.0 } else { 1.0 - (1.0 - d) / (2.0 * s) }
+                    if s <= 0.0 {
+                        0.0
+                    } else {
+                        1.0 - (1.0 - d) / (2.0 * s)
+                    }
                 } else if s >= 1.0 {
                     1.0
                 } else {
@@ -173,13 +215,21 @@ pub(crate) fn blend_color(mode: BlendMode, dst: [f32; 3], src: [f32; 3]) -> [f32
             }
             BlendMode::HardMix => {
                 let vl = if s <= 0.5 {
-                    if s <= 0.0 { 0.0 } else { 1.0 - (1.0 - d) / (2.0 * s) }
+                    if s <= 0.0 {
+                        0.0
+                    } else {
+                        1.0 - (1.0 - d) / (2.0 * s)
+                    }
                 } else if s >= 1.0 {
                     1.0
                 } else {
                     d / (2.0 * (1.0 - s))
                 };
-                if vl >= 0.5 { 1.0 } else { 0.0 }
+                if vl >= 0.5 {
+                    1.0
+                } else {
+                    0.0
+                }
             }
             BlendMode::Divide => {
                 if d <= 0.0 {
@@ -237,10 +287,7 @@ fn nsep_set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
 }
 
 fn nsep_set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
-    let (mn, mx) = (
-        c[0].min(c[1]).min(c[2]),
-        c[0].max(c[1]).max(c[2]),
-    );
+    let (mn, mx) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
     if mx > mn {
         let mut r = [0.0; 3];
         for i in 0..3 {
@@ -266,7 +313,11 @@ fn blend_color_nsep(mode: BlendMode, dst: [f32; 3], src: [f32; 3]) -> [f32; 3] {
         BlendMode::Luminosity => nsep_set_lum(dst, nsep_lum(src)),
         _ => src,
     };
-    [r[0].clamp(0.0, 1.0), r[1].clamp(0.0, 1.0), r[2].clamp(0.0, 1.0)]
+    [
+        r[0].clamp(0.0, 1.0),
+        r[1].clamp(0.0, 1.0),
+        r[2].clamp(0.0, 1.0),
+    ]
 }
 
 /// Gradient axis and bounding metrics for spatial gradient evaluation.
@@ -285,7 +336,12 @@ pub struct GradientAxis {
 pub fn gradient_axis(base_w: f32, base_h: f32, angle_deg: f32) -> GradientAxis {
     let rad = angle_deg.to_radians();
     let (dx, dy) = (rad.cos(), rad.sin());
-    let corners = [(0.0f32, 0.0f32), (base_w, 0.0), (0.0, base_h), (base_w, base_h)];
+    let corners = [
+        (0.0f32, 0.0f32),
+        (base_w, 0.0),
+        (0.0, base_h),
+        (base_w, base_h),
+    ];
     let mut mn = f32::INFINITY;
     let mut mx = f32::NEG_INFINITY;
     for (cx, cy) in corners {
@@ -307,9 +363,7 @@ pub fn gradient_axis(base_w: f32, base_h: f32, angle_deg: f32) -> GradientAxis {
 /// Radial, and Angular projection types.
 pub fn gradient_t(gradient: &FillGradient, x: f32, y: f32, axis: GradientAxis) -> f32 {
     match gradient.gradient_type {
-        project::GradientType::Linear => {
-            ((x * axis.dx + y * axis.dy) - axis.mn) / axis.span
-        }
+        project::GradientType::Linear => ((x * axis.dx + y * axis.dy) - axis.mn) / axis.span,
         project::GradientType::Radial => {
             let cx = axis.base_w * 0.5;
             let cy = axis.base_h * 0.5;
@@ -346,31 +400,76 @@ mod tests {
     #[test]
     fn separable_modes_match_reference() {
         // Photoshop reference values (sRGB, straight).
-        assert!(close(blend_color(BlendMode::Multiply, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]), [0.25, 0.25, 0.25]));
-        assert!(close(blend_color(BlendMode::Screen, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]), [0.75, 0.75, 0.75]));
-        assert!(close(blend_color(BlendMode::Overlay, [0.25, 0.25, 0.25], [0.5, 0.5, 0.5]), [0.25, 0.25, 0.25]));
-        assert!(close(blend_color(BlendMode::Overlay, [0.75, 0.75, 0.75], [0.5, 0.5, 0.5]), [0.75, 0.75, 0.75]));
-        assert!(close(blend_color(BlendMode::HardLight, [0.5, 0.5, 0.5], [0.25, 0.25, 0.25]), [0.25, 0.25, 0.25]));
-        assert!(close(blend_color(BlendMode::Difference, [0.8, 0.2, 0.1], [0.3, 0.9, 0.4]), [0.5, 0.7, 0.3]));
-        assert!(close(blend_color(BlendMode::Exclusion, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]), [0.5, 0.5, 0.5]));
-        assert!(close(blend_color(BlendMode::ColorDodge, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]), [1.0, 1.0, 1.0]));
-        assert!(close(blend_color(BlendMode::ColorBurn, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]), [0.0, 0.0, 0.0]));
-        assert!(close(blend_color(BlendMode::Darken, [0.2, 0.8, 0.5], [0.7, 0.3, 0.5]), [0.2, 0.3, 0.5]));
-        assert!(close(blend_color(BlendMode::Lighten, [0.2, 0.8, 0.5], [0.7, 0.3, 0.5]), [0.7, 0.8, 0.5]));
+        assert!(close(
+            blend_color(BlendMode::Multiply, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+            [0.25, 0.25, 0.25]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Screen, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+            [0.75, 0.75, 0.75]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Overlay, [0.25, 0.25, 0.25], [0.5, 0.5, 0.5]),
+            [0.25, 0.25, 0.25]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Overlay, [0.75, 0.75, 0.75], [0.5, 0.5, 0.5]),
+            [0.75, 0.75, 0.75]
+        ));
+        assert!(close(
+            blend_color(BlendMode::HardLight, [0.5, 0.5, 0.5], [0.25, 0.25, 0.25]),
+            [0.25, 0.25, 0.25]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Difference, [0.8, 0.2, 0.1], [0.3, 0.9, 0.4]),
+            [0.5, 0.7, 0.3]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Exclusion, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+            [0.5, 0.5, 0.5]
+        ));
+        assert!(close(
+            blend_color(BlendMode::ColorDodge, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+            [1.0, 1.0, 1.0]
+        ));
+        assert!(close(
+            blend_color(BlendMode::ColorBurn, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]),
+            [0.0, 0.0, 0.0]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Darken, [0.2, 0.8, 0.5], [0.7, 0.3, 0.5]),
+            [0.2, 0.3, 0.5]
+        ));
+        assert!(close(
+            blend_color(BlendMode::Lighten, [0.2, 0.8, 0.5], [0.7, 0.3, 0.5]),
+            [0.7, 0.8, 0.5]
+        ));
     }
 
     #[test]
     fn soft_light_matches_spec() {
         // 50% source is identity.
-        assert!(close(blend_color(BlendMode::SoftLight, [0.3, 0.3, 0.3], [0.5, 0.5, 0.5]), [0.3, 0.3, 0.3]));
+        assert!(close(
+            blend_color(BlendMode::SoftLight, [0.3, 0.3, 0.3], [0.5, 0.5, 0.5]),
+            [0.3, 0.3, 0.3]
+        ));
         // White source on dark dst (D<=0.25 branch):
         // 0.25 + (((16*.25-12)*.25+4)*.25) = 0.25 + 0.5 = 0.75.
-        assert!(close(blend_color(BlendMode::SoftLight, [0.25, 0.25, 0.25], [1.0, 1.0, 1.0]), [0.75, 0.75, 0.75]));
+        assert!(close(
+            blend_color(BlendMode::SoftLight, [0.25, 0.25, 0.25], [1.0, 1.0, 1.0]),
+            [0.75, 0.75, 0.75]
+        ));
         // Black source on dark dst: 0.25 - 0.25*0.75 = 0.0625.
-        assert!(close(blend_color(BlendMode::SoftLight, [0.25, 0.25, 0.25], [0.0, 0.0, 0.0]), [0.0625, 0.0625, 0.0625]));
+        assert!(close(
+            blend_color(BlendMode::SoftLight, [0.25, 0.25, 0.25], [0.0, 0.0, 0.0]),
+            [0.0625, 0.0625, 0.0625]
+        ));
         // White source lifts mids toward sqrt: 0.5 + (0.7071-0.5) = 0.7071.
         let r = blend_color(BlendMode::SoftLight, [0.5, 0.5, 0.5], [1.0, 1.0, 1.0]);
-        assert!((r[0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3, "{r:?}");
+        assert!(
+            (r[0] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3,
+            "{r:?}"
+        );
     }
 
     #[test]
@@ -388,30 +487,71 @@ mod tests {
         assert!((nsep_lum(l) - nsep_lum(src)).abs() < 1e-4, "{l:?}");
         // Achromatic source in Color mode yields neutral gray at dst lum.
         let g = blend_color(BlendMode::Color, [0.4, 0.5, 0.6], [0.7, 0.7, 0.7]);
-        assert!((g[0] - g[1]).abs() < 1e-4 && (g[1] - g[2]).abs() < 1e-4, "{g:?}");
+        assert!(
+            (g[0] - g[1]).abs() < 1e-4 && (g[1] - g[2]).abs() < 1e-4,
+            "{g:?}"
+        );
         // Saturation with gray source drains chroma.
         let s = blend_color(BlendMode::Saturation, [0.8, 0.2, 0.2], [0.5, 0.5, 0.5]);
-        assert!((s[0] - s[1]).abs() < 1e-4 && (s[1] - s[2]).abs() < 1e-4, "{s:?}");
+        assert!(
+            (s[0] - s[1]).abs() < 1e-4 && (s[1] - s[2]).abs() < 1e-4,
+            "{s:?}"
+        );
     }
 
     #[test]
     fn dissolve_dithers_by_alpha() {
         // Fully transparent source never touches dst, anywhere.
         for (x, y) in [(0, 0), (7, 3), (100, 200)] {
-            let mut d = Px { r: 0.2, g: 0.3, b: 0.4, a: 0.9 };
-            d.blend_over_at(Px { r: 1.0, g: 0.0, b: 0.0, a: 0.0 }, BlendMode::Dissolve, x, y);
+            let mut d = Px {
+                r: 0.2,
+                g: 0.3,
+                b: 0.4,
+                a: 0.9,
+            };
+            d.blend_over_at(
+                Px {
+                    r: 1.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.0,
+                },
+                BlendMode::Dissolve,
+                x,
+                y,
+            );
             assert_eq!((d.r, d.g, d.b, d.a), (0.2, 0.3, 0.4, 0.9));
         }
         // Opaque source always covers with its straight color.
         let mut d = Px::clear();
-        d.blend_over_at(Px { r: 0.5, g: 0.25, b: 0.1, a: 1.0 }, BlendMode::Dissolve, 3, 7);
+        d.blend_over_at(
+            Px {
+                r: 0.5,
+                g: 0.25,
+                b: 0.1,
+                a: 1.0,
+            },
+            BlendMode::Dissolve,
+            3,
+            7,
+        );
         assert!(close([d.r, d.g, d.b], [0.5, 0.25, 0.1]) && (d.a - 1.0).abs() < 1e-6);
         // Half alpha keeps ~half the pixels (deterministic pattern).
         let mut kept = 0;
         for y in 0..40 {
             for x in 0..40 {
                 let mut d = Px::clear();
-                d.blend_over_at(Px { r: 1.0, g: 1.0, b: 1.0, a: 0.5 }, BlendMode::Dissolve, x, y);
+                d.blend_over_at(
+                    Px {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 0.5,
+                    },
+                    BlendMode::Dissolve,
+                    x,
+                    y,
+                );
                 if d.a > 0.5 {
                     kept += 1;
                 }

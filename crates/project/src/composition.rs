@@ -162,7 +162,11 @@ impl Composition {
     }
 
     /// Move a layer from one position in the stack to another.
-    pub fn move_layer(&mut self, from_index: usize, to_index: usize) -> Result<(), ValidationError> {
+    pub fn move_layer(
+        &mut self,
+        from_index: usize,
+        to_index: usize,
+    ) -> Result<(), ValidationError> {
         let len = self.layers.len();
         if from_index >= len {
             return Err(ValidationError::IndexOutOfBounds {
@@ -200,7 +204,10 @@ impl Composition {
 
     /// Return all root layers (layers without a parent).
     pub fn root_layers(&self) -> Vec<&Layer> {
-        self.layers.iter().filter(|l| l.parent_id.is_none()).collect()
+        self.layers
+            .iter()
+            .filter(|l| l.parent_id.is_none())
+            .collect()
     }
 
     /// Return the parent layer of the given layer ID, if it exists.
@@ -378,7 +385,9 @@ impl Composition {
                             times.push(kf.time);
                         }
                     }
-                    ShapeType::Ellipse { radius_x, radius_y, .. } => {
+                    ShapeType::Ellipse {
+                        radius_x, radius_y, ..
+                    } => {
                         for kf in &radius_x.keyframes {
                             times.push(kf.time);
                         }

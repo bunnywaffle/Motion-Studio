@@ -11,7 +11,10 @@ use project::StockPlugin;
 /// Per-pixel pointwise stock kernels live in `project::stock` (next to the
 /// plug-in registry, shared with the Node Graph engine); rentered here so
 /// existing `compositor::fx` call sites keep their paths.
-pub use project::stock::{process_color_stock, process_color_stock_resolved, stock_params_resolved, stock_p, STOCK_MAX_PARAMS};
+pub use project::stock::{
+    process_color_stock, process_color_stock_resolved, stock_p, stock_params_resolved,
+    STOCK_MAX_PARAMS,
+};
 
 /// Card 3D execution plan: rotation/projection/area/cull plus the
 /// inverse-homography solve, shared by the CPU raster kernel and the GPU
@@ -69,8 +72,8 @@ fn homography_unit(dst: [(f32, f32); 4]) -> Option<[f32; 9]> {
 }
 
 fn invert_homography(h: [f32; 9]) -> Option<[f32; 9]> {
-    let det =
-        h[0] * (h[4] - h[5] * h[7]) - h[1] * (h[3] - h[5] * h[6]) + h[2] * (h[3] * h[7] - h[4] * h[6]);
+    let det = h[0] * (h[4] - h[5] * h[7]) - h[1] * (h[3] - h[5] * h[6])
+        + h[2] * (h[3] * h[7] - h[4] * h[6]);
     if det.abs() < 1e-9 {
         return None;
     }
@@ -142,7 +145,11 @@ pub fn corner_pin_plan(params: &[f32]) -> Card3dPlan {
         (g(4).clamp(0.0, 1.0), g(5).clamp(0.0, 1.0)),
         (g(6).clamp(0.0, 1.0), g(7).clamp(0.0, 1.0)),
     ];
-    if quad[0] == (0.0, 0.0) && quad[1] == (1.0, 0.0) && quad[2] == (1.0, 1.0) && quad[3] == (0.0, 1.0) {
+    if quad[0] == (0.0, 0.0)
+        && quad[1] == (1.0, 0.0)
+        && quad[2] == (1.0, 1.0)
+        && quad[3] == (0.0, 1.0)
+    {
         return Card3dPlan::Identity;
     }
     match homography_unit(quad).and_then(invert_homography) {
@@ -186,7 +193,10 @@ mod tests {
                 let w = inv[6] * 0.5 + inv[7] * 0.5 + inv[8];
                 let sx = (inv[0] * 0.5 + inv[1] * 0.5 + inv[2]) / w;
                 let sy = (inv[3] * 0.5 + inv[4] * 0.5 + inv[5]) / w;
-                assert!((sx - 0.5).abs() < 0.05 && (sy - 0.5).abs() < 0.05, "{sx},{sy}");
+                assert!(
+                    (sx - 0.5).abs() < 0.05 && (sy - 0.5).abs() < 0.05,
+                    "{sx},{sy}"
+                );
             }
             other => panic!("expected Project, got {other:?}"),
         }

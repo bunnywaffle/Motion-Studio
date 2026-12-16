@@ -13,7 +13,11 @@ pub struct FloatBuf {
 
 impl FloatBuf {
     pub fn clear(w: u32, h: u32) -> Self {
-        Self { w, h, px: vec![Px::clear(); (w.max(1) * h.max(1)) as usize] }
+        Self {
+            w,
+            h,
+            px: vec![Px::clear(); (w.max(1) * h.max(1)) as usize],
+        }
     }
 
     #[inline]
@@ -145,16 +149,22 @@ impl FloatBuf {
     }
 }
 
-use std::sync::{Mutex, OnceLock};
 use compositor::fx::stock_params_resolved;
 use compositor::{EvaluatedEffect, EvaluatedEffectType};
 use renderer::{GpuContext, GpuEffectEngine};
+use std::sync::{Mutex, OnceLock};
 
+// shortcut: one process-wide engine behind this mutex, and every GPU
+// pass round-trips f32 -> RGBA8 -> GPU -> readback (8-bit quantize per
+// hop). Upgrade path: the Phase 2.3 GPU compositor consuming
+// EvaluatedStack directly, replacing this side-car accelerator.
 static GPU_ENGINE: OnceLock<Mutex<Option<GpuEffectEngine>>> = OnceLock::new();
 
 fn get_gpu_engine() -> &'static Mutex<Option<GpuEffectEngine>> {
     GPU_ENGINE.get_or_init(|| {
-        let engine = GpuContext::new_headless().ok().and_then(|gpu| GpuEffectEngine::new(gpu).ok());
+        let engine = GpuContext::new_headless()
+            .ok()
+            .and_then(|gpu| GpuEffectEngine::new(gpu).ok());
         // Software-emulated adapters are far slower than the CPU kernel
         // (submit + readback stall dominates every call): only keep real
         // hardware for the blur fast path.
@@ -167,7 +177,10 @@ fn get_gpu_engine() -> &'static Mutex<Option<GpuEffectEngine>> {
 /// effect passes (status UI + viewport fast paths). Portable wgpu only:
 /// software adapters report false and every caller keeps its CPU path.
 pub fn gpu_accelerated() -> bool {
-    get_gpu_engine().lock().map(|lock| lock.is_some()).unwrap_or(false)
+    get_gpu_engine()
+        .lock()
+        .map(|lock| lock.is_some())
+        .unwrap_or(false)
 }
 
 /// Write straight-alpha RGBA8 bytes back into a premultiplied float
@@ -337,7 +350,12 @@ mod tests {
         for y in 0..32 {
             for x in 0..32 {
                 if x >= 16 {
-                    buf.px[(y * 32 + x) as usize] = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+                    buf.px[(y * 32 + x) as usize] = Px {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    };
                 }
             }
         }
@@ -360,7 +378,12 @@ mod tests {
             let mut buf = FloatBuf::clear(64, 64);
             for y in 16..48 {
                 for x in 16..48 {
-                    buf.px[(y * 64 + x) as usize] = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+                    buf.px[(y * 64 + x) as usize] = Px {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    };
                 }
             }
             buf

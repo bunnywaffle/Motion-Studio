@@ -1,11 +1,11 @@
+use super::buffer::FloatBuf;
+use super::pixel::{gradient_axis, sample_fill_gradient, Px};
+use super::stock::apply_stock;
 use compositor::EvaluatedEffectType;
 use image::RgbaImage;
 use project::Color;
 use std::collections::HashMap;
 use std::sync::Arc;
-use super::buffer::FloatBuf;
-use super::pixel::{gradient_axis, sample_fill_gradient, Px};
-use super::stock::apply_stock;
 
 // Effect application on pixmaps
 // ---------------------------------------------------------------------------
@@ -33,7 +33,11 @@ pub fn apply_effect_pixels(
     let w = buf.w as f32;
     let h = buf.h as f32;
     match fx {
-        EvaluatedEffectType::Checkerboard { size, color_a, color_b } => {
+        EvaluatedEffectType::Checkerboard {
+            size,
+            color_a,
+            color_b,
+        } => {
             let s = (*size).max(2.0);
             for y in 0..buf.h {
                 for x in 0..buf.w {
@@ -47,20 +51,37 @@ pub fn apply_effect_pixels(
                         buf.put(
                             x as i32,
                             y as i32,
-                            Px { r: c.r * dst.a, g: c.g * dst.a, b: c.b * dst.a, a: dst.a },
+                            Px {
+                                r: c.r * dst.a,
+                                g: c.g * dst.a,
+                                b: c.b * dst.a,
+                                a: dst.a,
+                            },
                         );
                     }
                 }
             }
         }
-        EvaluatedEffectType::GradientRamp { gradient, center_x, center_y, radius, dither, fill_alpha } => {
+        EvaluatedEffectType::GradientRamp {
+            gradient,
+            center_x,
+            center_y,
+            radius,
+            dither,
+            fill_alpha,
+        } => {
             let axis = gradient_axis(base_w, base_h, gradient.angle);
             // Animatable radial geometry: center (% of box) + radius (%
             // of half-diagonal). Linear/Angular keep the shared axis path.
-            let radial = matches!(gradient.gradient_type, project::GradientType::Radial | project::GradientType::Angular);
+            let radial = matches!(
+                gradient.gradient_type,
+                project::GradientType::Radial | project::GradientType::Angular
+            );
             let rcx = base_w * (center_x / 100.0).clamp(0.0, 1.0);
             let rcy = base_h * (center_y / 100.0).clamp(0.0, 1.0);
-            let rmax = (base_w * base_w + base_h * base_h).sqrt() * 0.5 * (radius / 71.0).clamp(0.02, 3.0).max(1e-3);
+            let rmax = (base_w * base_w + base_h * base_h).sqrt()
+                * 0.5
+                * (radius / 71.0).clamp(0.02, 3.0).max(1e-3);
             let dk = (dither / 100.0).clamp(0.0, 1.0) / 255.0 * 2.0;
             for y in 0..buf.h {
                 for x in 0..buf.w {
@@ -166,9 +187,19 @@ pub fn apply_effect_pixels(
                             let pb_x = bx - hx;
                             let pb_y = by - hy;
                             if pa_x * pa_x + pa_y * pa_y < pb_x * pb_x + pb_y * pb_y {
-                                ((px / rx).floor(), (py / ry).floor(), pa_x / rx + 0.5, pa_y / ry + 0.5)
+                                (
+                                    (px / rx).floor(),
+                                    (py / ry).floor(),
+                                    pa_x / rx + 0.5,
+                                    pa_y / ry + 0.5,
+                                )
                             } else {
-                                (((px - hx) / rx).floor() + 0.5, ((py - hy) / ry).floor() + 0.5, pb_x / rx + 0.5, pb_y / ry + 0.5)
+                                (
+                                    ((px - hx) / rx).floor() + 0.5,
+                                    ((py - hy) / ry).floor() + 0.5,
+                                    pb_x / rx + 0.5,
+                                    pb_y / ry + 0.5,
+                                )
                             }
                         }
                         project::TileMode::Triangle => {
@@ -212,7 +243,9 @@ pub fn apply_effect_pixels(
                     if amt > 0.0 {
                         let hash22 = |px: f32, py: f32, s: f32| -> (f32, f32) {
                             let f = |val: f32| val - val.floor();
-                            let dot = |ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32| ax * bx + ay * by + az * bz;
+                            let dot = |ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32| {
+                                ax * bx + ay * by + az * bz
+                            };
                             let p3_x = f(px * 443.897 + s * 19.19);
                             let p3_y = f(py * 441.423 + s * 7.31);
                             let p3_z = f(px * 437.195 + s * 13.73);
@@ -221,7 +254,8 @@ pub fn apply_effect_pixels(
                         };
 
                         let (rnd1_x, rnd1_y) = hash22(cell_id_x, cell_id_y, *seed);
-                        let (rnd2_x, rnd2_y) = hash22(cell_id_y + 13.37, cell_id_x + 73.31, *seed + 31.0);
+                        let (rnd2_x, rnd2_y) =
+                            hash22(cell_id_y + 13.37, cell_id_x + 73.31, *seed + 31.0);
 
                         let mut qx = local_u - 0.5;
                         let mut qy = local_v - 0.5;
@@ -241,8 +275,12 @@ pub fn apply_effect_pixels(
                         let jit_y = (rnd2_y - 0.5) * amt * 0.5;
                         sample_u = (qx + 0.5 + jit_x).fract();
                         sample_v = (qy + 0.5 + jit_y).fract();
-                        if sample_u < 0.0 { sample_u += 1.0; }
-                        if sample_v < 0.0 { sample_v += 1.0; }
+                        if sample_u < 0.0 {
+                            sample_u += 1.0;
+                        }
+                        if sample_v < 0.0 {
+                            sample_v += 1.0;
+                        }
                     }
 
                     let qx = cell_u - 0.5;
@@ -251,22 +289,34 @@ pub fn apply_effect_pixels(
                         project::TileCell::Square => qx.abs() <= 0.5 && qy.abs() <= 0.5,
                         project::TileCell::Diamond => (qx.abs() + qy.abs()) <= 0.5,
                         project::TileCell::Circle => (qx * qx + qy * qy).sqrt() <= 0.5,
-                        project::TileCell::Triangle => qy >= -0.35 && (qx.abs() * 1.7320508 + qy) <= 0.5,
-                        project::TileCell::Hexagon => qx.abs() <= 0.45 && (qx.abs() * 0.5 + qy.abs() * 0.8660254) <= 0.45,
+                        project::TileCell::Triangle => {
+                            qy >= -0.35 && (qx.abs() * 1.7320508 + qy) <= 0.5
+                        }
+                        project::TileCell::Hexagon => {
+                            qx.abs() <= 0.45 && (qx.abs() * 0.5 + qy.abs() * 0.8660254) <= 0.45
+                        }
                     };
 
                     let idx = (y * sw + x) as usize;
                     if !inside {
                         buf.px[idx] = Px::clear();
                     } else {
-                        let sx = ((sample_u.clamp(0.0, 1.0) * (sw as f32 - 1.0)).round() as u32).min(sw - 1);
-                        let sy = ((sample_v.clamp(0.0, 1.0) * (sh as f32 - 1.0)).round() as u32).min(sh - 1);
+                        let sx = ((sample_u.clamp(0.0, 1.0) * (sw as f32 - 1.0)).round() as u32)
+                            .min(sw - 1);
+                        let sy = ((sample_v.clamp(0.0, 1.0) * (sh as f32 - 1.0)).round() as u32)
+                            .min(sh - 1);
                         buf.px[idx] = src[(sy * sw + sx) as usize];
                     }
                 }
             }
         }
-        EvaluatedEffectType::Warp { amount, scale, cols, rows, pins } => {
+        EvaluatedEffectType::Warp {
+            amount,
+            scale,
+            cols,
+            rows,
+            pins,
+        } => {
             let amp = (*amount / 100.0 * base_w.min(base_h) * 0.25).clamp(0.0, 200.0);
             if amp >= 0.25 {
                 let freq = (*scale).clamp(0.1, 10.0) * 0.05;
@@ -289,7 +339,11 @@ pub fn apply_effect_pixels(
                 let (ox0, oy0) = ((buf.w as f32 - bw) / 2.0, (buf.h as f32 - bh) / 2.0);
                 let (gc, gr) = project::warp::grid_dims(*cols, *rows);
                 let src = buf.px.clone();
-                let snap = FloatBuf { w: buf.w, h: buf.h, px: src };
+                let snap = FloatBuf {
+                    w: buf.w,
+                    h: buf.h,
+                    px: src,
+                };
                 for y in 0..buf.h {
                     for x in 0..buf.w {
                         let (ox, oy) = project::warp::sample_offset(
@@ -308,7 +362,11 @@ pub fn apply_effect_pixels(
                 }
             }
         }
-        EvaluatedEffectType::Puppet { expansion, stiffness, pins } => {
+        EvaluatedEffectType::Puppet {
+            expansion,
+            stiffness,
+            pins,
+        } => {
             // Puppet warp: backward-mapped IDW offsets. Pins live in
             // layer px over the content box (the buffer may carry effect
             // padding); unpinned areas sample themselves.
@@ -316,7 +374,11 @@ pub fn apply_effect_pixels(
                 let (bw, bh) = (base_w.max(1.0), base_h.max(1.0));
                 let (ox0, oy0) = ((buf.w as f32 - bw) / 2.0, (buf.h as f32 - bh) / 2.0);
                 let src = buf.px.clone();
-                let snap = FloatBuf { w: buf.w, h: buf.h, px: src };
+                let snap = FloatBuf {
+                    w: buf.w,
+                    h: buf.h,
+                    px: src,
+                };
                 for y in 0..buf.h {
                     for x in 0..buf.w {
                         let (ox, oy) = project::puppet::sample_offset(
@@ -338,8 +400,28 @@ pub fn apply_effect_pixels(
         EvaluatedEffectType::Perspective { .. } => {
             // Perspective skew folds into the blit map (affine).
         }
-        EvaluatedEffectType::DisplacementMap { max_horizontal, max_vertical, source_mode, channel_h, channel_v, map_scale, wrap, evolution } => {
-            apply_displacement_full(buf, *max_horizontal, *max_vertical, *source_mode, *channel_h, *channel_v, *map_scale, *wrap, *evolution, ctx.time_s);
+        EvaluatedEffectType::DisplacementMap {
+            max_horizontal,
+            max_vertical,
+            source_mode,
+            channel_h,
+            channel_v,
+            map_scale,
+            wrap,
+            evolution,
+        } => {
+            apply_displacement_full(
+                buf,
+                *max_horizontal,
+                *max_vertical,
+                *source_mode,
+                *channel_h,
+                *channel_v,
+                *map_scale,
+                *wrap,
+                *evolution,
+                ctx.time_s,
+            );
         }
         EvaluatedEffectType::NoiseGenerator { amount, monochrome } => {
             // Time-seeded per frame so grain crawls during playback
@@ -349,7 +431,16 @@ pub fn apply_effect_pixels(
         EvaluatedEffectType::Sharpen { amount, radius } => {
             apply_sharpen(buf, *amount, *radius);
         }
-        EvaluatedEffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint, highlight_tint_amount, shadow_tint, shadow_tint_amount } => {
+        EvaluatedEffectType::CelShading {
+            levels,
+            edge,
+            highlight_intensity,
+            shadow_intensity,
+            highlight_tint,
+            highlight_tint_amount,
+            shadow_tint,
+            shadow_tint_amount,
+        } => {
             apply_cel_shade(
                 buf,
                 *levels,
@@ -363,17 +454,46 @@ pub fn apply_effect_pixels(
         EvaluatedEffectType::OilPaint { radius, amount } => {
             apply_oil_paint(buf, *radius, *amount);
         }
-        EvaluatedEffectType::InnerGlow { size, intensity, color, blend } => {
+        EvaluatedEffectType::InnerGlow {
+            size,
+            intensity,
+            color,
+            blend,
+        } => {
             apply_inner_glow(buf, *size, *intensity, *color, *blend);
         }
         EvaluatedEffectType::Dither { amount, levels } => {
             apply_dither(buf, *amount, *levels);
         }
-        EvaluatedEffectType::RimLight { mode, direction, width, color, intensity, blend } => {
+        EvaluatedEffectType::RimLight {
+            mode,
+            direction,
+            width,
+            color,
+            intensity,
+            blend,
+        } => {
             let directional = matches!(mode, project::RimMode::Directional);
-            apply_rim_light(buf, directional, *direction, *width, *color, *intensity, *blend);
+            apply_rim_light(
+                buf,
+                directional,
+                *direction,
+                *width,
+                *color,
+                *intensity,
+                *blend,
+            );
         }
-        EvaluatedEffectType::MatchColor { amount, ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high, .. } => {
+        EvaluatedEffectType::MatchColor {
+            amount,
+            ref_shadow,
+            ref_mid,
+            ref_high,
+            src_shadow,
+            src_mid,
+            src_high,
+            ..
+        } => {
             let refz = ZoneAvgs {
                 shadow: [ref_shadow.r, ref_shadow.g, ref_shadow.b],
                 mid: [ref_mid.r, ref_mid.g, ref_mid.b],
@@ -386,7 +506,16 @@ pub fn apply_effect_pixels(
             };
             apply_match_grade(buf, &refz, &src, *amount, false);
         }
-        EvaluatedEffectType::MatchLight { amount, ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high, .. } => {
+        EvaluatedEffectType::MatchLight {
+            amount,
+            ref_shadow,
+            ref_mid,
+            ref_high,
+            src_shadow,
+            src_mid,
+            src_high,
+            ..
+        } => {
             let refz = ZoneAvgs {
                 shadow: [ref_shadow.r, ref_shadow.g, ref_shadow.b],
                 mid: [ref_mid.r, ref_mid.g, ref_mid.b],
@@ -438,7 +567,7 @@ pub fn apply_effect_pixels(
         EvaluatedEffectType::ShaderLab { values, prog, .. } => {
             match prog {
                 Some(p) if !ctx.playing => {
-                    use project::shader_interp::{PreviewEnv, eval_prog};
+                    use project::shader_interp::{eval_prog, PreviewEnv};
                     let env = PreviewEnv {
                         values: values.clone(),
                         time: ctx.time_s,
@@ -455,7 +584,10 @@ pub fn apply_effect_pixels(
                             let sx = max_w as f32 / buf.w as f32;
                             let sy = max_h as f32 / buf.h as f32;
                             let s = sx.min(sy);
-                            ((buf.w as f32 * s).max(1.0) as u32, (buf.h as f32 * s).max(1.0) as u32)
+                            (
+                                (buf.w as f32 * s).max(1.0) as u32,
+                                (buf.h as f32 * s).max(1.0) as u32,
+                            )
                         }
                     };
                     if eval_w < buf.w || eval_h < buf.h {
@@ -466,23 +598,36 @@ pub fn apply_effect_pixels(
                             for ex in 0..eval_w {
                                 let sx = (ex as f32 + 0.5) * bx;
                                 let sy = (ey as f32 + 0.5) * by;
-                                small.px[(ey * eval_w + ex) as usize] = buf.sample(sx - 0.5, sy - 0.5);
+                                small.px[(ey * eval_w + ex) as usize] =
+                                    buf.sample(sx - 0.5, sy - 0.5);
                             }
                         }
                         for ey in 0..eval_h {
                             for ex in 0..eval_w {
                                 let idx = (ey * eval_w + ex) as usize;
-                                if small.px[idx].a <= 0.0 { continue; }
-                                let uv = ((ex as f32 + 0.5) / eval_w as f32, (ey as f32 + 0.5) / eval_h as f32);
+                                if small.px[idx].a <= 0.0 {
+                                    continue;
+                                }
+                                let uv = (
+                                    (ex as f32 + 0.5) / eval_w as f32,
+                                    (ey as f32 + 0.5) / eval_h as f32,
+                                );
                                 let c = small.px[idx].to_color();
                                 if let Ok([r, g, b, a]) = eval_prog(p, &env, uv, c) {
-                                    small.px[idx] = Px { r: r.clamp(0.0,1.0), g: g.clamp(0.0,1.0), b: b.clamp(0.0,1.0), a: (a * c.a).clamp(0.0,1.0) };
+                                    small.px[idx] = Px {
+                                        r: r.clamp(0.0, 1.0),
+                                        g: g.clamp(0.0, 1.0),
+                                        b: b.clamp(0.0, 1.0),
+                                        a: (a * c.a).clamp(0.0, 1.0),
+                                    };
                                 }
                             }
                         }
                         for y in 0..buf.h {
                             for x in 0..buf.w {
-                                if buf.px[(y * buf.w + x) as usize].a <= 0.0 { continue; }
+                                if buf.px[(y * buf.w + x) as usize].a <= 0.0 {
+                                    continue;
+                                }
                                 let sx = (x as f32 + 0.5) / buf.w as f32 * eval_w as f32 - 0.5;
                                 let sy = (y as f32 + 0.5) / buf.h as f32 * eval_h as f32 - 0.5;
                                 buf.px[(y * buf.w + x) as usize] = small.sample(sx, sy);
@@ -514,7 +659,7 @@ pub fn apply_effect_pixels(
                 }
                 Some(p) => {
                     // Playback: cheap probe wash in the grade direction.
-                    use project::shader_interp::{PreviewEnv, eval_prog};
+                    use project::shader_interp::{eval_prog, PreviewEnv};
                     let env = PreviewEnv {
                         values: values.clone(),
                         time: ctx.time_s,
@@ -550,7 +695,11 @@ pub fn apply_effect_pixels(
         | EvaluatedEffectType::OuterGlow { .. } => {
             // Resolved inside the text/blit rasterizer.
         }
-        EvaluatedEffectType::Stock { plugin, params, colors } => {
+        EvaluatedEffectType::Stock {
+            plugin,
+            params,
+            colors,
+        } => {
             apply_stock(buf, *plugin, params, colors, ctx);
         }
         // Node graphs are intercepted by the caller (the graph resource is
@@ -596,15 +745,20 @@ pub fn apply_animated_noise(buf: &mut FloatBuf, amount: f32, monochrome: bool, f
                 continue;
             }
             // Deterministic per-pixel, per-frame hash in [0, 1).
-            let h1 = ((x as f32 * 12.9898 + y as f32 * 78.233 + seed * 45.164).sin() * 43_758.547).fract();
+            let h1 = ((x as f32 * 12.9898 + y as f32 * 78.233 + seed * 45.164).sin() * 43_758.547)
+                .fract();
             if monochrome {
                 let n = (h1 - 0.5) * k;
                 p.r = (p.r + n).clamp(0.0, 1.0);
                 p.g = (p.g + n).clamp(0.0, 1.0);
                 p.b = (p.b + n).clamp(0.0, 1.0);
             } else {
-                let h2 = ((x as f32 * 39.346 + y as f32 * 11.135 + seed * 93.422).sin() * 24_634.635).fract();
-                let h3 = ((x as f32 * 73.156 + y as f32 * 5.317 + seed * 17.123).sin() * 56_445.234).fract();
+                let h2 = ((x as f32 * 39.346 + y as f32 * 11.135 + seed * 93.422).sin()
+                    * 24_634.635)
+                    .fract();
+                let h3 = ((x as f32 * 73.156 + y as f32 * 5.317 + seed * 17.123).sin()
+                    * 56_445.234)
+                    .fract();
                 p.r = (p.r + (h1 - 0.5) * k).clamp(0.0, 1.0);
                 p.g = (p.g + (h2 - 0.5) * k).clamp(0.0, 1.0);
                 p.b = (p.b + (h3 - 0.5) * k).clamp(0.0, 1.0);
@@ -615,7 +769,18 @@ pub fn apply_animated_noise(buf: &mut FloatBuf, amount: f32, monochrome: bool, f
 
 /// Legacy self-luminance entry point (kept for callers/tests).
 pub fn apply_displacement(buf: &mut FloatBuf, max_horizontal: f32, max_vertical: f32) {
-    apply_displacement_full(buf, max_horizontal, max_vertical, 0.0, 4.0, 4.0, 1.0, 0.0, 0.0, 0.0);
+    apply_displacement_full(
+        buf,
+        max_horizontal,
+        max_vertical,
+        0.0,
+        4.0,
+        4.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+    );
 }
 
 /// Channel selector: 0..2 = R/G/B, 3 = alpha, 4+ = luminance.
@@ -659,7 +824,11 @@ pub fn apply_displacement_full(
     let s = map_scale.clamp(0.1, 10.0) * 0.02;
     let wm = wrap.round().clamp(0.0, 2.0) as i32;
     let src = buf.px.clone();
-    let snap = FloatBuf { w: buf.w, h: buf.h, px: src.clone() };
+    let snap = FloatBuf {
+        w: buf.w,
+        h: buf.h,
+        px: src.clone(),
+    };
     let (w, h) = (buf.w as f32, buf.h as f32);
     // ponytail: single noise octave for the map, finer detail is what max_h/v are for
     let map_at = |x: f32, y: f32, ch: f32| -> f32 {
@@ -676,7 +845,11 @@ pub fn apply_displacement_full(
             1 => ((v % m) + m) % m,
             2 => {
                 let q = ((v % (2.0 * m)) + 2.0 * m) % (2.0 * m);
-                if q > m { 2.0 * m - q } else { q }
+                if q > m {
+                    2.0 * m - q
+                } else {
+                    q
+                }
             }
             _ => v,
         }
@@ -711,7 +884,11 @@ pub fn apply_sharpen(buf: &mut FloatBuf, amount: f32, radius: f32) {
     if k <= 0.01 {
         return;
     }
-    let mut blurred = FloatBuf { w: buf.w, h: buf.h, px: buf.px.clone() };
+    let mut blurred = FloatBuf {
+        w: buf.w,
+        h: buf.h,
+        px: buf.px.clone(),
+    };
     blur_buffer(&mut blurred, radius.max(0.5));
     for (dst, avg) in buf.px.iter_mut().zip(blurred.px.iter()) {
         if dst.a <= 0.0 {
@@ -786,7 +963,11 @@ pub fn apply_cel_shade(
         return;
     }
     let src = buf.px.clone();
-    let snap = FloatBuf { w: buf.w, h: buf.h, px: src };
+    let snap = FloatBuf {
+        w: buf.w,
+        h: buf.h,
+        px: src,
+    };
     for y in 0..buf.h {
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
@@ -832,7 +1013,11 @@ pub fn apply_tone_curve(buf: &mut FloatBuf, curve: &[project::ProfilePoint]) {
         *slot = project::sample_tone_curve(curve, i as f32 / 255.0);
     }
     // Identity fast path (avoids touching pixels at all).
-    if lut.iter().enumerate().all(|(i, v)| (*v - i as f32 / 255.0).abs() < 1e-6) {
+    if lut
+        .iter()
+        .enumerate()
+        .all(|(i, v)| (*v - i as f32 / 255.0).abs() < 1e-6)
+    {
         return;
     }
     for p in buf.px.iter_mut() {
@@ -857,7 +1042,11 @@ pub fn apply_oil_paint(buf: &mut FloatBuf, radius: f32, amount: f32) {
         return;
     }
     let src = buf.px.clone();
-    let snap = FloatBuf { w: buf.w, h: buf.h, px: src };
+    let snap = FloatBuf {
+        w: buf.w,
+        h: buf.h,
+        px: src,
+    };
     let straight = |x: i32, y: i32| -> (f32, f32, f32) {
         if x < 0 || y < 0 || x >= snap.w as i32 || y >= snap.h as i32 {
             return (0.0, 0.0, 0.0);
@@ -988,7 +1177,11 @@ pub fn zone_avgs(buf: &FloatBuf) -> ZoneAvgs {
         y += step;
     }
     let global = if gcnt > 0 {
-        [gacc[0] / gcnt as f64, gacc[1] / gcnt as f64, gacc[2] / gcnt as f64]
+        [
+            gacc[0] / gcnt as f64,
+            gacc[1] / gcnt as f64,
+            gacc[2] / gcnt as f64,
+        ]
     } else {
         [0.0, 0.0, 0.0]
     };
@@ -1003,7 +1196,11 @@ pub fn zone_avgs(buf: &FloatBuf) -> ZoneAvgs {
             [global[0] as f32, global[1] as f32, global[2] as f32]
         }
     };
-    ZoneAvgs { shadow: zone(0), mid: zone(1), high: zone(2) }
+    ZoneAvgs {
+        shadow: zone(0),
+        mid: zone(1),
+        high: zone(2),
+    }
 }
 
 /// 3-way grade in place: shift each pixel's zones from `src` averages
@@ -1021,9 +1218,21 @@ pub fn apply_match_grade(
         return;
     }
     let dz = [
-        [refz.shadow[0] - src.shadow[0], refz.shadow[1] - src.shadow[1], refz.shadow[2] - src.shadow[2]],
-        [refz.mid[0] - src.mid[0], refz.mid[1] - src.mid[1], refz.mid[2] - src.mid[2]],
-        [refz.high[0] - src.high[0], refz.high[1] - src.high[1], refz.high[2] - src.high[2]],
+        [
+            refz.shadow[0] - src.shadow[0],
+            refz.shadow[1] - src.shadow[1],
+            refz.shadow[2] - src.shadow[2],
+        ],
+        [
+            refz.mid[0] - src.mid[0],
+            refz.mid[1] - src.mid[1],
+            refz.mid[2] - src.mid[2],
+        ],
+        [
+            refz.high[0] - src.high[0],
+            refz.high[1] - src.high[1],
+            refz.high[2] - src.high[2],
+        ],
     ];
     for p in buf.px.iter_mut() {
         if p.a <= 0.0 {
@@ -1078,10 +1287,16 @@ pub fn resolve_match_stats(
             .map(|b| zone_avgs(&b))
             .unwrap_or_default()
     };
-    let src_zones = sample(layer);    let mut out = effects.to_vec();
+    let src_zones = sample(layer);
+    let mut out = effects.to_vec();
     for eff in out.iter_mut() {
         let ref_id = match &eff.effect_type {
-            E::MatchColor { reference_layer, .. } | E::MatchLight { reference_layer, .. } => {
+            E::MatchColor {
+                reference_layer, ..
+            }
+            | E::MatchLight {
+                reference_layer, ..
+            } => {
                 if reference_layer.is_empty() {
                     continue;
                 }
@@ -1089,16 +1304,29 @@ pub fn resolve_match_stats(
             }
             _ => continue,
         };
-        let rz = stack
-            .get_layer(&ref_id)
-            .map(&sample)
-            .unwrap_or_default();
+        let rz = stack.get_layer(&ref_id).map(&sample).unwrap_or_default();
         let fill = |dst: &mut project::Color, z: [f32; 3]| {
             *dst = Color::rgba(z[0], z[1], z[2], 1.0);
         };
         match &mut eff.effect_type {
-            E::MatchColor { ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high, .. }
-            | E::MatchLight { ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high, .. } => {
+            E::MatchColor {
+                ref_shadow,
+                ref_mid,
+                ref_high,
+                src_shadow,
+                src_mid,
+                src_high,
+                ..
+            }
+            | E::MatchLight {
+                ref_shadow,
+                ref_mid,
+                ref_high,
+                src_shadow,
+                src_mid,
+                src_high,
+                ..
+            } => {
                 fill(ref_shadow, rz.shadow);
                 fill(ref_mid, rz.mid);
                 fill(ref_high, rz.high);
@@ -1126,9 +1354,21 @@ fn tent_holes(snap: &[Px], w: u32, h: u32, x: u32, y: u32, r: f32) -> f32 {
     };
     let mut acc = 0.0f32;
     for i in -2i32..=2 {
-        let wi = if i == 0 { 4.0 } else if i.abs() == 1 { 2.0 } else { 1.0 };
+        let wi = if i == 0 {
+            4.0
+        } else if i.abs() == 1 {
+            2.0
+        } else {
+            1.0
+        };
         for j in -2i32..=2 {
-            let wj = if j == 0 { 4.0 } else if j.abs() == 1 { 2.0 } else { 1.0 };
+            let wj = if j == 0 {
+                4.0
+            } else if j.abs() == 1 {
+                2.0
+            } else {
+                1.0
+            };
             let sx = (x as f32 + j as f32 * r * 0.5 + 0.5).floor() as i32;
             let sy = (y as f32 + i as f32 * r * 0.5 + 0.5).floor() as i32;
             acc += wi * wj * hole(sx, sy);
@@ -1156,13 +1396,24 @@ fn glow_combine(c: Color, glow: Color, g: f32, blend: project::GlowBlend) -> Col
         ),
         B::Multiply => (c.r * glow.r, c.g * glow.g, c.b * glow.b),
     };
-    Color::rgba(c.r + (br - c.r) * g, c.g + (bg - c.g) * g, c.b + (bb - c.b) * g, c.a)
+    Color::rgba(
+        c.r + (br - c.r) * g,
+        c.g + (bg - c.g) * g,
+        c.b + (bb - c.b) * g,
+        c.a,
+    )
 }
 
 /// Inner glow in place: light spilling inward from the alpha contour.
 /// `size` 0..100 maps to a tent radius up to a quarter of the smaller
 /// buffer side (resolution-independent); `intensity` scales the envelope.
-pub fn apply_inner_glow(buf: &mut FloatBuf, size: f32, intensity: f32, color: Color, blend: project::GlowBlend) {
+pub fn apply_inner_glow(
+    buf: &mut FloatBuf,
+    size: f32,
+    intensity: f32,
+    color: Color,
+    blend: project::GlowBlend,
+) {
     let k = (intensity / 100.0).clamp(0.0, 1.0);
     if k <= 0.0 || buf.w == 0 || buf.h == 0 {
         return;
@@ -1298,10 +1549,27 @@ mod tests {
     /// Opaque box with a transparent right half: shared fixture for the
     /// contour effects (inner glow + rim need a hard alpha edge).
     fn alpha_edge_buf() -> FloatBuf {
-        let mut buf = FloatBuf { w: 32, h: 32, px: vec![Px { r: 0.4, g: 0.4, b: 0.4, a: 1.0 }; 1024] };
+        let mut buf = FloatBuf {
+            w: 32,
+            h: 32,
+            px: vec![
+                Px {
+                    r: 0.4,
+                    g: 0.4,
+                    b: 0.4,
+                    a: 1.0
+                };
+                1024
+            ],
+        };
         for y in 0..32 {
             for x in 16..32 {
-                buf.px[(y * 32 + x) as usize] = Px { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+                buf.px[(y * 32 + x) as usize] = Px {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.0,
+                };
             }
         }
         buf
@@ -1312,13 +1580,36 @@ mod tests {
         use project::Color;
         // Wide fixture: the 14px tent radius must not reach the pixmap
         // border from the interior probe.
-        let mut buf = FloatBuf { w: 64, h: 64, px: vec![Px { r: 0.4, g: 0.4, b: 0.4, a: 1.0 }; 4096] };
+        let mut buf = FloatBuf {
+            w: 64,
+            h: 64,
+            px: vec![
+                Px {
+                    r: 0.4,
+                    g: 0.4,
+                    b: 0.4,
+                    a: 1.0
+                };
+                4096
+            ],
+        };
         for y in 0..64 {
             for x in 48..64 {
-                buf.px[(y * 64 + x) as usize] = Px { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+                buf.px[(y * 64 + x) as usize] = Px {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.0,
+                };
             }
         }
-        apply_inner_glow(&mut buf, 60.0, 100.0, Color::WHITE, project::GlowBlend::Normal);
+        apply_inner_glow(
+            &mut buf,
+            60.0,
+            100.0,
+            Color::WHITE,
+            project::GlowBlend::Normal,
+        );
         // Just inside the edge (x=47): holes blur in → visible glow.
         let edge = buf.px[32 * 64 + 47];
         // Deep interior (x=32): holes blur out → near-original.
@@ -1326,17 +1617,38 @@ mod tests {
         // Transparent side untouched.
         let out = buf.px[32 * 64 + 52];
         assert!(edge.r > 0.5, "edge must glow toward white, got {}", edge.r);
-        assert!(inner.r < 0.45, "deep fill must stay near 0.4, got {}", inner.r);
+        assert!(
+            inner.r < 0.45,
+            "deep fill must stay near 0.4, got {}",
+            inner.r
+        );
         assert_eq!(out.a, 0.0);
     }
 
     #[test]
     fn dither_posterizes_to_levels_at_full_amount() {
-        let mut buf = FloatBuf { w: 16, h: 16, px: vec![Px { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }; 256] };
+        let mut buf = FloatBuf {
+            w: 16,
+            h: 16,
+            px: vec![
+                Px {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0
+                };
+                256
+            ],
+        };
         for y in 0..16 {
             for x in 0..16 {
                 let v = (x as f32 + y as f32) / 30.0;
-                buf.px[(y * 16 + x) as usize] = Px { r: v, g: v, b: v, a: 1.0 };
+                buf.px[(y * 16 + x) as usize] = Px {
+                    r: v,
+                    g: v,
+                    b: v,
+                    a: 1.0,
+                };
             }
         }
         apply_dither(&mut buf, 100.0, 2.0);
@@ -1357,9 +1669,25 @@ mod tests {
     fn rim_light_directional_and_full_differ() {
         use project::Color;
         let mut dir = alpha_edge_buf();
-        apply_rim_light(&mut dir, true, 0.0, 60.0, Color::WHITE, 100.0, project::GlowBlend::Normal);
+        apply_rim_light(
+            &mut dir,
+            true,
+            0.0,
+            60.0,
+            Color::WHITE,
+            100.0,
+            project::GlowBlend::Normal,
+        );
         let mut full = alpha_edge_buf();
-        apply_rim_light(&mut full, false, 0.0, 60.0, Color::WHITE, 100.0, project::GlowBlend::Normal);
+        apply_rim_light(
+            &mut full,
+            false,
+            0.0,
+            60.0,
+            Color::WHITE,
+            100.0,
+            project::GlowBlend::Normal,
+        );
         let d = dir.px[16 * 32 + 15].r;
         let f = full.px[16 * 32 + 15].r;
         assert!(f > 0.6, "full rim must light the contour, got {f}");
@@ -1368,7 +1696,15 @@ mod tests {
         assert!(d > 0.6, "facing contour must light, got {d}");
         // …but flipping the light to 180° must kill it.
         let mut back = alpha_edge_buf();
-        apply_rim_light(&mut back, true, 180.0, 60.0, Color::WHITE, 100.0, project::GlowBlend::Normal);
+        apply_rim_light(
+            &mut back,
+            true,
+            180.0,
+            60.0,
+            Color::WHITE,
+            100.0,
+            project::GlowBlend::Normal,
+        );
         let b = back.px[16 * 32 + 15].r;
         assert!(b < d - 0.2, "backlit contour must stay dark: {b} vs {d}");
     }
@@ -1379,18 +1715,47 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 2,
-            px: vec![Px { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }; 16],
+            px: vec![
+                Px {
+                    r: 0.5,
+                    g: 0.5,
+                    b: 0.5,
+                    a: 1.0
+                };
+                16
+            ],
         };
         for x in 0..4 {
-            buf.px[x as usize] = Px { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
-            buf.px[(8 + x) as usize] = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            buf.px[x as usize] = Px {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            };
+            buf.px[(8 + x) as usize] = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
-        apply_cel_shade(&mut buf, 4.0, 60.0, 100.0, 100.0, (Color::WHITE, 0.0), (Color::BLACK, 0.0));
+        apply_cel_shade(
+            &mut buf,
+            4.0,
+            60.0,
+            100.0,
+            100.0,
+            (Color::WHITE, 0.0),
+            (Color::BLACK, 0.0),
+        );
         // Flat gray region (x=6,7 clear of the blocks): banded to one
         // tone, no ink (no edges).
         let g0 = buf.px[6 + 8].to_color();
         let g1 = buf.px[7 + 8].to_color();
-        assert!((g0.r - g1.r).abs() < 1e-5, "flat area must band flat: {g0:?} vs {g1:?}");
+        assert!(
+            (g0.r - g1.r).abs() < 1e-5,
+            "flat area must band flat: {g0:?} vs {g1:?}"
+        );
         // The black/white boundary pixel inks darker than either neighbor.
         let edge = buf.px[3].to_color();
         assert!(edge.r < 0.4, "edge must ink, got {edge:?}");
@@ -1403,30 +1768,84 @@ mod tests {
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
-            px: vec![Px { r: 0.1, g: 0.1, b: 0.1, a: 1.0 }; 4],
+            px: vec![
+                Px {
+                    r: 0.1,
+                    g: 0.1,
+                    b: 0.1,
+                    a: 1.0
+                };
+                4
+            ],
         };
-        apply_cel_shade(&mut buf, 4.0, 0.0, 100.0, 100.0, (Color::WHITE, 0.0), (Color::rgb(1.0, 0.0, 0.0), 100.0));
+        apply_cel_shade(
+            &mut buf,
+            4.0,
+            0.0,
+            100.0,
+            100.0,
+            (Color::WHITE, 0.0),
+            (Color::rgb(1.0, 0.0, 0.0), 100.0),
+        );
         let s = buf.px[1].to_color();
         assert!(s.r > 0.9 && s.g < 0.1, "shadow must tint red, got {s:?}");
         // Uniform bright gray: highlight tint at full amount recolors.
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
-            px: vec![Px { r: 0.9, g: 0.9, b: 0.9, a: 1.0 }; 4],
+            px: vec![
+                Px {
+                    r: 0.9,
+                    g: 0.9,
+                    b: 0.9,
+                    a: 1.0
+                };
+                4
+            ],
         };
-        apply_cel_shade(&mut buf, 4.0, 0.0, 100.0, 100.0, (Color::rgb(0.0, 0.0, 1.0), 100.0), (Color::BLACK, 0.0));
+        apply_cel_shade(
+            &mut buf,
+            4.0,
+            0.0,
+            100.0,
+            100.0,
+            (Color::rgb(0.0, 0.0, 1.0), 100.0),
+            (Color::BLACK, 0.0),
+        );
         let s = buf.px[1].to_color();
-        assert!(s.b > 0.9 && s.r < 0.1, "highlight must tint blue, got {s:?}");
+        assert!(
+            s.b > 0.9 && s.r < 0.1,
+            "highlight must tint blue, got {s:?}"
+        );
         // Shadow intensity 0 lifts the floor: same dark gray renders at band.
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
-            px: vec![Px { r: 0.5, g: 0.5, b: 0.5, a: 1.0 }; 4],
+            px: vec![
+                Px {
+                    r: 0.5,
+                    g: 0.5,
+                    b: 0.5,
+                    a: 1.0
+                };
+                4
+            ],
         };
-        apply_cel_shade(&mut buf, 4.0, 0.0, 100.0, 0.0, (Color::WHITE, 0.0), (Color::BLACK, 0.0));
+        apply_cel_shade(
+            &mut buf,
+            4.0,
+            0.0,
+            100.0,
+            0.0,
+            (Color::WHITE, 0.0),
+            (Color::BLACK, 0.0),
+        );
         let s = buf.px[1].to_color();
         // band = round(0.5*3)/3 = 2/3, shade = 0 + 1*2/3 -> 0.5*2/3.
-        assert!((s.r - 1.0 / 3.0).abs() < 1e-4, "floor 0 must lift to band, got {s:?}");
+        assert!(
+            (s.r - 1.0 / 3.0).abs() < 1e-4,
+            "floor 0 must lift to band, got {s:?}"
+        );
     }
 
     #[test]
@@ -1434,12 +1853,21 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 2,
-            px: (0..16).map(|i| Px { r: i as f32 / 15.0, g: 0.5, b: 0.25, a: 1.0 }).collect(),
+            px: (0..16)
+                .map(|i| Px {
+                    r: i as f32 / 15.0,
+                    g: 0.5,
+                    b: 0.25,
+                    a: 1.0,
+                })
+                .collect(),
         };
         let before = buf.px.clone();
         apply_tone_curve(&mut buf, &[]);
         for (a, b) in before.iter().zip(buf.px.iter()) {
-            assert!((a.r - b.r).abs() < 1e-6 && (a.g - b.g).abs() < 1e-6 && (a.b - b.b).abs() < 1e-6);
+            assert!(
+                (a.r - b.r).abs() < 1e-6 && (a.g - b.g).abs() < 1e-6 && (a.b - b.b).abs() < 1e-6
+            );
         }
     }
 
@@ -1457,15 +1885,39 @@ mod tests {
             w: 4,
             h: 1,
             px: vec![
-                Px { r: 0.1, g: 0.1, b: 0.1, a: 1.0 },
-                Px { r: 0.5, g: 0.5, b: 0.5, a: 1.0 },
-                Px { r: 0.9, g: 0.9, b: 0.9, a: 1.0 },
-                Px { r: 1.0, g: 1.0, b: 1.0, a: 0.0 },
+                Px {
+                    r: 0.1,
+                    g: 0.1,
+                    b: 0.1,
+                    a: 1.0,
+                },
+                Px {
+                    r: 0.5,
+                    g: 0.5,
+                    b: 0.5,
+                    a: 1.0,
+                },
+                Px {
+                    r: 0.9,
+                    g: 0.9,
+                    b: 0.9,
+                    a: 1.0,
+                },
+                Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 0.0,
+                },
             ],
         };
         apply_tone_curve(&mut buf, &curve);
-        let (dark, mid, bright, empty) =
-            (buf.px[0].to_color(), buf.px[1].to_color(), buf.px[2].to_color(), buf.px[3]);
+        let (dark, mid, bright, empty) = (
+            buf.px[0].to_color(),
+            buf.px[1].to_color(),
+            buf.px[2].to_color(),
+            buf.px[3],
+        );
         assert!(dark.r > 0.1, "shadows lift, got {dark:?}");
         assert!((mid.r - 0.5).abs() < 0.05, "mid holds, got {mid:?}");
         assert!(bright.r < 0.9, "highlights crush, got {bright:?}");
@@ -1478,23 +1930,45 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 8,
-            px: vec![Px { r: 0.2, g: 0.4, b: 0.6, a: 1.0 }; 64],
+            px: vec![
+                Px {
+                    r: 0.2,
+                    g: 0.4,
+                    b: 0.6,
+                    a: 1.0
+                };
+                64
+            ],
         };
         apply_oil_paint(&mut buf, 3.0, 100.0);
         for p in &buf.px {
             let c = p.to_color();
-            assert!((c.r - 0.2).abs() < 1e-5 && (c.g - 0.4).abs() < 1e-5 && (c.b - 0.6).abs() < 1e-5);
+            assert!(
+                (c.r - 0.2).abs() < 1e-5 && (c.g - 0.4).abs() < 1e-5 && (c.b - 0.6).abs() < 1e-5
+            );
         }
         // Amount 0 is identity even on noise.
         let mut noisy = FloatBuf {
             w: 8,
             h: 8,
-            px: (0..64).map(|i| Px { r: (i as f32 % 7.0) / 7.0, g: 0.5, b: 0.5, a: 1.0 }).collect(),
+            px: (0..64)
+                .map(|i| Px {
+                    r: (i as f32 % 7.0) / 7.0,
+                    g: 0.5,
+                    b: 0.5,
+                    a: 1.0,
+                })
+                .collect(),
         };
         let before = noisy.px.clone();
         apply_oil_paint(&mut noisy, 2.0, 0.0);
         for (a, b) in noisy.px.iter().zip(before.iter()) {
-            assert!((a.r - b.r).abs() < 1e-6 && (a.g - b.g).abs() < 1e-6 && (a.b - b.b).abs() < 1e-6 && (a.a - b.a).abs() < 1e-6);
+            assert!(
+                (a.r - b.r).abs() < 1e-6
+                    && (a.g - b.g).abs() < 1e-6
+                    && (a.b - b.b).abs() < 1e-6
+                    && (a.a - b.a).abs() < 1e-6
+            );
         }
     }
 
@@ -1503,7 +1977,15 @@ mod tests {
         let mut buf = FloatBuf {
             w: 100,
             h: 100,
-            px: vec![Px { r: 1.0, g: 0.5, b: 0.25, a: 1.0 }; 100 * 100],
+            px: vec![
+                Px {
+                    r: 1.0,
+                    g: 0.5,
+                    b: 0.25,
+                    a: 1.0
+                };
+                100 * 100
+            ],
         };
         let ctx = RasterFx {
             time_s: 0.0,
@@ -1537,11 +2019,23 @@ mod tests {
 
     #[test]
     fn test_tiler_radial_and_hex_modes() {
-        for mode in [project::TileMode::Radial, project::TileMode::Hex, project::TileMode::Triangle] {
+        for mode in [
+            project::TileMode::Radial,
+            project::TileMode::Hex,
+            project::TileMode::Triangle,
+        ] {
             let mut buf = FloatBuf {
                 w: 60,
                 h: 60,
-                px: vec![Px { r: 0.8, g: 0.2, b: 0.4, a: 1.0 }; 60 * 60],
+                px: vec![
+                    Px {
+                        r: 0.8,
+                        g: 0.2,
+                        b: 0.4,
+                        a: 1.0
+                    };
+                    60 * 60
+                ],
             };
             let ctx = RasterFx {
                 time_s: 0.0,
@@ -1655,7 +2149,11 @@ mod tests {
     }
 
     fn puppet_fx(pins: Vec<project::PuppetDeform>) -> EvaluatedEffectType {
-        EvaluatedEffectType::Puppet { expansion: 0.0, stiffness: 2.0, pins }
+        EvaluatedEffectType::Puppet {
+            expansion: 0.0,
+            stiffness: 2.0,
+            pins,
+        }
     }
 
     #[test]
@@ -1685,7 +2183,12 @@ mod tests {
         let eff = EvaluatedEffectType::Puppet {
             expansion: 50.0,
             stiffness: 2.0,
-            pins: vec![project::PuppetDeform { x: 50.0, y: 50.0, dx: 10.0, dy: 0.0 }],
+            pins: vec![project::PuppetDeform {
+                x: 50.0,
+                y: 50.0,
+                dx: 10.0,
+                dy: 0.0,
+            }],
         };
         apply_effect_pixels(&mut buf, 100.0, 100.0, &eff, &ctx);
 
@@ -1708,20 +2211,43 @@ mod tests {
         let mut card = warp_gradient_buf();
         let before = card.px.clone();
         apply_displacement_full(&mut card, 40.0, 40.0, 1.0, 4.0, 4.0, 2.0, 0.0, 30.0, 1.0);
-        let moved = card.px.iter().zip(before.iter()).filter(|(a, b)| (a.r - b.r).abs() > 0.02).count();
+        let moved = card
+            .px
+            .iter()
+            .zip(before.iter())
+            .filter(|(a, b)| (a.r - b.r).abs() > 0.02)
+            .count();
         assert!(moved > 200, "noise map must move pixels, got {moved}");
         for p in &card.px {
             for v in [p.r, p.g, p.b, p.a] {
-                assert!(v.is_finite() && (0.0..=1.0).contains(&v), "out of range {v}");
+                assert!(
+                    v.is_finite() && (0.0..=1.0).contains(&v),
+                    "out of range {v}"
+                );
             }
         }
         // Repeat wrap on self-map stays finite too.
         let mut card2 = warp_gradient_buf();
         apply_displacement_full(&mut card2, 60.0, 60.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0);
-        assert!(card2.px.iter().all(|p| [p.r, p.g, p.b, p.a].iter().all(|v| v.is_finite())));
+        assert!(card2
+            .px
+            .iter()
+            .all(|p| [p.r, p.g, p.b, p.a].iter().all(|v| v.is_finite())));
         // Radial gradient honors an off-center focus: the focus pixel
         // must sample stop 0 (black) while the far corner goes white.
-        let mut buf = FloatBuf { w: 32, h: 32, px: vec![Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }; 1024] };
+        let mut buf = FloatBuf {
+            w: 32,
+            h: 32,
+            px: vec![
+                Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0
+                };
+                1024
+            ],
+        };
         let eff = EvaluatedEffectType::GradientRamp {
             gradient: FillGradient {
                 stops: vec![
@@ -1739,7 +2265,10 @@ mod tests {
         };
         apply_effect_pixels(&mut buf, 32.0, 32.0, &eff, &ctx);
         assert!(buf.px[8 * 32 + 8].r < 0.15, "focus must be near stop 0");
-        assert!(buf.px[31 * 32 + 31].r > 0.85, "far corner must reach stop 1");
+        assert!(
+            buf.px[31 * 32 + 31].r > 0.85,
+            "far corner must reach stop 1"
+        );
     }
 
     #[test]
@@ -1747,16 +2276,60 @@ mod tests {
         use project::Color;
         // Fully opaque mid-gray: no alpha edge anywhere inside, so the
         // pixmap border itself must read as the contour.
-        let mut glow = FloatBuf { w: 32, h: 32, px: vec![Px { r: 0.4, g: 0.4, b: 0.4, a: 1.0 }; 1024] };
-        apply_inner_glow(&mut glow, 60.0, 100.0, Color::WHITE, project::GlowBlend::Normal);
+        let mut glow = FloatBuf {
+            w: 32,
+            h: 32,
+            px: vec![
+                Px {
+                    r: 0.4,
+                    g: 0.4,
+                    b: 0.4,
+                    a: 1.0
+                };
+                1024
+            ],
+        };
+        apply_inner_glow(
+            &mut glow,
+            60.0,
+            100.0,
+            Color::WHITE,
+            project::GlowBlend::Normal,
+        );
         let border = glow.px[16 * 32].r;
         let center = glow.px[16 * 32 + 16].r;
-        assert!(border > center + 0.05, "full-bleed border must glow inward: {border} vs {center}");
-        let mut rim = FloatBuf { w: 32, h: 32, px: vec![Px { r: 0.4, g: 0.4, b: 0.4, a: 1.0 }; 1024] };
-        apply_rim_light(&mut rim, false, 0.0, 60.0, Color::WHITE, 100.0, project::GlowBlend::Normal);
+        assert!(
+            border > center + 0.05,
+            "full-bleed border must glow inward: {border} vs {center}"
+        );
+        let mut rim = FloatBuf {
+            w: 32,
+            h: 32,
+            px: vec![
+                Px {
+                    r: 0.4,
+                    g: 0.4,
+                    b: 0.4,
+                    a: 1.0
+                };
+                1024
+            ],
+        };
+        apply_rim_light(
+            &mut rim,
+            false,
+            0.0,
+            60.0,
+            Color::WHITE,
+            100.0,
+            project::GlowBlend::Normal,
+        );
         let rborder = rim.px[16 * 32].r;
         let rcenter = rim.px[16 * 32 + 16].r;
-        assert!(rborder > rcenter + 0.05, "full-bleed border must rim: {rborder} vs {rcenter}");
+        assert!(
+            rborder > rcenter + 0.05,
+            "full-bleed border must rim: {rborder} vs {rcenter}"
+        );
     }
 
     #[test]
@@ -1764,12 +2337,23 @@ mod tests {
         use project::Color;
         let lit = |width: f32| {
             let mut buf = alpha_edge_buf();
-            apply_rim_light(&mut buf, false, 0.0, width, Color::WHITE, 100.0, project::GlowBlend::Normal);
+            apply_rim_light(
+                &mut buf,
+                false,
+                0.0,
+                width,
+                Color::WHITE,
+                100.0,
+                project::GlowBlend::Normal,
+            );
             buf.px.iter().filter(|p| p.r > 0.55).count()
         };
         let narrow = lit(15.0);
         let wide = lit(85.0);
-        assert!(wide > narrow + 20, "width must widen the band: {narrow} vs {wide}");
+        assert!(
+            wide > narrow + 20,
+            "width must widen the band: {narrow} vs {wide}"
+        );
     }
 
     #[test]
@@ -1778,16 +2362,38 @@ mod tests {
         let base = Color::rgb(0.2, 0.2, 0.2);
         let glow = Color::rgb(0.6, 0.4, 0.2);
         let r = |b: GlowBlend| glow_combine(base, glow, 1.0, b).r;
-        let (n, s, a, m) = (r(GlowBlend::Normal), r(GlowBlend::Screen), r(GlowBlend::Add), r(GlowBlend::Multiply));
+        let (n, s, a, m) = (
+            r(GlowBlend::Normal),
+            r(GlowBlend::Screen),
+            r(GlowBlend::Add),
+            r(GlowBlend::Multiply),
+        );
         assert!((n - 0.6).abs() < 1e-5, "normal mixes to glow: {n}");
         assert!((s - 0.68).abs() < 1e-5, "screen lifts: {s}");
         assert!((a - 0.8).abs() < 1e-5, "add sums: {a}");
         assert!((m - 0.12).abs() < 1e-5, "multiply darkens: {m}");
         // And the kernel actually routes the card's blend choice.
-        let mut buf = FloatBuf { w: 16, h: 16, px: vec![Px { r: 0.2, g: 0.2, b: 0.2, a: 1.0 }; 256] };
+        let mut buf = FloatBuf {
+            w: 16,
+            h: 16,
+            px: vec![
+                Px {
+                    r: 0.2,
+                    g: 0.2,
+                    b: 0.2,
+                    a: 1.0
+                };
+                256
+            ],
+        };
         for y in 0..16 {
             for x in 8..16 {
-                buf.px[(y * 16 + x) as usize] = Px { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+                buf.px[(y * 16 + x) as usize] = Px {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.0,
+                };
             }
         }
         let mut scr = buf.clone();
@@ -1795,12 +2401,22 @@ mod tests {
         let mut mul = buf;
         apply_inner_glow(&mut mul, 100.0, 100.0, glow, GlowBlend::Multiply);
         let edge = |b: &FloatBuf| b.px[8 * 16 + 7].r;
-        assert!((edge(&scr) - edge(&mul)).abs() > 0.05, "kernel must honor blend");
+        assert!(
+            (edge(&scr) - edge(&mul)).abs() > 0.05,
+            "kernel must honor blend"
+        );
     }
 
     #[test]
     fn gradient_fill_alpha_writes_or_clips() {
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 16.0, res_h: 16.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 16.0,
+            res_h: 16.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         // Stops carry alpha 0.5 so fill_alpha is actually observable.
         let grad = project::FillGradient {
             stops: vec![
@@ -1821,7 +2437,11 @@ mod tests {
             fill_alpha: true,
         };
         apply_effect_pixels(&mut buf, 16.0, 16.0, &eff, &ctx);
-        assert!((buf.px[0].a - 0.5).abs() < 1e-6, "ramp alpha written: {}", buf.px[0].a);
+        assert!(
+            (buf.px[0].a - 0.5).abs() < 1e-6,
+            "ramp alpha written: {}",
+            buf.px[0].a
+        );
         // Fill off (default): dest alpha excluded from the fill.
         let mut buf = FloatBuf::clear(16, 16);
         let eff = EvaluatedEffectType::GradientRamp {

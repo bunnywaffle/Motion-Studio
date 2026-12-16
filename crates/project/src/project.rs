@@ -372,7 +372,9 @@ impl<'de> Deserialize<'de> for Project {
             (id, name)
         } else {
             let id = helper.id.unwrap_or_else(|| "untitled_project".to_string());
-            let name = helper.name.unwrap_or_else(|| "Untitled Project".to_string());
+            let name = helper
+                .name
+                .unwrap_or_else(|| "Untitled Project".to_string());
             (id, name)
         };
 

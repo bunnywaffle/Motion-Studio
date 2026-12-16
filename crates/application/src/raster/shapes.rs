@@ -101,12 +101,7 @@ pub(crate) fn fill_ellipse(buf: &mut FloatBuf, rx: f32, ry: f32, col: Px) {
     }
 }
 
-pub(crate) fn fill_ellipse_gradient(
-    buf: &mut FloatBuf,
-    rx: f32,
-    ry: f32,
-    gradient: &FillGradient,
-) {
+pub(crate) fn fill_ellipse_gradient(buf: &mut FloatBuf, rx: f32, ry: f32, gradient: &FillGradient) {
     let (cx, cy) = (buf.w as f32 / 2.0, buf.h as f32 / 2.0);
     let axis = gradient_axis(buf.w as f32, buf.h as f32, gradient.angle);
     for y in 0..buf.h {
@@ -137,12 +132,7 @@ pub(crate) fn fill_ellipse_gradient(
 
 /// Fill a path through the shared path model using even-odd polygon fill.
 /// `origin` is the content-buffer frame origin in path-local coords.
-pub(crate) fn fill_path(
-    buf: &mut FloatBuf,
-    path_data: &str,
-    col: Px,
-    origin: project::Vec2,
-) {
+pub(crate) fn fill_path(buf: &mut FloatBuf, path_data: &str, col: Px, origin: project::Vec2) {
     let path = project::Path::from_svg(path_data);
     let mut pts = path.flatten(0.5);
     if pts.len() < 3 {
@@ -250,7 +240,13 @@ impl StrokeStyle {
             "bevel" => LineJoin::Bevel,
             _ => LineJoin::Round,
         };
-        Self { cap, join, dash: dash.max(0.0), gap: gap.max(0.0), offset }
+        Self {
+            cap,
+            join,
+            dash: dash.max(0.0),
+            gap: gap.max(0.0),
+            offset,
+        }
     }
 
     fn dashed(self) -> bool {
@@ -283,14 +279,7 @@ type Clip = (project::Vec2, project::Vec2);
 /// Nib stamp (disc of radius `r`) with half-plane clips. Addressing matches
 /// the legacy `dot()` exactly so solid round strokes rasterize
 /// pixel-identically with or without the style machinery.
-fn stamp(
-    buf: &mut FloatBuf,
-    x: f32,
-    y: f32,
-    r: f32,
-    paint: &Paint,
-    clips: &[Clip],
-) {
+fn stamp(buf: &mut FloatBuf, x: f32, y: f32, r: f32, paint: &Paint, clips: &[Clip]) {
     let r2 = r * r;
     for oy in (-r.ceil() as i32)..=(r.ceil() as i32) {
         for ox in (-r.ceil() as i32)..=(r.ceil() as i32) {
@@ -322,13 +311,25 @@ fn stamp(
 }
 
 /// Solid triangle stamp (miter spikes). Winding-independent edge test.
-fn stamp_triangle(buf: &mut FloatBuf, a: project::Vec2, b: project::Vec2, c: project::Vec2, paint: &Paint) {
+fn stamp_triangle(
+    buf: &mut FloatBuf,
+    a: project::Vec2,
+    b: project::Vec2,
+    c: project::Vec2,
+    paint: &Paint,
+) {
     let area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
     if area.abs() < 1e-6 {
         return;
     }
-    let (min_x, max_x) = (a.x.min(b.x).min(c.x).floor() as i32, a.x.max(b.x).max(c.x).ceil() as i32);
-    let (min_y, max_y) = (a.y.min(b.y).min(c.y).floor() as i32, a.y.max(b.y).max(c.y).ceil() as i32);
+    let (min_x, max_x) = (
+        a.x.min(b.x).min(c.x).floor() as i32,
+        a.x.max(b.x).max(c.x).ceil() as i32,
+    );
+    let (min_y, max_y) = (
+        a.y.min(b.y).min(c.y).floor() as i32,
+        a.y.max(b.y).max(c.y).ceil() as i32,
+    );
     let edge = |p: project::Vec2, q: project::Vec2, x: f32, y: f32| {
         (x - p.x) * (q.y - p.y) - (y - p.y) * (q.x - p.x)
     };
@@ -426,9 +427,22 @@ impl StrokePosition {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum StrokeMask<'a> {
     None,
-    Rect { w: f32, h: f32, cr: f32, inner: bool },
-    Ellipse { rx: f32, ry: f32, inner: bool },
-    Path { svg: &'a str, origin: project::Vec2, inner: bool },
+    Rect {
+        w: f32,
+        h: f32,
+        cr: f32,
+        inner: bool,
+    },
+    Ellipse {
+        rx: f32,
+        ry: f32,
+        inner: bool,
+    },
+    Path {
+        svg: &'a str,
+        origin: project::Vec2,
+        inner: bool,
+    },
 }
 
 /// Stroke a path through the shared path model (curves flatten to the
@@ -495,17 +509,48 @@ fn apply_stroke_mask(buf: &mut FloatBuf, mask: StrokeMask) {
         StrokeMask::None => return,
         StrokeMask::Rect { w, h, cr, inner } => {
             let mut m = FloatBuf::clear(buf.w, buf.h);
-            fill_rect(&mut m, w, h, cr, Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+            fill_rect(
+                &mut m,
+                w,
+                h,
+                cr,
+                Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
+            );
             (m, inner)
         }
         StrokeMask::Ellipse { rx, ry, inner } => {
             let mut m = FloatBuf::clear(buf.w, buf.h);
-            fill_ellipse(&mut m, rx, ry, Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+            fill_ellipse(
+                &mut m,
+                rx,
+                ry,
+                Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
+            );
             (m, inner)
         }
         StrokeMask::Path { svg, origin, inner } => {
             let mut m = FloatBuf::clear(buf.w, buf.h);
-            fill_path(&mut m, svg, Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, origin);
+            fill_path(
+                &mut m,
+                svg,
+                Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
+                origin,
+            );
             (m, inner)
         }
     };
@@ -528,7 +573,11 @@ fn stroke_polyline(
     style: StrokeStyle,
     profile: &[project::ProfilePoint],
 ) {
-    let seg_count = if closed { pts.len() } else { pts.len().saturating_sub(1) };
+    let seg_count = if closed {
+        pts.len()
+    } else {
+        pts.len().saturating_sub(1)
+    };
     // Width profile (taper): sorted once up front; the model keeps lists
     // sorted on edit, this only guards hand-edited files.
     let mut prof: Vec<project::ProfilePoint> = profile.to_vec();
@@ -536,7 +585,14 @@ fn stroke_polyline(
     if seg_count == 0 {
         if let Some(p) = pts.first() {
             // Single dot: profile at the start.
-            stamp(buf, p.x, p.y, nib * project::sample_width_profile(&prof, 0.0), paint, &[]);
+            stamp(
+                buf,
+                p.x,
+                p.y,
+                nib * project::sample_width_profile(&prof, 0.0),
+                paint,
+                &[],
+            );
         }
         return;
     }
@@ -614,9 +670,7 @@ fn stroke_polyline(
             let d = j as f32;
             let p = a + dir * d;
             let s = seg_start + d;
-            if style.dashed()
-                && (s + style.offset).rem_euclid(period) >= style.dash
-            {
+            if style.dashed() && (s + style.offset).rem_euclid(period) >= style.dash {
                 continue;
             }
             let mut clips: [Clip; 4] = [(project::Vec2::ZERO, project::Vec2::ZERO); 4];
@@ -673,7 +727,11 @@ fn stroke_polyline(
             let nib_eff = if prof.is_empty() {
                 nib
             } else {
-                let u = if total > 1e-6 { (s / total).clamp(0.0, 1.0) } else { 0.0 };
+                let u = if total > 1e-6 {
+                    (s / total).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 nib * project::sample_width_profile(&prof, u)
             };
             stamp(buf, p.x, p.y, nib_eff, paint, &clips[..nc]);

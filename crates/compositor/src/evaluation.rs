@@ -3,11 +3,11 @@ use crate::fx::{is_spatial_stock, process_color_stock};
 use crate::graph::SceneGraph;
 use crate::node::SceneNode;
 use crate::transform::{AffineTransform2D, BoundingBox2D, EvaluatedTransform, TransformResolver};
+use project::shader_interp::{self, PreviewEnv};
 use project::{
     BlendMode, Color, Composition, EffectType, FillGradient, GradientStop, LayerSource, LoopMode,
     MaskMode, Path, Project, StockPlugin, TimeCode, TrackMatteMode, Vec2,
 };
-use project::shader_interp::{self, PreviewEnv};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock, RwLock};
@@ -20,10 +20,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 static SHADER_PROG_CACHE: OnceLock<RwLock<HashMap<u64, Arc<shader_interp::ParsedProg>>>> =
     OnceLock::new();
 
-fn parsed_prog_cached(
-    source: &str,
-    source_hash: u64,
-) -> Option<Arc<shader_interp::ParsedProg>> {
+fn parsed_prog_cached(source: &str, source_hash: u64) -> Option<Arc<shader_interp::ParsedProg>> {
     let cache = SHADER_PROG_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
     // Fast path: shared read lock + Arc clone (no AST heap copy per tick).
     if let Ok(guard) = cache.read() {
@@ -74,7 +71,14 @@ pub(crate) fn eval_color_mg(
 ) -> project::Color {
     match graphs.get(path) {
         Some(mg) => {
-            let fan = mg.evaluate_color(base_color.r, base_color.g, base_color.b, base_color.a, factor, resolver);
+            let fan = mg.evaluate_color(
+                base_color.r,
+                base_color.g,
+                base_color.b,
+                base_color.a,
+                factor,
+                resolver,
+            );
             project::Color::rgba(
                 fan[0].clamp(0.0, 1.0),
                 fan[1].clamp(0.0, 1.0),
@@ -159,14 +163,20 @@ pub fn resolve_property_link_value(
             }
         }
         "text.stroke_width" => {
-            if let LayerSource::Text { ref stroke_width, .. } = node.source {
+            if let LayerSource::Text {
+                ref stroke_width, ..
+            } = node.source
+            {
                 stroke_width.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "text.baseline_shift" => {
-            if let LayerSource::Text { ref baseline_shift, .. } = node.source {
+            if let LayerSource::Text {
+                ref baseline_shift, ..
+            } = node.source
+            {
                 baseline_shift.evaluate_at(time)
             } else {
                 0.0
@@ -187,71 +197,117 @@ pub fn resolve_property_link_value(
             }
         }
         "shape.rect_width" | "rect_width" | "width" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref width, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type: project::ShapeType::Rectangle { ref width, .. },
+            } = node.source
+            {
                 width.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.rect_height" | "rect_height" | "height" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref height, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type: project::ShapeType::Rectangle { ref height, .. },
+            } = node.source
+            {
                 height.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.corner_radius" | "corner_radius" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref corner_radius, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type:
+                    project::ShapeType::Rectangle {
+                        ref corner_radius, ..
+                    },
+            } = node.source
+            {
                 corner_radius.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.ellipse_rx" | "radius_x" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_x, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type: project::ShapeType::Ellipse { ref radius_x, .. },
+            } = node.source
+            {
                 radius_x.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.ellipse_ry" | "radius_y" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Ellipse { ref radius_y, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type: project::ShapeType::Ellipse { ref radius_y, .. },
+            } = node.source
+            {
                 radius_y.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.stroke_width" | "stroke_width" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref stroke_width, .. }
-                | project::ShapeType::Ellipse { ref stroke_width, .. }
-                | project::ShapeType::Path { ref stroke_width, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type:
+                    project::ShapeType::Rectangle {
+                        ref stroke_width, ..
+                    }
+                    | project::ShapeType::Ellipse {
+                        ref stroke_width, ..
+                    }
+                    | project::ShapeType::Path {
+                        ref stroke_width, ..
+                    },
+            } = node.source
+            {
                 stroke_width.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.dash" | "dash" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref dash, .. }
-                | project::ShapeType::Ellipse { ref dash, .. }
-                | project::ShapeType::Path { ref dash, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type:
+                    project::ShapeType::Rectangle { ref dash, .. }
+                    | project::ShapeType::Ellipse { ref dash, .. }
+                    | project::ShapeType::Path { ref dash, .. },
+            } = node.source
+            {
                 dash.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.dash_gap" | "dash_gap" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref dash_gap, .. }
-                | project::ShapeType::Ellipse { ref dash_gap, .. }
-                | project::ShapeType::Path { ref dash_gap, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type:
+                    project::ShapeType::Rectangle { ref dash_gap, .. }
+                    | project::ShapeType::Ellipse { ref dash_gap, .. }
+                    | project::ShapeType::Path { ref dash_gap, .. },
+            } = node.source
+            {
                 dash_gap.evaluate_at(time)
             } else {
                 0.0
             }
         }
         "shape.dash_offset" | "dash_offset" => {
-            if let LayerSource::Shape { shape_type: project::ShapeType::Rectangle { ref dash_offset, .. }
-                | project::ShapeType::Ellipse { ref dash_offset, .. }
-                | project::ShapeType::Path { ref dash_offset, .. } } = node.source {
+            if let LayerSource::Shape {
+                shape_type:
+                    project::ShapeType::Rectangle {
+                        ref dash_offset, ..
+                    }
+                    | project::ShapeType::Ellipse {
+                        ref dash_offset, ..
+                    }
+                    | project::ShapeType::Path {
+                        ref dash_offset, ..
+                    },
+            } = node.source
+            {
                 dash_offset.evaluate_at(time)
             } else {
                 0.0
@@ -454,7 +510,11 @@ fn rgb_to_hsl(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
         return (0.0, 0.0, l);
     }
     let d = mx - mn;
-    let s = if l > 0.5 { d / (2.0 - mx - mn).max(1e-6) } else { d / (mx + mn).max(1e-6) };
+    let s = if l > 0.5 {
+        d / (2.0 - mx - mn).max(1e-6)
+    } else {
+        d / (mx + mn).max(1e-6)
+    };
     let h = if (mx - r).abs() < 1e-6 {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if (mx - g).abs() < 1e-6 {
@@ -470,7 +530,11 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     if s.abs() < 1e-6 {
         return (l, l, l);
     }
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let hk = h.rem_euclid(1.0);
     let tc = |t: f32| {
@@ -887,7 +951,8 @@ impl EvaluatedEffectType {
                     | Self::MatchLight { .. }
                     | Self::InnerGlow { .. }
                     | Self::Dither { .. }
-                    | Self::RimLight { .. }            ),
+                    | Self::RimLight { .. }
+            ),
         }
     }
 
@@ -911,7 +976,10 @@ impl EvaluatedEffectType {
         match self {
             Self::GaussianBlur { .. } => c,
             Self::Puppet { .. } => c,
-            Self::BrightnessContrast { brightness, contrast } => {
+            Self::BrightnessContrast {
+                brightness,
+                contrast,
+            } => {
                 let b = *brightness / 100.0;
                 let k = (1.0 + *contrast / 100.0).max(0.0);
                 Color::rgba(
@@ -921,7 +989,11 @@ impl EvaluatedEffectType {
                     c.a,
                 )
             }
-            Self::Tint { map_black, map_white, amount } => {
+            Self::Tint {
+                map_black,
+                map_white,
+                amount,
+            } => {
                 let t = (*amount / 100.0).clamp(0.0, 1.0);
                 let lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
                 let tr = map_black.r * (1.0 - lum) + map_white.r * lum;
@@ -943,14 +1015,26 @@ impl EvaluatedEffectType {
                     c.a,
                 )
             }
-            Self::DropShadow { color: _, opacity, .. } => {
+            Self::DropShadow {
+                color: _, opacity, ..
+            } => {
                 let op = (*opacity / 100.0).clamp(0.0, 1.0);
                 Color::rgba(c.r, c.g, c.b, (c.a * (1.0 + 0.15 * op)).clamp(0.0, 1.0))
             }
-            Self::GlslShader { param1: _, param2, param3, param4, .. } => {
+            Self::GlslShader {
+                param1: _,
+                param2,
+                param3,
+                param4,
+                ..
+            } => {
                 let gain = 1.0 + (*param2 / 100.0);
                 let shift = *param3 / 100.0;
-                let mod_alpha = if *param4 != 0.0 { (*param4 / 100.0).clamp(0.0, 1.0) } else { 1.0 };
+                let mod_alpha = if *param4 != 0.0 {
+                    (*param4 / 100.0).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                };
                 Color::rgba(
                     (c.r * gain + shift).clamp(0.0, 1.0),
                     (c.g * gain).clamp(0.0, 1.0),
@@ -959,7 +1043,11 @@ impl EvaluatedEffectType {
                 )
             }
             Self::DisplacementMap { .. } => c,
-            Self::ChromaKey { key_color, tolerance, feather } => {
+            Self::ChromaKey {
+                key_color,
+                tolerance,
+                feather,
+            } => {
                 let dr = c.r - key_color.r;
                 let dg = c.g - key_color.g;
                 let db = c.b - key_color.b;
@@ -970,7 +1058,8 @@ impl EvaluatedEffectType {
                     let alpha_mult = if dist < (tol_threshold - f_threshold).max(0.0) {
                         0.0
                     } else {
-                        ((dist - (tol_threshold - f_threshold).max(0.0)) / f_threshold).clamp(0.0, 1.0)
+                        ((dist - (tol_threshold - f_threshold).max(0.0)) / f_threshold)
+                            .clamp(0.0, 1.0)
                     };
                     Color::rgba(c.r, c.g, c.b, c.a * alpha_mult)
                 } else {
@@ -992,7 +1081,12 @@ impl EvaluatedEffectType {
                     c
                 }
             }
-            Self::SwapColor { from_color, to_color, tolerance, feather } => {
+            Self::SwapColor {
+                from_color,
+                to_color,
+                tolerance,
+                feather,
+            } => {
                 let dr = c.r - from_color.r;
                 let dg = c.g - from_color.g;
                 let db = c.b - from_color.b;
@@ -1017,7 +1111,8 @@ impl EvaluatedEffectType {
             Self::NoiseGenerator { amount, monochrome } => {
                 let n_amount = (*amount / 100.0).clamp(0.0, 1.0);
                 if *monochrome {
-                    let hash = ((c.r * 12.9898 + c.g * 78.233 + c.b * 45.164).sin() * 43_758.547).fract();
+                    let hash =
+                        ((c.r * 12.9898 + c.g * 78.233 + c.b * 45.164).sin() * 43_758.547).fract();
                     let noise = (hash - 0.5) * n_amount;
                     Color::rgba(
                         (c.r + noise).clamp(0.0, 1.0),
@@ -1068,11 +1163,11 @@ impl EvaluatedEffectType {
             | Self::TextOutline { .. }
             | Self::TextBevel { .. }
             | Self::TextSplitAnimator { .. }
-                    | Self::Tiler { .. }
-                    | Self::Warp { .. }
-                    | Self::TrimPath { .. }
-                    | Self::SinePath { .. }
-                    | Self::InstancePath { .. } => c,
+            | Self::Tiler { .. }
+            | Self::Warp { .. }
+            | Self::TrimPath { .. }
+            | Self::SinePath { .. }
+            | Self::InstancePath { .. } => c,
             Self::Bloom { intensity, .. } => {
                 let k = (*intensity / 100.0).clamp(0.0, 1.0);
                 Color::rgba(
@@ -1106,7 +1201,13 @@ impl EvaluatedEffectType {
                     c.a,
                 )
             }
-            Self::Levels { input_black, input_white, gamma, output_black, output_white } => {
+            Self::Levels {
+                input_black,
+                input_white,
+                gamma,
+                output_black,
+                output_white,
+            } => {
                 let in_b = (*input_black / 255.0).clamp(0.0, 1.0);
                 let in_w = (*input_white / 255.0).clamp(0.0, 1.0);
                 let out_b = (*output_black / 255.0).clamp(0.0, 1.0);
@@ -1115,7 +1216,11 @@ impl EvaluatedEffectType {
                 let grade = |x: f32| {
                     let span = in_w - in_b;
                     let t = if span.abs() < 1e-5 {
-                        if x > in_b { 1.0 } else { 0.0 }
+                        if x > in_b {
+                            1.0
+                        } else {
+                            0.0
+                        }
                     } else {
                         ((x - in_b) / span).clamp(0.0, 1.0)
                     };
@@ -1123,7 +1228,11 @@ impl EvaluatedEffectType {
                 };
                 Color::rgba(grade(c.r), grade(c.g), grade(c.b), c.a)
             }
-            Self::HueSaturation { hue_shift, saturation, lightness } => {
+            Self::HueSaturation {
+                hue_shift,
+                saturation,
+                lightness,
+            } => {
                 let (h, s, l) = rgb_to_hsl(c.r, c.g, c.b);
                 let h2 = (h + hue_shift / 360.0).rem_euclid(1.0);
                 let s2 = (s * (1.0 + saturation / 100.0)).clamp(0.0, 1.0);
@@ -1134,7 +1243,17 @@ impl EvaluatedEffectType {
             // Sharpen (unsharp mask) and Vignette need neighbours / pixel
             // position: identity here, resolved by the rasterizer. Curves
             // needs its LUT: identity here, resolved by the rasterizer.
-            Self::Sharpen { .. } | Self::Vignette { .. } | Self::CelShading { .. } | Self::OilPaint { .. } | Self::MatchColor { .. } | Self::MatchLight { .. } | Self::InnerGlow { .. } | Self::Dither { .. } | Self::RimLight { .. } | Self::Curves { .. } | Self::OuterGlow { .. } => c,
+            Self::Sharpen { .. }
+            | Self::Vignette { .. }
+            | Self::CelShading { .. }
+            | Self::OilPaint { .. }
+            | Self::MatchColor { .. }
+            | Self::MatchLight { .. }
+            | Self::InnerGlow { .. }
+            | Self::Dither { .. }
+            | Self::RimLight { .. }
+            | Self::Curves { .. }
+            | Self::OuterGlow { .. } => c,
             // Stock per-pixel kernels; spatial stock is identity here.
             Self::Stock { plugin, params, .. } => process_color_stock(*plugin, params, c),
             // Graphs run per-pixel at raster time; identity on single colors.
@@ -1164,7 +1283,8 @@ impl EvaluatedEffect {
         if let (EvaluatedEffectType::NodeGraph {}, Some(graph)) = (&self.effect_type, &self.graph) {
             // Single-pixel preview path: Content = the incoming color. The
             // per-pixel buffer path handles graphs at raster time.
-            let [r, g, b, a] = graph.evaluate_color(color.r, color.g, color.b, color.a, 0.0, &|_, _| 0.0);
+            let [r, g, b, a] =
+                graph.evaluate_color(color.r, color.g, color.b, color.a, 0.0, &|_, _| 0.0);
             return Color::rgba(r, g, b, a);
         }
         self.effect_type.process_color(color)
@@ -1311,7 +1431,10 @@ impl EvaluatedStack {
 
     /// Return all layers that are active at this timecode (within in/out points).
     pub fn active_layers(&self) -> Vec<&EvaluatedLayer> {
-        self.evaluated_layers.iter().filter(|l| l.is_active).collect()
+        self.evaluated_layers
+            .iter()
+            .filter(|l| l.is_active)
+            .collect()
     }
 
     /// Return all layers that are visible and active at this timecode.
@@ -1459,7 +1582,9 @@ impl EvaluatedStack {
 
     /// Retrieve a flattened render layer by its unique layer ID from the composite list.
     pub fn get_flattened_layer(&self, id: &str) -> Option<FlattenedRenderLayer> {
-        self.flattened_render_list().into_iter().find(|l| l.layer_id == id)
+        self.flattened_render_list()
+            .into_iter()
+            .find(|l| l.layer_id == id)
     }
 
     /// Retrieve the concatenated root world transform matrix for a deeply nested layer path.
@@ -1577,19 +1702,24 @@ pub fn resolve_nested_time(
         // Frame rate alignment
         let same_rate = (parent_time.frame_rate() - nested_comp.frame_rate).abs() < 1e-6;
         if same_rate {
-            let in_point_frames = if (node.in_point.frame_rate() - parent_time.frame_rate()).abs() < 1e-6 {
+            let in_point_frames = if (node.in_point.frame_rate() - parent_time.frame_rate()).abs()
+                < 1e-6
+            {
                 node.in_point.frames()
             } else {
                 TimeCode::from_seconds(node.in_point.seconds(), parent_time.frame_rate()).frames()
             };
             let elapsed_frames = parent_time.frames() - in_point_frames;
-            let offset_frames = node.start_offset.map(|tc| {
-                if (tc.frame_rate() - nested_comp.frame_rate).abs() < 1e-6 {
-                    tc.frames()
-                } else {
-                    TimeCode::from_seconds(tc.seconds(), nested_comp.frame_rate).frames()
-                }
-            }).unwrap_or(0);
+            let offset_frames = node
+                .start_offset
+                .map(|tc| {
+                    if (tc.frame_rate() - nested_comp.frame_rate).abs() < 1e-6 {
+                        tc.frames()
+                    } else {
+                        TimeCode::from_seconds(tc.seconds(), nested_comp.frame_rate).frames()
+                    }
+                })
+                .unwrap_or(0);
             let raw_frames = (elapsed_frames as f64) * time_stretch + (offset_frames as f64);
             let target_frames = if raw_frames.is_finite() {
                 raw_frames.round() as i64
@@ -1869,8 +1999,8 @@ impl LayerStackEvaluator {
 
         for (idx, node) in stack_nodes.iter().enumerate() {
             // Half-open interval [in_point, out_point)
-            let is_active = time.frames() >= node.in_point.frames()
-                && time.frames() < node.out_point.frames();
+            let is_active =
+                time.frames() >= node.in_point.frames() && time.frames() < node.out_point.frames();
 
             let solo_eligible = if any_solo {
                 s.solo_eligible.contains(&node.id)
@@ -1883,7 +2013,13 @@ impl LayerStackEvaluator {
             let mut base_opacity = node.opacity.evaluate_at(time);
             if let Some(link) = node.property_links.get("opacity") {
                 let mut visited = HashSet::new();
-                if let Some(v) = resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited) {
+                if let Some(v) = resolve_property_link_value(
+                    graph,
+                    &link.driver_layer_id,
+                    &link.driver_prop_path,
+                    time,
+                    &mut visited,
+                ) {
                     base_opacity = v;
                 }
             }
@@ -1891,9 +2027,11 @@ impl LayerStackEvaluator {
                 let factor = node.progression_factor(time);
                 let resolver = |d_lid: &str, d_prop: &str| {
                     let mut visited = HashSet::new();
-                    resolve_property_link_value(graph, d_lid, d_prop, time, &mut visited).unwrap_or(0.0)
+                    resolve_property_link_value(graph, d_lid, d_prop, time, &mut visited)
+                        .unwrap_or(0.0)
                 };
-                mg.evaluate_with_resolver(base_opacity, factor, &resolver).clamp(0.0, 100.0)
+                mg.evaluate_with_resolver(base_opacity, factor, &resolver)
+                    .clamp(0.0, 100.0)
             } else {
                 base_opacity.clamp(0.0, 100.0)
             };
@@ -1909,10 +2047,9 @@ impl LayerStackEvaluator {
             let time_offset_frames = time.frames() - node.in_point.frames();
             let time_offset_seconds = time.seconds() - node.in_point.seconds();
 
-            let transform = transforms
-                .get(&node.id)
-                .copied()
-                .unwrap_or_else(|| EvaluatedTransform::from_node_transform_at(&node.transform, time));
+            let transform = transforms.get(&node.id).copied().unwrap_or_else(|| {
+                EvaluatedTransform::from_node_transform_at(&node.transform, time)
+            });
 
             // Nested composition recursive evaluation
             let mut nested_composition = None;
@@ -1938,9 +2075,10 @@ impl LayerStackEvaluator {
                         }
 
                         // Lookup child composition
-                        let nested_comp = project.get_composition(composition_id).ok_or_else(|| {
-                            SceneGraphError::CompositionNotFound(composition_id.clone())
-                        })?;
+                        let nested_comp =
+                            project.get_composition(composition_id).ok_or_else(|| {
+                                SceneGraphError::CompositionNotFound(composition_id.clone())
+                            })?;
 
                         // Resolve local timecode in nested composition
                         let resolved_time = resolve_nested_time(node, time, nested_comp);
@@ -1990,7 +2128,14 @@ impl LayerStackEvaluator {
                         let path = format!("effect:{}:{}", eff.id, param_name);
                         let base = if let Some(link) = node.property_links.get(&path) {
                             let mut visited = HashSet::new();
-                            resolve_property_link_value(graph, &link.driver_layer_id, &link.driver_prop_path, time, &mut visited).unwrap_or(def_val)
+                            resolve_property_link_value(
+                                graph,
+                                &link.driver_layer_id,
+                                &link.driver_prop_path,
+                                time,
+                                &mut visited,
+                            )
+                            .unwrap_or(def_val)
                         } else {
                             def_val
                         };
@@ -2005,7 +2150,9 @@ impl LayerStackEvaluator {
                     // Color params flow through the same f32 graph engine one
                     // channel at a time (R/G/B/A, canonical slot names), so
                     // modifier graphs can drive effect colors like any scalar.
-                    let eval_eff_color = |param_name: &str, def_val: project::Color| -> project::Color {
+                    let eval_eff_color = |param_name: &str,
+                                          def_val: project::Color|
+                     -> project::Color {
                         let path = format!("effect:{}:{}", eff.id, param_name);
                         if node.modifier_graphs.contains_key(&path) {
                             eval_color_mg(&node.modifier_graphs, &path, def_val, factor, &resolver)
@@ -2015,11 +2162,9 @@ impl LayerStackEvaluator {
                     };
 
                     let eval_type = match &eff.effect_type {
-                        EffectType::GaussianBlur { radius } => {
-                            EvaluatedEffectType::GaussianBlur {
-                                radius: eval_eff_prop("radius", radius.evaluate_at(time)),
-                            }
-                        }
+                        EffectType::GaussianBlur { radius } => EvaluatedEffectType::GaussianBlur {
+                            radius: eval_eff_prop("radius", radius.evaluate_at(time)),
+                        },
                         EffectType::BrightnessContrast {
                             brightness,
                             contrast,
@@ -2088,9 +2233,18 @@ impl LayerStackEvaluator {
                             wrap,
                             evolution,
                         } => EvaluatedEffectType::DisplacementMap {
-                            max_horizontal: eval_eff_prop("max_horizontal", max_horizontal.evaluate_at(time)),
-                            max_vertical: eval_eff_prop("max_vertical", max_vertical.evaluate_at(time)),
-                            source_mode: eval_eff_prop("source_mode", source_mode.evaluate_at(time)),
+                            max_horizontal: eval_eff_prop(
+                                "max_horizontal",
+                                max_horizontal.evaluate_at(time),
+                            ),
+                            max_vertical: eval_eff_prop(
+                                "max_vertical",
+                                max_vertical.evaluate_at(time),
+                            ),
+                            source_mode: eval_eff_prop(
+                                "source_mode",
+                                source_mode.evaluate_at(time),
+                            ),
                             channel_h: eval_eff_prop("channel_h", channel_h.evaluate_at(time)),
                             channel_v: eval_eff_prop("channel_v", channel_v.evaluate_at(time)),
                             map_scale: eval_eff_prop("map_scale", map_scale.evaluate_at(time)),
@@ -2112,22 +2266,29 @@ impl LayerStackEvaluator {
                                 feather: eval_eff_prop("feather", feather.evaluate_at(time)),
                             }
                         }
-                        EffectType::SwapColor { from_color, to_color, tolerance, feather } => {
-                            EvaluatedEffectType::SwapColor {
-                                from_color: eval_eff_color("from_color", from_color.evaluate_at(time)),
-                                to_color: eval_eff_color("to_color", to_color.evaluate_at(time)),
-                                tolerance: eval_eff_prop("tolerance", tolerance.evaluate_at(time)),
-                                feather: eval_eff_prop("feather", feather.evaluate_at(time)),
+                        EffectType::SwapColor {
+                            from_color,
+                            to_color,
+                            tolerance,
+                            feather,
+                        } => EvaluatedEffectType::SwapColor {
+                            from_color: eval_eff_color("from_color", from_color.evaluate_at(time)),
+                            to_color: eval_eff_color("to_color", to_color.evaluate_at(time)),
+                            tolerance: eval_eff_prop("tolerance", tolerance.evaluate_at(time)),
+                            feather: eval_eff_prop("feather", feather.evaluate_at(time)),
+                        },
+                        EffectType::NoiseGenerator { amount, monochrome } => {
+                            EvaluatedEffectType::NoiseGenerator {
+                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                                monochrome: monochrome.evaluate_at(time),
                             }
                         }
-                        EffectType::NoiseGenerator {
-                            amount,
-                            monochrome,
-                        } => EvaluatedEffectType::NoiseGenerator {
-                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                            monochrome: monochrome.evaluate_at(time),
-                        },
-                        EffectType::ShaderLab { source, params, values, .. } => {
+                        EffectType::ShaderLab {
+                            source,
+                            params,
+                            values,
+                            ..
+                        } => {
                             use std::collections::hash_map::DefaultHasher;
                             use std::hash::{Hash, Hasher};
                             let mut hasher = DefaultHasher::new();
@@ -2136,13 +2297,20 @@ impl LayerStackEvaluator {
                             let resolved: HashMap<String, project::ShaderParamValue> = params
                                 .iter()
                                 .map(|p| {
-                                    let base = values.get(&p.name).cloned().unwrap_or_else(|| p.default.clone());
+                                    let base = values
+                                        .get(&p.name)
+                                        .cloned()
+                                        .unwrap_or_else(|| p.default.clone());
                                     let modified = match base {
                                         project::ShaderParamValue::Float(f) => {
-                                            project::ShaderParamValue::Float(eval_eff_prop(&p.name, f))
+                                            project::ShaderParamValue::Float(eval_eff_prop(
+                                                &p.name, f,
+                                            ))
                                         }
                                         project::ShaderParamValue::Int(i) => {
-                                            project::ShaderParamValue::Int(eval_eff_prop(&p.name, i as f32).round() as i32)
+                                            project::ShaderParamValue::Int(
+                                                eval_eff_prop(&p.name, i as f32).round() as i32,
+                                            )
                                         }
                                         other => other,
                                     };
@@ -2161,14 +2329,27 @@ impl LayerStackEvaluator {
                                 prog,
                             }
                         }
-                        EffectType::Checkerboard { size, color_a, color_b } => {
-                            EvaluatedEffectType::Checkerboard {
-                                size: eval_eff_prop("size", size.evaluate_at(time)),
-                                color_a: eval_eff_color("color_a", color_a.evaluate_at(time)),
-                                color_b: eval_eff_color("color_b", color_b.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::GradientRamp { color_a, color_b, angle, stops, gradient_type, center_x, center_y, radius, dither, fill_alpha } => {
+                        EffectType::Checkerboard {
+                            size,
+                            color_a,
+                            color_b,
+                        } => EvaluatedEffectType::Checkerboard {
+                            size: eval_eff_prop("size", size.evaluate_at(time)),
+                            color_a: eval_eff_color("color_a", color_a.evaluate_at(time)),
+                            color_b: eval_eff_color("color_b", color_b.evaluate_at(time)),
+                        },
+                        EffectType::GradientRamp {
+                            color_a,
+                            color_b,
+                            angle,
+                            stops,
+                            gradient_type,
+                            center_x,
+                            center_y,
+                            radius,
+                            dither,
+                            fill_alpha,
+                        } => {
                             let angle = eval_eff_prop("angle", angle.evaluate_at(time));
                             let stops = if stops.len() >= 2 {
                                 let mut sorted = stops.clone();
@@ -2180,12 +2361,22 @@ impl LayerStackEvaluator {
                                 sorted
                             } else {
                                 vec![
-                                    GradientStop::new(0.0, eval_eff_color("color_a", color_a.evaluate_at(time))),
-                                    GradientStop::new(1.0, eval_eff_color("color_b", color_b.evaluate_at(time))),
+                                    GradientStop::new(
+                                        0.0,
+                                        eval_eff_color("color_a", color_a.evaluate_at(time)),
+                                    ),
+                                    GradientStop::new(
+                                        1.0,
+                                        eval_eff_color("color_b", color_b.evaluate_at(time)),
+                                    ),
                                 ]
                             };
                             EvaluatedEffectType::GradientRamp {
-                                gradient: FillGradient { stops, angle, gradient_type: *gradient_type },
+                                gradient: FillGradient {
+                                    stops,
+                                    angle,
+                                    gradient_type: *gradient_type,
+                                },
                                 center_x: eval_eff_prop("center_x", center_x.evaluate_at(time)),
                                 center_y: eval_eff_prop("center_y", center_y.evaluate_at(time)),
                                 radius: eval_eff_prop("radius", radius.evaluate_at(time)),
@@ -2199,13 +2390,15 @@ impl LayerStackEvaluator {
                                 skew_y: eval_eff_prop("skew_y", skew_y.evaluate_at(time)),
                             }
                         }
-                        EffectType::TextOutline { width, color, offset } => {
-                            EvaluatedEffectType::TextOutline {
-                                width: eval_eff_prop("width", width.evaluate_at(time)),
-                                color: eval_eff_color("color", color.evaluate_at(time)),
-                                offset: eval_eff_prop("offset", offset.evaluate_at(time)),
-                            }
-                        }
+                        EffectType::TextOutline {
+                            width,
+                            color,
+                            offset,
+                        } => EvaluatedEffectType::TextOutline {
+                            width: eval_eff_prop("width", width.evaluate_at(time)),
+                            color: eval_eff_color("color", color.evaluate_at(time)),
+                            offset: eval_eff_prop("offset", offset.evaluate_at(time)),
+                        },
                         EffectType::TextBevel { strength, softness } => {
                             EvaluatedEffectType::TextBevel {
                                 strength: eval_eff_prop("strength", strength.evaluate_at(time)),
@@ -2226,55 +2419,63 @@ impl LayerStackEvaluator {
                             opacity,
                             anchor_x,
                             anchor_y,
-                        } => {
-                            EvaluatedEffectType::TextSplitAnimator {
-                                split_by: *split_by,
-                                order: *order,
-                                random_seed: random_seed.evaluate_at(time) as i32,
-                                progress: eval_eff_prop("progress", progress.evaluate_at(time)),
-                                spread: eval_eff_prop("spread", spread.evaluate_at(time)),
-                                lock_layout: lock_layout.evaluate_at(time),
-                                easing: *easing,
-                                offset_position: Vec2::new(
-                                    eval_eff_prop("position_x", position_x.evaluate_at(time)),
-                                    eval_eff_prop("position_y", position_y.evaluate_at(time)),
-                                ),
-                                offset_rotation: eval_eff_prop("rotation", rotation.evaluate_at(time)),
-                                offset_opacity: eval_eff_prop("opacity", opacity.evaluate_at(time)),
-                                anchor_alignment: Vec2::new(
-                                    eval_eff_prop("anchor_x", anchor_x.evaluate_at(time)),
-                                    eval_eff_prop("anchor_y", anchor_y.evaluate_at(time)),
-                                ),
-                            }
-                        }
-                        EffectType::Bloom { intensity, radius } => {
-                            EvaluatedEffectType::Bloom {
-                                intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
-                                radius: eval_eff_prop("radius", radius.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Tiler { tiles_x, tiles_y, mode, mirror, offset_x, offset_y, cell, seed, amount } => {
-                            EvaluatedEffectType::Tiler {
-                                tiles_x: eval_eff_prop("tiles_x", tiles_x.evaluate_at(time)),
-                                tiles_y: eval_eff_prop("tiles_y", tiles_y.evaluate_at(time)),
-                                mode: *mode,
-                                mirror: mirror.evaluate_at(time),
-                                offset_x: eval_eff_prop("offset_x", offset_x.evaluate_at(time)),
-                                offset_y: eval_eff_prop("offset_y", offset_y.evaluate_at(time)),
-                                cell: *cell,
-                                seed: eval_eff_prop("seed", seed.evaluate_at(time)),
-                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Warp { amount, scale, cols, rows, pins } => {
-                            EvaluatedEffectType::Warp {
-                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                                scale: eval_eff_prop("scale", scale.evaluate_at(time)),
-                                cols: eval_eff_prop("cols", cols.evaluate_at(time)),
-                                rows: eval_eff_prop("rows", rows.evaluate_at(time)),
-                                pins: pins.clone(),
-                            }
-                        }
+                        } => EvaluatedEffectType::TextSplitAnimator {
+                            split_by: *split_by,
+                            order: *order,
+                            random_seed: random_seed.evaluate_at(time) as i32,
+                            progress: eval_eff_prop("progress", progress.evaluate_at(time)),
+                            spread: eval_eff_prop("spread", spread.evaluate_at(time)),
+                            lock_layout: lock_layout.evaluate_at(time),
+                            easing: *easing,
+                            offset_position: Vec2::new(
+                                eval_eff_prop("position_x", position_x.evaluate_at(time)),
+                                eval_eff_prop("position_y", position_y.evaluate_at(time)),
+                            ),
+                            offset_rotation: eval_eff_prop("rotation", rotation.evaluate_at(time)),
+                            offset_opacity: eval_eff_prop("opacity", opacity.evaluate_at(time)),
+                            anchor_alignment: Vec2::new(
+                                eval_eff_prop("anchor_x", anchor_x.evaluate_at(time)),
+                                eval_eff_prop("anchor_y", anchor_y.evaluate_at(time)),
+                            ),
+                        },
+                        EffectType::Bloom { intensity, radius } => EvaluatedEffectType::Bloom {
+                            intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
+                            radius: eval_eff_prop("radius", radius.evaluate_at(time)),
+                        },
+                        EffectType::Tiler {
+                            tiles_x,
+                            tiles_y,
+                            mode,
+                            mirror,
+                            offset_x,
+                            offset_y,
+                            cell,
+                            seed,
+                            amount,
+                        } => EvaluatedEffectType::Tiler {
+                            tiles_x: eval_eff_prop("tiles_x", tiles_x.evaluate_at(time)),
+                            tiles_y: eval_eff_prop("tiles_y", tiles_y.evaluate_at(time)),
+                            mode: *mode,
+                            mirror: mirror.evaluate_at(time),
+                            offset_x: eval_eff_prop("offset_x", offset_x.evaluate_at(time)),
+                            offset_y: eval_eff_prop("offset_y", offset_y.evaluate_at(time)),
+                            cell: *cell,
+                            seed: eval_eff_prop("seed", seed.evaluate_at(time)),
+                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                        },
+                        EffectType::Warp {
+                            amount,
+                            scale,
+                            cols,
+                            rows,
+                            pins,
+                        } => EvaluatedEffectType::Warp {
+                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                            scale: eval_eff_prop("scale", scale.evaluate_at(time)),
+                            cols: eval_eff_prop("cols", cols.evaluate_at(time)),
+                            rows: eval_eff_prop("rows", rows.evaluate_at(time)),
+                            pins: pins.clone(),
+                        },
                         EffectType::TrimPath { start, end, offset } => {
                             EvaluatedEffectType::TrimPath {
                                 start: eval_eff_prop("start", start.evaluate_at(time)),
@@ -2282,95 +2483,147 @@ impl LayerStackEvaluator {
                                 offset: eval_eff_prop("offset", offset.evaluate_at(time)),
                             }
                         }
-                        EffectType::SinePath { amplitude, frequency, phase } => {
-                            EvaluatedEffectType::SinePath {
-                                amplitude: eval_eff_prop("amplitude", amplitude.evaluate_at(time)),
-                                frequency: eval_eff_prop("frequency", frequency.evaluate_at(time)),
-                                phase: eval_eff_prop("phase", phase.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::InstancePath { count, spread, offset, follow, scale } => {
-                            EvaluatedEffectType::InstancePath {
-                                count: eval_eff_prop("count", count.evaluate_at(time)),
-                                spread: eval_eff_prop("spread", spread.evaluate_at(time)),
-                                offset: eval_eff_prop("offset", offset.evaluate_at(time)),
-                                follow: eval_eff_prop("follow", follow.evaluate_at(time)),
-                                scale: eval_eff_prop("scale", scale.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Puppet { expansion, stiffness, pins } => {
-                            EvaluatedEffectType::Puppet {
-                                expansion: eval_eff_prop("expansion", expansion.evaluate_at(time)),
-                                stiffness: eval_eff_prop("stiffness", stiffness.evaluate_at(time)),
-                                pins: pins
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(i, p)| project::PuppetDeform {
-                                        x: p.x,
-                                        y: p.y,
-                                        dx: eval_eff_prop(&format!("pin_{i}_x"), p.dx.evaluate_at(time)),
-                                        dy: eval_eff_prop(&format!("pin_{i}_y"), p.dy.evaluate_at(time)),
-                                    })
-                                    .collect(),
-                            }
-                        }
-                        EffectType::Exposure { exposure } => {
-                            EvaluatedEffectType::Exposure {
-                                exposure: eval_eff_prop("exposure", exposure.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Vibrance { vibrance } => {
-                            EvaluatedEffectType::Vibrance {
-                                vibrance: eval_eff_prop("vibrance", vibrance.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Levels { input_black, input_white, gamma, output_black, output_white } => {
-                            EvaluatedEffectType::Levels {
-                                input_black: eval_eff_prop("input_black", input_black.evaluate_at(time)),
-                                input_white: eval_eff_prop("input_white", input_white.evaluate_at(time)),
-                                gamma: eval_eff_prop("gamma", gamma.evaluate_at(time)),
-                                output_black: eval_eff_prop("output_black", output_black.evaluate_at(time)),
-                                output_white: eval_eff_prop("output_white", output_white.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::HueSaturation { hue_shift, saturation, lightness } => {
-                            EvaluatedEffectType::HueSaturation {
-                                hue_shift: eval_eff_prop("hue_shift", hue_shift.evaluate_at(time)),
-                                saturation: eval_eff_prop("saturation", saturation.evaluate_at(time)),
-                                lightness: eval_eff_prop("lightness", lightness.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::Sharpen { amount, radius } => {
-                            EvaluatedEffectType::Sharpen {
-                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                                radius: eval_eff_prop("radius", radius.evaluate_at(time)),
-                            }
-                        }
+                        EffectType::SinePath {
+                            amplitude,
+                            frequency,
+                            phase,
+                        } => EvaluatedEffectType::SinePath {
+                            amplitude: eval_eff_prop("amplitude", amplitude.evaluate_at(time)),
+                            frequency: eval_eff_prop("frequency", frequency.evaluate_at(time)),
+                            phase: eval_eff_prop("phase", phase.evaluate_at(time)),
+                        },
+                        EffectType::InstancePath {
+                            count,
+                            spread,
+                            offset,
+                            follow,
+                            scale,
+                        } => EvaluatedEffectType::InstancePath {
+                            count: eval_eff_prop("count", count.evaluate_at(time)),
+                            spread: eval_eff_prop("spread", spread.evaluate_at(time)),
+                            offset: eval_eff_prop("offset", offset.evaluate_at(time)),
+                            follow: eval_eff_prop("follow", follow.evaluate_at(time)),
+                            scale: eval_eff_prop("scale", scale.evaluate_at(time)),
+                        },
+                        EffectType::Puppet {
+                            expansion,
+                            stiffness,
+                            pins,
+                        } => EvaluatedEffectType::Puppet {
+                            expansion: eval_eff_prop("expansion", expansion.evaluate_at(time)),
+                            stiffness: eval_eff_prop("stiffness", stiffness.evaluate_at(time)),
+                            pins: pins
+                                .iter()
+                                .enumerate()
+                                .map(|(i, p)| project::PuppetDeform {
+                                    x: p.x,
+                                    y: p.y,
+                                    dx: eval_eff_prop(
+                                        &format!("pin_{i}_x"),
+                                        p.dx.evaluate_at(time),
+                                    ),
+                                    dy: eval_eff_prop(
+                                        &format!("pin_{i}_y"),
+                                        p.dy.evaluate_at(time),
+                                    ),
+                                })
+                                .collect(),
+                        },
+                        EffectType::Exposure { exposure } => EvaluatedEffectType::Exposure {
+                            exposure: eval_eff_prop("exposure", exposure.evaluate_at(time)),
+                        },
+                        EffectType::Vibrance { vibrance } => EvaluatedEffectType::Vibrance {
+                            vibrance: eval_eff_prop("vibrance", vibrance.evaluate_at(time)),
+                        },
+                        EffectType::Levels {
+                            input_black,
+                            input_white,
+                            gamma,
+                            output_black,
+                            output_white,
+                        } => EvaluatedEffectType::Levels {
+                            input_black: eval_eff_prop(
+                                "input_black",
+                                input_black.evaluate_at(time),
+                            ),
+                            input_white: eval_eff_prop(
+                                "input_white",
+                                input_white.evaluate_at(time),
+                            ),
+                            gamma: eval_eff_prop("gamma", gamma.evaluate_at(time)),
+                            output_black: eval_eff_prop(
+                                "output_black",
+                                output_black.evaluate_at(time),
+                            ),
+                            output_white: eval_eff_prop(
+                                "output_white",
+                                output_white.evaluate_at(time),
+                            ),
+                        },
+                        EffectType::HueSaturation {
+                            hue_shift,
+                            saturation,
+                            lightness,
+                        } => EvaluatedEffectType::HueSaturation {
+                            hue_shift: eval_eff_prop("hue_shift", hue_shift.evaluate_at(time)),
+                            saturation: eval_eff_prop("saturation", saturation.evaluate_at(time)),
+                            lightness: eval_eff_prop("lightness", lightness.evaluate_at(time)),
+                        },
+                        EffectType::Sharpen { amount, radius } => EvaluatedEffectType::Sharpen {
+                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                            radius: eval_eff_prop("radius", radius.evaluate_at(time)),
+                        },
                         EffectType::Vignette { amount, softness } => {
                             EvaluatedEffectType::Vignette {
                                 amount: eval_eff_prop("amount", amount.evaluate_at(time)),
                                 softness: eval_eff_prop("softness", softness.evaluate_at(time)),
                             }
                         }
-                        EffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint, highlight_tint_amount, shadow_tint, shadow_tint_amount } => {
-                            EvaluatedEffectType::CelShading {
-                                levels: eval_eff_prop("levels", levels.evaluate_at(time)),
-                                edge: eval_eff_prop("edge", edge.evaluate_at(time)),
-                                highlight_intensity: eval_eff_prop("highlight_intensity", highlight_intensity.evaluate_at(time)),
-                                shadow_intensity: eval_eff_prop("shadow_intensity", shadow_intensity.evaluate_at(time)),
-                                highlight_tint: eval_eff_color("highlight_tint", highlight_tint.evaluate_at(time)),
-                                highlight_tint_amount: eval_eff_prop("highlight_tint_amount", highlight_tint_amount.evaluate_at(time)),
-                                shadow_tint: eval_eff_color("shadow_tint", shadow_tint.evaluate_at(time)),
-                                shadow_tint_amount: eval_eff_prop("shadow_tint_amount", shadow_tint_amount.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::OilPaint { radius, amount } => {
-                            EvaluatedEffectType::OilPaint {
-                                radius: eval_eff_prop("radius", radius.evaluate_at(time)),
-                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::MatchColor { reference_layer, amount } => {
+                        EffectType::CelShading {
+                            levels,
+                            edge,
+                            highlight_intensity,
+                            shadow_intensity,
+                            highlight_tint,
+                            highlight_tint_amount,
+                            shadow_tint,
+                            shadow_tint_amount,
+                        } => EvaluatedEffectType::CelShading {
+                            levels: eval_eff_prop("levels", levels.evaluate_at(time)),
+                            edge: eval_eff_prop("edge", edge.evaluate_at(time)),
+                            highlight_intensity: eval_eff_prop(
+                                "highlight_intensity",
+                                highlight_intensity.evaluate_at(time),
+                            ),
+                            shadow_intensity: eval_eff_prop(
+                                "shadow_intensity",
+                                shadow_intensity.evaluate_at(time),
+                            ),
+                            highlight_tint: eval_eff_color(
+                                "highlight_tint",
+                                highlight_tint.evaluate_at(time),
+                            ),
+                            highlight_tint_amount: eval_eff_prop(
+                                "highlight_tint_amount",
+                                highlight_tint_amount.evaluate_at(time),
+                            ),
+                            shadow_tint: eval_eff_color(
+                                "shadow_tint",
+                                shadow_tint.evaluate_at(time),
+                            ),
+                            shadow_tint_amount: eval_eff_prop(
+                                "shadow_tint_amount",
+                                shadow_tint_amount.evaluate_at(time),
+                            ),
+                        },
+                        EffectType::OilPaint { radius, amount } => EvaluatedEffectType::OilPaint {
+                            radius: eval_eff_prop("radius", radius.evaluate_at(time)),
+                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                        },
+                        EffectType::MatchColor {
+                            reference_layer,
+                            amount,
+                        } => {
                             let z = Color::rgba(0.0, 0.0, 0.0, 1.0);
                             EvaluatedEffectType::MatchColor {
                                 reference_layer: reference_layer.clone(),
@@ -2383,7 +2636,10 @@ impl LayerStackEvaluator {
                                 src_high: z,
                             }
                         }
-                        EffectType::MatchLight { reference_layer, amount } => {
+                        EffectType::MatchLight {
+                            reference_layer,
+                            amount,
+                        } => {
                             let z = Color::rgba(0.0, 0.0, 0.0, 1.0);
                             EvaluatedEffectType::MatchLight {
                                 reference_layer: reference_layer.clone(),
@@ -2396,34 +2652,44 @@ impl LayerStackEvaluator {
                                 src_high: z,
                             }
                         }
-                        EffectType::InnerGlow { size, intensity, color, blend } => {
-                            EvaluatedEffectType::InnerGlow {
-                                size: eval_eff_prop("size", size.evaluate_at(time)),
-                                intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
-                                color: eval_eff_color("color", color.evaluate_at(time)),
-                                blend: *blend,
-                            }
-                        }
-                        EffectType::Dither { amount, levels } => {
-                            EvaluatedEffectType::Dither {
-                                amount: eval_eff_prop("amount", amount.evaluate_at(time)),
-                                levels: eval_eff_prop("levels", levels.evaluate_at(time)),
-                            }
-                        }
-                        EffectType::RimLight { mode, direction, width, color, intensity, blend } => {
-                            EvaluatedEffectType::RimLight {
-                                mode: *mode,
-                                direction: eval_eff_prop("direction", direction.evaluate_at(time)),
-                                width: eval_eff_prop("width", width.evaluate_at(time)),
-                                color: eval_eff_color("color", color.evaluate_at(time)),
-                                intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
-                                blend: *blend,
-                            }
-                        }
-                        EffectType::Curves { curve } => {
-                            EvaluatedEffectType::Curves { curve: curve.clone() }
-                        }
-                        EffectType::Stock { plugin, params, colors } => {
+                        EffectType::InnerGlow {
+                            size,
+                            intensity,
+                            color,
+                            blend,
+                        } => EvaluatedEffectType::InnerGlow {
+                            size: eval_eff_prop("size", size.evaluate_at(time)),
+                            intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
+                            color: eval_eff_color("color", color.evaluate_at(time)),
+                            blend: *blend,
+                        },
+                        EffectType::Dither { amount, levels } => EvaluatedEffectType::Dither {
+                            amount: eval_eff_prop("amount", amount.evaluate_at(time)),
+                            levels: eval_eff_prop("levels", levels.evaluate_at(time)),
+                        },
+                        EffectType::RimLight {
+                            mode,
+                            direction,
+                            width,
+                            color,
+                            intensity,
+                            blend,
+                        } => EvaluatedEffectType::RimLight {
+                            mode: *mode,
+                            direction: eval_eff_prop("direction", direction.evaluate_at(time)),
+                            width: eval_eff_prop("width", width.evaluate_at(time)),
+                            color: eval_eff_color("color", color.evaluate_at(time)),
+                            intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
+                            blend: *blend,
+                        },
+                        EffectType::Curves { curve } => EvaluatedEffectType::Curves {
+                            curve: curve.clone(),
+                        },
+                        EffectType::Stock {
+                            plugin,
+                            params,
+                            colors,
+                        } => {
                             let desc = plugin.descriptor();
                             let evaluated_params = params
                                 .iter()
@@ -2490,44 +2756,206 @@ impl LayerStackEvaluator {
                     ..
                 } = &mut source
                 {
-                    eval_scalar_mg(&node.modifier_graphs, "text.font_size", font_size, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.tracking", tracking, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.leading", leading, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.stroke_width", stroke_width, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.baseline_shift", baseline_shift, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.box_width", box_width, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "text.box_height", box_height, time, factor, &resolver);
-                    eval_color_mg_prop(&node.modifier_graphs, "text.fill_color", fill_color, factor, &resolver);
-                    eval_color_mg_prop(&node.modifier_graphs, "text.stroke_color", stroke_color, factor, &resolver);
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.font_size",
+                        font_size,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.tracking",
+                        tracking,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.leading",
+                        leading,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.stroke_width",
+                        stroke_width,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.baseline_shift",
+                        baseline_shift,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.box_width",
+                        box_width,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "text.box_height",
+                        box_height,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_color_mg_prop(
+                        &node.modifier_graphs,
+                        "text.fill_color",
+                        fill_color,
+                        factor,
+                        &resolver,
+                    );
+                    eval_color_mg_prop(
+                        &node.modifier_graphs,
+                        "text.stroke_color",
+                        stroke_color,
+                        factor,
+                        &resolver,
+                    );
                 }
                 if let LayerSource::Solid { color, .. } = &mut source {
-                    eval_color_mg_prop(&node.modifier_graphs, "solid.color", color, factor, &resolver);
+                    eval_color_mg_prop(
+                        &node.modifier_graphs,
+                        "solid.color",
+                        color,
+                        factor,
+                        &resolver,
+                    );
                 }
                 if let LayerSource::Shape { shape_type } = &mut source {
                     match shape_type {
-                        project::ShapeType::Rectangle { width, height, corner_radius, .. } => {
-                            eval_scalar_mg(&node.modifier_graphs, "shape.rect_width", width, time, factor, &resolver);
-                            eval_scalar_mg(&node.modifier_graphs, "shape.rect_height", height, time, factor, &resolver);
-                            eval_scalar_mg(&node.modifier_graphs, "shape.corner_radius", corner_radius, time, factor, &resolver);
+                        project::ShapeType::Rectangle {
+                            width,
+                            height,
+                            corner_radius,
+                            ..
+                        } => {
+                            eval_scalar_mg(
+                                &node.modifier_graphs,
+                                "shape.rect_width",
+                                width,
+                                time,
+                                factor,
+                                &resolver,
+                            );
+                            eval_scalar_mg(
+                                &node.modifier_graphs,
+                                "shape.rect_height",
+                                height,
+                                time,
+                                factor,
+                                &resolver,
+                            );
+                            eval_scalar_mg(
+                                &node.modifier_graphs,
+                                "shape.corner_radius",
+                                corner_radius,
+                                time,
+                                factor,
+                                &resolver,
+                            );
                         }
-                        project::ShapeType::Ellipse { radius_x, radius_y, .. } => {
-                            eval_scalar_mg(&node.modifier_graphs, "shape.ellipse_rx", radius_x, time, factor, &resolver);
-                            eval_scalar_mg(&node.modifier_graphs, "shape.ellipse_ry", radius_y, time, factor, &resolver);
+                        project::ShapeType::Ellipse {
+                            radius_x, radius_y, ..
+                        } => {
+                            eval_scalar_mg(
+                                &node.modifier_graphs,
+                                "shape.ellipse_rx",
+                                radius_x,
+                                time,
+                                factor,
+                                &resolver,
+                            );
+                            eval_scalar_mg(
+                                &node.modifier_graphs,
+                                "shape.ellipse_ry",
+                                radius_y,
+                                time,
+                                factor,
+                                &resolver,
+                            );
                         }
                         project::ShapeType::Path { .. } => {}
                     }
                     let (fill, stroke_width, dash, dash_gap, dash_offset) = match shape_type {
-                        project::ShapeType::Rectangle { fill, stroke_width, dash, dash_gap, dash_offset, .. }
-                        | project::ShapeType::Ellipse { fill, stroke_width, dash, dash_gap, dash_offset, .. }
-                        | project::ShapeType::Path { fill, stroke_width, dash, dash_gap, dash_offset, .. } => {
-                            (fill, stroke_width, dash, dash_gap, dash_offset)
+                        project::ShapeType::Rectangle {
+                            fill,
+                            stroke_width,
+                            dash,
+                            dash_gap,
+                            dash_offset,
+                            ..
                         }
+                        | project::ShapeType::Ellipse {
+                            fill,
+                            stroke_width,
+                            dash,
+                            dash_gap,
+                            dash_offset,
+                            ..
+                        }
+                        | project::ShapeType::Path {
+                            fill,
+                            stroke_width,
+                            dash,
+                            dash_gap,
+                            dash_offset,
+                            ..
+                        } => (fill, stroke_width, dash, dash_gap, dash_offset),
                     };
-                    eval_color_mg_prop(&node.modifier_graphs, "shape.fill", fill, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "shape.stroke_width", stroke_width, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "shape.dash", dash, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "shape.dash_gap", dash_gap, time, factor, &resolver);
-                    eval_scalar_mg(&node.modifier_graphs, "shape.dash_offset", dash_offset, time, factor, &resolver);
+                    eval_color_mg_prop(
+                        &node.modifier_graphs,
+                        "shape.fill",
+                        fill,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "shape.stroke_width",
+                        stroke_width,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "shape.dash",
+                        dash,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "shape.dash_gap",
+                        dash_gap,
+                        time,
+                        factor,
+                        &resolver,
+                    );
+                    eval_scalar_mg(
+                        &node.modifier_graphs,
+                        "shape.dash_offset",
+                        dash_offset,
+                        time,
+                        factor,
+                        &resolver,
+                    );
                 }
             }
             evaluated_layers.push(EvaluatedLayer {
@@ -2553,8 +2981,7 @@ impl LayerStackEvaluator {
                 masks: {
                     let mut evaluated_masks = Vec::with_capacity(node.masks.len());
                     for mask in &node.masks {
-                        let (m_anchor, m_pos, m_scale, m_rot) =
-                            mask.transform.evaluate_at(time);
+                        let (m_anchor, m_pos, m_scale, m_rot) = mask.transform.evaluate_at(time);
                         // Mask scalars reshape through graphs bound under
                         // `mask:{mask_id}:{param}` (same hoisted pair).
                         let mg_mask = |param: &str, base: f32| -> f32 {
@@ -2625,7 +3052,12 @@ mod tests {
 
     #[test]
     fn hsl_roundtrips_primaries() {
-        for (r, g, b) in [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.25, 0.5, 0.75)] {
+        for (r, g, b) in [
+            (1.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 0.0, 1.0),
+            (0.25, 0.5, 0.75),
+        ] {
             let (h, s, l) = rgb_to_hsl(r, g, b);
             let (r2, g2, b2) = hsl_to_rgb(h, s, l);
             assert!((r - r2).abs() < 1e-5, "r {r} -> {r2}");
@@ -2687,13 +3119,19 @@ mod tests {
         };
         // Exact match fully swaps (alpha preserved).
         let o = fx.process_color(Color::rgba(1.0, 0.0, 0.0, 0.7));
-        assert!((o.b - 1.0).abs() < 1e-4 && o.r < 1e-4 && (o.a - 0.7).abs() < 1e-6, "{o:?}");
+        assert!(
+            (o.b - 1.0).abs() < 1e-4 && o.r < 1e-4 && (o.a - 0.7).abs() < 1e-6,
+            "{o:?}"
+        );
         // Far color untouched.
         let far = Color::rgba(0.0, 1.0, 0.0, 1.0);
         assert_eq!(fx.process_color(far), far);
         // Feather band is a blend between source and target.
         let edge = fx.process_color(Color::rgba(0.75, 0.1, 0.1, 1.0));
-        assert!(edge.r > 0.05 && edge.r < 0.95 && edge.b > 0.05 && edge.b < 0.95, "{edge:?}");
+        assert!(
+            edge.r > 0.05 && edge.r < 0.95 && edge.b > 0.05 && edge.b < 0.95,
+            "{edge:?}"
+        );
         assert!(!fx.is_spatial());
         assert_eq!(fx.ofx_plugin_id(), "net.sf.openfx.swap_color");
     }
@@ -2701,8 +3139,14 @@ mod tests {
     #[test]
     fn spatial_twins_are_identity_in_process_color() {
         let c = Color::rgba(0.3, 0.6, 0.9, 0.8);
-        let sh = EvaluatedEffectType::Sharpen { amount: 100.0, radius: 2.0 };
-        let vg = EvaluatedEffectType::Vignette { amount: 80.0, softness: 20.0 };
+        let sh = EvaluatedEffectType::Sharpen {
+            amount: 100.0,
+            radius: 2.0,
+        };
+        let vg = EvaluatedEffectType::Vignette {
+            amount: 80.0,
+            softness: 20.0,
+        };
         assert_eq!(sh.process_color(c), c);
         assert_eq!(vg.process_color(c), c);
         assert!(sh.is_spatial() && vg.is_spatial());

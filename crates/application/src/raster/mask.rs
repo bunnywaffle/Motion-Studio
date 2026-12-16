@@ -8,7 +8,7 @@
 //! equivalent of Add / Subtract / Intersect / Difference booleans. The
 //! final accumulation scales layer alpha (premultiplied store).
 
-use super::buffer::{FloatBuf, blur_buffer};
+use super::buffer::{blur_buffer, FloatBuf};
 use super::pixel::Px;
 use compositor::{EvaluatedMask, EvaluatedTransform};
 use project::{MaskMode, Path};
@@ -89,12 +89,7 @@ pub(crate) fn fill_even_odd(coverage: &mut [f32], w: u32, h: u32, poly: &[projec
 }
 
 /// Coverage of one evaluated mask in buffer px (0..1).
-pub fn mask_coverage(
-    w: u32,
-    h: u32,
-    path: &Path,
-    transform: &EvaluatedTransform,
-) -> Vec<f32> {
+pub fn mask_coverage(w: u32, h: u32, path: &Path, transform: &EvaluatedTransform) -> Vec<f32> {
     mask_coverage_mapped(w, h, path, &transform.local_matrix)
 }
 
@@ -167,7 +162,12 @@ fn feather_coverage(cov: &[f32], w: u32, h: u32, radius: f32) -> Vec<f32> {
     }
     let mut buf = FloatBuf::clear(w, h);
     for (d, &c) in buf.px.iter_mut().zip(cov.iter()) {
-        *d = Px { r: c, g: c, b: c, a: c };
+        *d = Px {
+            r: c,
+            g: c,
+            b: c,
+            a: c,
+        };
     }
     blur_buffer(&mut buf, radius);
     buf.px.iter().map(|p| p.a.clamp(0.0, 1.0)).collect()
@@ -178,13 +178,7 @@ fn feather_coverage(cov: &[f32], w: u32, h: u32, radius: f32) -> Vec<f32> {
 /// Compute the combined mask coverage alpha map (0.0..=1.0) for a given buffer size.
 /// Returns None if no enabled, closed masks constrain the area.
 pub fn evaluate_mask_coverage(w: u32, h: u32, masks: &[EvaluatedMask]) -> Option<Vec<f32>> {
-    evaluate_mask_coverage_mapped(
-        w,
-        h,
-        masks,
-        &compositor::AffineTransform2D::IDENTITY,
-        1.0,
-    )
+    evaluate_mask_coverage_mapped(w, h, masks, &compositor::AffineTransform2D::IDENTITY, 1.0)
 }
 
 /// Coverage with an explicit layer-local→evaluation-space map and radius
@@ -272,12 +266,7 @@ pub fn apply_masks(buf: &mut FloatBuf, masks: &[EvaluatedMask]) {
 /// Apply output-res coverage (fast-preview path) to a work buffer:
 /// bilinear-upsample `cov` (`cw` × `ch`) into buffer space, then
 /// premultiplied-scale like [`apply_masks`].
-pub(crate) fn apply_scaled_coverage(
-    buf: &mut FloatBuf,
-    cov: &[f32],
-    cw: u32,
-    ch: u32,
-) {
+pub(crate) fn apply_scaled_coverage(buf: &mut FloatBuf, cov: &[f32], cw: u32, ch: u32) {
     if cw == 0 || ch == 0 || cov.len() < (cw.max(1) * ch.max(1)) as usize {
         return;
     }
@@ -291,7 +280,12 @@ pub(crate) fn apply_scaled_coverage(
             let iy = iy.clamp(0, ch as i32 - 1) as usize;
             cov[iy * cw as usize + ix]
         };
-        let (a, b, c, d) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+        let (a, b, c, d) = (
+            at(x0, y0),
+            at(x0 + 1, y0),
+            at(x0, y0 + 1),
+            at(x0 + 1, y0 + 1),
+        );
         a * (1.0 - fx) * (1.0 - fy) + b * fx * (1.0 - fy) + c * (1.0 - fx) * fy + d * fx * fy
     };
     for y in 0..buf.h {
@@ -331,7 +325,12 @@ mod tests {
 
     #[test]
     fn rect_coverage_fills_interior() {
-        let cov = mask_coverage(32, 32, &Path::rectangle(8.0, 8.0, 16.0, 16.0), &EvaluatedTransform::IDENTITY);
+        let cov = mask_coverage(
+            32,
+            32,
+            &Path::rectangle(8.0, 8.0, 16.0, 16.0),
+            &EvaluatedTransform::IDENTITY,
+        );
         assert_eq!(cov.len(), 32 * 32);
         // Center covered, corners empty.
         assert!(cov[16 * 32 + 16] > 0.99);
@@ -343,7 +342,12 @@ mod tests {
 
     #[test]
     fn ellipse_coverage_has_no_horizontal_streak_artifacts() {
-        let cov = mask_coverage(64, 64, &Path::ellipse(32.0, 32.0, 16.0, 12.0), &EvaluatedTransform::IDENTITY);
+        let cov = mask_coverage(
+            64,
+            64,
+            &Path::ellipse(32.0, 32.0, 16.0, 12.0),
+            &EvaluatedTransform::IDENTITY,
+        );
         assert_eq!(cov.len(), 64 * 64);
         // Center covered
         assert!(cov[32 * 64 + 32] > 0.99);
@@ -357,7 +361,12 @@ mod tests {
         for y in 0..10 {
             for x in 0..64 {
                 assert_eq!(cov[y * 64 + x], 0.0, "streak at row {y}, col {x}");
-                assert_eq!(cov[(63 - y) * 64 + x], 0.0, "streak at row {}, col {x}", 63 - y);
+                assert_eq!(
+                    cov[(63 - y) * 64 + x],
+                    0.0,
+                    "streak at row {}, col {x}",
+                    63 - y
+                );
             }
         }
     }
@@ -366,9 +375,17 @@ mod tests {
     fn add_mask_cuts_alpha_outside() {
         let mut buf = FloatBuf::clear(32, 32);
         for p in buf.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
-        apply_masks(&mut buf, &[test_mask(Path::rectangle(8.0, 8.0, 16.0, 16.0))]);
+        apply_masks(
+            &mut buf,
+            &[test_mask(Path::rectangle(8.0, 8.0, 16.0, 16.0))],
+        );
         assert!(buf.px[16 * 32 + 16].a > 0.99);
         assert_eq!(buf.px[0].a, 0.0);
     }
@@ -377,7 +394,12 @@ mod tests {
     fn subtract_and_invert() {
         let mut buf = FloatBuf::clear(32, 32);
         for p in buf.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
         let mut m = test_mask(Path::rectangle(8.0, 8.0, 16.0, 16.0));
         m.mode = MaskMode::Subtract;
@@ -411,7 +433,12 @@ mod tests {
                 .expect("scaled");
         let mut up = FloatBuf::clear(200, 200);
         for p in up.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
         apply_scaled_coverage(&mut up, &small, 100, 100);
         let mut worst = 0.0f32;
@@ -443,12 +470,21 @@ mod tests {
         );
         assert!(cov[50 * 100 + 50] > 0.99, "raw coverage center");
         let soft = feather_coverage(&cov, 100, 100, 8.0);
-        assert!(soft[50 * 100 + 50] > 0.99, "feathered center {}", soft[50 * 100 + 50]);
+        assert!(
+            soft[50 * 100 + 50] > 0.99,
+            "feathered center {}",
+            soft[50 * 100 + 50]
+        );
     }
 
     #[test]
     fn feather_softens_and_expansion_grows() {
-        let cov = mask_coverage(32, 32, &Path::rectangle(8.0, 8.0, 16.0, 16.0), &EvaluatedTransform::IDENTITY);
+        let cov = mask_coverage(
+            32,
+            32,
+            &Path::rectangle(8.0, 8.0, 16.0, 16.0),
+            &EvaluatedTransform::IDENTITY,
+        );
         let soft = feather_coverage(&cov, 32, 32, 4.0);
         // Edge pixel (8,16) was 1.0 hard; feather pulls it fractional.
         assert!(soft[16 * 32 + 8] < 1.0 && soft[16 * 32 + 8] > 0.0);

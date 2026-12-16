@@ -1,4 +1,4 @@
-﻿//! Native wgpu effect passes: run any WGSL filter on the GPU.
+//! Native wgpu effect passes: run any WGSL filter on the GPU.
 //!
 //! [`FxPass`] is a generic fullscreen-triangle pass: source texture +
 //! sampler + one uniform block. Each stock effect maps to a WGSL body plus
@@ -24,7 +24,14 @@ pub struct FxUniforms {
 
 impl FxUniforms {
     /// Pack evaluated scalar params + color slots + frame context.
-    pub fn pack(params: &[f32], colors: &[[f32; 4]], time_s: f32, w: f32, h: f32, seed: f32) -> Self {
+    pub fn pack(
+        params: &[f32],
+        colors: &[[f32; 4]],
+        time_s: f32,
+        w: f32,
+        h: f32,
+        seed: f32,
+    ) -> Self {
         let mut p = [[0.0f32; 4]; 16];
         for (i, v) in params.iter().take(64).enumerate() {
             p[i / 4][i % 4] = *v;
@@ -33,7 +40,11 @@ impl FxUniforms {
         for (i, v) in colors.iter().take(4).enumerate() {
             c[i] = *v;
         }
-        Self { params: p, colors: c, misc: [time_s, w, h, seed] }
+        Self {
+            params: p,
+            colors: c,
+            misc: [time_s, w, h, seed],
+        }
     }
 }
 
@@ -184,81 +195,87 @@ impl FxPass {
     ) -> Result<Self, String> {
         naga::front::wgsl::parse_str(wgsl)
             .map_err(|e| format!("fx pass {label} WGSL invalid: {e:?}"))?;
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(label),
-            source: wgpu::ShaderSource::Wgsl(wgsl.into()),
-        });
-        let bind_group_layout =
-            gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let shader = gpu
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 2,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                ],
+                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
             });
-        let pipeline_layout =
-            gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let bind_group_layout =
+            gpu.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some(label),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: false,
+                                min_binding_size: None,
+                            },
+                            count: None,
+                        },
+                    ],
+                });
+        let pipeline_layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: &[&bind_group_layout],
                 push_constant_ranges: &[],
             });
-        let pipeline = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(label),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target_format,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                unclipped_depth: false,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview: None,
-            cache: None,
-        });
+        let pipeline = gpu
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target_format,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    strip_index_format: None,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: None,
+                    polygon_mode: wgpu::PolygonMode::Fill,
+                    unclipped_depth: false,
+                    conservative: false,
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            });
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some(label),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -269,7 +286,12 @@ impl FxPass {
             mipmap_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        Ok(Self { pipeline, bind_group_layout, sampler, graph_params: Vec::new() })
+        Ok(Self {
+            pipeline,
+            bind_group_layout,
+            sampler,
+            graph_params: Vec::new(),
+        })
     }
 
     /// WGSL twin for one stock plug-in: (kernel body, call template, needs
@@ -527,7 +549,10 @@ impl FxPass {
     ) -> Result<Self, String> {
         let res = "vec2<f32>(u.misc.y, u.misc.z)";
         let Some((body, call, resample)) = Self::stock_twin(plugin) else {
-            return Err(format!("No native WGSL pass implemented for stock plugin {:?}", plugin));
+            return Err(format!(
+                "No native WGSL pass implemented for stock plugin {:?}",
+                plugin
+            ));
         };
         let label = format!("FxPass_{:?}", plugin);
         let call = call.replace("RES", res);
@@ -665,7 +690,14 @@ impl FxPass {
                 return Err(format!("No native WGSL pass implemented for built-in effect {id}"));
             }
         };
-        Self::compile_resample(gpu, &format!("FxPass_builtin_{id}"), target_format, body, call, resample)
+        Self::compile_resample(
+            gpu,
+            &format!("FxPass_builtin_{id}"),
+            target_format,
+            body,
+            call,
+            resample,
+        )
     }
 
     /// Twin for one StockOp node in a Node Graph: (kernel body, call
@@ -688,7 +720,9 @@ impl FxPass {
         for (at, _) in call.match_indices("u.params[") {
             let rest = &call[at + "u.params[".len()..];
             let Some(end) = rest.find(']') else { continue };
-            let Ok(slot) = rest[..end].parse::<usize>() else { continue };
+            let Ok(slot) = rest[..end].parse::<usize>() else {
+                continue;
+            };
             let after = &rest[end + 1..];
             // `.y` needs two floats, not one: take the last component index.
             let comps = if let Some(mask) = after.strip_prefix('.') {
@@ -796,14 +830,18 @@ impl FxPass {
         graph: &project::ModifierGraph,
         target_format: wgpu::TextureFormat,
     ) -> Result<Self, String> {
-                use project::{ConstantMode, NodeKind};
-        let Some(out_id) = graph.nodes.iter().find(|n| matches!(n.kind, NodeKind::Output)).map(|n| n.id.clone()) else {
+        use project::{ConstantMode, NodeKind};
+        let Some(out_id) = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Output))
+            .map(|n| n.id.clone())
+        else {
             return Err("graph has no Output node".into());
         };
         if !graph.is_color_clean() {
             return Err("graph is not color-clean".into());
         }
-
 
         struct Gs<'a> {
             graph: &'a project::ModifierGraph,
@@ -899,11 +937,21 @@ impl FxPass {
                 Ok(expr)
             }
 
-            fn node_kind(&mut self, node_id: &str, kind: &project::NodeKind) -> Result<String, String> {
+            fn node_kind(
+                &mut self,
+                node_id: &str,
+                kind: &project::NodeKind,
+            ) -> Result<String, String> {
                 use project::modifier::{GraphBlendMode, MathOp, WaveType};
                 Ok(match kind {
                     NodeKind::BaseValueIn => "color".to_string(),
-                    NodeKind::Constant { mode, value, g, b, a } => {
+                    NodeKind::Constant {
+                        mode,
+                        value,
+                        g,
+                        b,
+                        a,
+                    } => {
                         // Mirror of the engine's constant_comp expansion.
                         let src = [*value, *g, *b, *a];
                         let v: [f32; 4] = match mode {
@@ -912,16 +960,23 @@ impl FxPass {
                             ConstantMode::Vec2 => [src[0], src[1], 0.0, 1.0],
                             ConstantMode::Vec3 => [src[0], src[1], src[2], 1.0],
                         };
-                        format!("vec4<f32>({:.9}, {:.9}, {:.9}, {:.9})", v[0], v[1], v[2], v[3])
+                        format!(
+                            "vec4<f32>({:.9}, {:.9}, {:.9}, {:.9})",
+                            v[0], v[1], v[2], v[3]
+                        )
                     }
                     NodeKind::Blend { mode, default_b } => {
                         // a + (mode.mix(a,b) - a) * w — the CPU per-channel
                         // walk folds to elementwise vector math here.
-                        let a = self.wire(node_id, "a")?.unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
+                        let a = self
+                            .wire(node_id, "a")?
+                            .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
                         let b = self
                             .wire(node_id, "b")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", default_b));
-                        let w = self.wire(node_id, "weight")?.unwrap_or_else(|| "u.misc.x".to_string());
+                        let w = self
+                            .wire(node_id, "weight")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         let mix = match mode {
                             GraphBlendMode::Linear => b.clone(),
                             GraphBlendMode::Screen => {
@@ -938,7 +993,8 @@ impl FxPass {
                         format!("(({a}) + ({mix} - ({a})) * ({w}))")
                     }
                     NodeKind::StockOp { plugin, params } => {
-                        let Some((body, call, used, resample)) = FxPass::graph_stock_twin(*plugin) else {
+                        let Some((body, call, used, resample)) = FxPass::graph_stock_twin(*plugin)
+                        else {
                             return Err(format!("no graph WGSL twin for {:?}", plugin));
                         };
                         let helper = crate::effect_filters::FX_RESAMPLE_WGSL;
@@ -952,7 +1008,8 @@ impl FxPass {
                         // descriptor defaults exactly like the CPU.
                         let resolved = project::stock::stock_params_resolved(*plugin, params);
                         let slot = self.params.len().div_ceil(4);
-                        self.params.extend_from_slice(&resolved[..used.min(resolved.len())]);
+                        self.params
+                            .extend_from_slice(&resolved[..used.min(resolved.len())]);
                         while !self.params.len().is_multiple_of(4) {
                             self.params.push(0.0);
                         }
@@ -961,7 +1018,8 @@ impl FxPass {
                         let input = self
                             .wire(node_id, "in")?
                             .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
-                        self.preamble.push_str(&format!("    var {var} = {input};\n"));
+                        self.preamble
+                            .push_str(&format!("    var {var} = {input};\n"));
                         // Wired parameter sockets override their slot.
                         let mut wired: Vec<Option<String>> = Vec::with_capacity(used);
                         for i in 0..used {
@@ -994,9 +1052,10 @@ impl FxPass {
                                 n
                             }
                         };
-                        let scalar_wire = |g: &mut Self, sock: &str| -> Result<Option<String>, String> {
-                            Ok(g.wire(node_id, sock)?.map(|e| FxPass::scalar_of(&e)))
-                        };
+                        let scalar_wire =
+                            |g: &mut Self, sock: &str| -> Result<Option<String>, String> {
+                                Ok(g.wire(node_id, sock)?.map(|e| FxPass::scalar_of(&e)))
+                            };
                         let c = self
                             .wire(node_id, "color")?
                             .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
@@ -1004,9 +1063,17 @@ impl FxPass {
                         let p1 = scalar_wire(self, "p1")?.unwrap_or_else(|| "0.0".to_string());
                         let p2 = scalar_wire(self, "p2")?.unwrap_or_else(|| "0.0".to_string());
                         let p3 = scalar_wire(self, "p3")?.unwrap_or_else(|| "0.0".to_string());
-                        format!("{}({c}, uv, vec4<f32>({}, {}, {}, {}))", name, p0, p1, p2, p3)
+                        format!(
+                            "{}({c}, uv, vec4<f32>({}, {}, {}, {}))",
+                            name, p0, p1, p2, p3
+                        )
                     }
-                    NodeKind::Transform { x, y, scale, rotation } => {
+                    NodeKind::Transform {
+                        x,
+                        y,
+                        scale,
+                        rotation,
+                    } => {
                         let sx = self.scalar_param(node_id, "x", *x)?;
                         let sy = self.scalar_param(node_id, "y", *y)?;
                         let ss = self.scalar_param(node_id, "scale", *scale)?;
@@ -1035,7 +1102,11 @@ impl FxPass {
                         let i = self.scalar_param(node_id, "intensity", *intensity)?;
                         format!("(({c}) + fx_ring(uv, {r}) * {i})")
                     }
-                    NodeKind::Bloom { threshold, radius, intensity } => {
+                    NodeKind::Bloom {
+                        threshold,
+                        radius,
+                        intensity,
+                    } => {
                         if !self.bodies.contains(&FX_BRIGHT_RING_WGSL) {
                             self.bodies.push(FX_BRIGHT_RING_WGSL);
                         }
@@ -1048,7 +1119,9 @@ impl FxPass {
                         format!("(({c}) + fx_bright_ring(uv, {r}, {th}) * {i})")
                     }
                     NodeKind::Math { op, default_b } => {
-                        let a = self.wire(node_id, "a")?.unwrap_or_else(|| "color".to_string());
+                        let a = self
+                            .wire(node_id, "a")?
+                            .unwrap_or_else(|| "color".to_string());
                         let b = self
                             .wire(node_id, "b")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", default_b));
@@ -1085,18 +1158,25 @@ impl FxPass {
                             ),
                         }
                     }
-                    NodeKind::Lerp { default_a, default_b } => {
+                    NodeKind::Lerp {
+                        default_a,
+                        default_b,
+                    } => {
                         let a = self
                             .wire(node_id, "a")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", default_a));
                         let b = self
                             .wire(node_id, "b")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", default_b));
-                        let w = self.wire(node_id, "weight")?.unwrap_or_else(|| "u.misc.x".to_string());
+                        let w = self
+                            .wire(node_id, "weight")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         format!("(({a}) + (({b}) - ({a})) * ({w}))")
                     }
                     NodeKind::Clamp { min, max } => {
-                        let v = self.wire(node_id, "val")?.unwrap_or_else(|| "color".to_string());
+                        let v = self
+                            .wire(node_id, "val")?
+                            .unwrap_or_else(|| "color".to_string());
                         let mn = self
                             .wire(node_id, "min")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", min));
@@ -1105,8 +1185,15 @@ impl FxPass {
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", max));
                         format!("(clamp(({v}), min(({mn}), ({mx})), max(({mn}), ({mx}))))")
                     }
-                    NodeKind::Remap { in_min, in_max, out_min, out_max } => {
-                        let v = self.wire(node_id, "val")?.unwrap_or_else(|| "u.misc.x".to_string());
+                    NodeKind::Remap {
+                        in_min,
+                        in_max,
+                        out_min,
+                        out_max,
+                    } => {
+                        let v = self
+                            .wire(node_id, "val")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         let imin = self
                             .wire(node_id, "in_min")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", in_min));
@@ -1124,7 +1211,9 @@ impl FxPass {
                         )
                     }
                     NodeKind::Smoothstep { edge0, edge1 } => {
-                        let v = self.wire(node_id, "val")?.unwrap_or_else(|| "u.misc.x".to_string());
+                        let v = self
+                            .wire(node_id, "val")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         let e0 = self
                             .wire(node_id, "edge0")?
                             .unwrap_or_else(|| format!("vec4<f32>({:.9})", edge0));
@@ -1136,11 +1225,16 @@ impl FxPass {
                         );
                         format!("(({t}) * ({t}) * (3.0 - 2.0 * ({t})))")
                     }
-                    NodeKind::Noise { frequency, amplitude } => {
+                    NodeKind::Noise {
+                        frequency,
+                        amplitude,
+                    } => {
                         if !self.bodies.contains(&FX_NOISE_WGSL) {
                             self.bodies.push(FX_NOISE_WGSL);
                         }
-                        let f = self.wire(node_id, "factor")?.unwrap_or_else(|| "u.misc.x".to_string());
+                        let f = self
+                            .wire(node_id, "factor")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         let freq = self
                             .wire(node_id, "freq")?
                             .unwrap_or_else(|| format!("{:.9}", frequency));
@@ -1149,15 +1243,23 @@ impl FxPass {
                             .unwrap_or_else(|| format!("{:.9}", amplitude));
                         format!("fx_noise(vec4<f32>({f}), vec4<f32>({freq}), vec4<f32>({amp}))")
                     }
-                    NodeKind::Wave { wave_type, frequency, amplitude, offset } => {
-                        let f = self.wire(node_id, "factor")?.unwrap_or_else(|| "u.misc.x".to_string());
+                    NodeKind::Wave {
+                        wave_type,
+                        frequency,
+                        amplitude,
+                        offset,
+                    } => {
+                        let f = self
+                            .wire(node_id, "factor")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
                         let freq = self
                             .wire(node_id, "freq")?
                             .unwrap_or_else(|| format!("{:.9}", frequency));
                         let amp = self
                             .wire(node_id, "amp")?
                             .unwrap_or_else(|| format!("{:.9}", amplitude));
-                        let phase = format!("vec4<f32>({f}) * vec4<f32>({freq}) + vec4<f32>({offset:.9})");
+                        let phase =
+                            format!("vec4<f32>({f}) * vec4<f32>({freq}) + vec4<f32>({offset:.9})");
                         match wave_type {
                             WaveType::Sine => format!(
                                 "(sin(({phase}) * vec4<f32>(6.283185307)) * vec4<f32>({amp}))"
@@ -1174,8 +1276,12 @@ impl FxPass {
                         }
                     }
                     NodeKind::Stepped { steps } => {
-                        let v = self.wire(node_id, "val")?.unwrap_or_else(|| "u.misc.x".to_string());
-                        let s = self.wire(node_id, "steps")?.unwrap_or_else(|| format!("{:.9}", steps));
+                        let v = self
+                            .wire(node_id, "val")?
+                            .unwrap_or_else(|| "u.misc.x".to_string());
+                        let s = self
+                            .wire(node_id, "steps")?
+                            .unwrap_or_else(|| format!("{:.9}", steps));
                         format!(
                             "((floor(vec4<f32>({v}) * max(vec4<f32>({s}), vec4<f32>(1.0)))) / max(vec4<f32>({s}), vec4<f32>(1.0)))"
                         )
@@ -1185,7 +1291,10 @@ impl FxPass {
                         // component of the wired bus, unwired slots echo the
                         // base color component (CPU comp pass-through).
                         let slot = |wire: Option<String>, comp: &str| {
-                            wire.map_or_else(|| format!("(color).{comp}"), |e| format!("(vec4<f32>({e})).{comp}"))
+                            wire.map_or_else(
+                                || format!("(color).{comp}"),
+                                |e| format!("(vec4<f32>({e})).{comp}"),
+                            )
                         };
                         let r = slot(self.wire(node_id, "x")?.or(self.wire(node_id, "r")?), "r");
                         let g = slot(self.wire(node_id, "y")?.or(self.wire(node_id, "g")?), "g");
@@ -1196,7 +1305,9 @@ impl FxPass {
                     NodeKind::BreakVector { .. } | NodeKind::BreakColor => {
                         // Per-component fan-out; scalar sources splat through
                         // the vec4 constructor, exactly the CPU replication.
-                        let bus = self.wire(node_id, "in")?.unwrap_or_else(|| "color".to_string());
+                        let bus = self
+                            .wire(node_id, "in")?
+                            .unwrap_or_else(|| "color".to_string());
                         format!("vec4<f32>({bus})")
                     }
                     NodeKind::GetLayerFactor => "vec4<f32>(u.misc.x)".to_string(),
@@ -1221,7 +1332,10 @@ impl FxPass {
         // FxUniforms packs 16 float params (4x vec4); anything wider
         // declines to the CPU path.
         if gs.params.len() > 64 {
-            return Err(format!("graph params need {} floats > 64 budget", gs.params.len()));
+            return Err(format!(
+                "graph params need {} floats > 64 budget",
+                gs.params.len()
+            ));
         }
         let mut body = String::new();
         for b in &gs.bodies {
@@ -1291,7 +1405,8 @@ impl FxPass {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        gpu.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
+        gpu.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
         let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Fx Bind Group"),
             layout: &self.bind_group_layout,
@@ -1339,19 +1454,18 @@ impl FxPass {
         target: &RenderTarget,
         uniforms: FxUniforms,
     ) {
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Fx Command Encoder"),
-        });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Fx Command Encoder"),
+            });
         self.record_into(gpu, &mut encoder, source_view, target, uniforms);
         gpu.queue.submit(std::iter::once(encoder.finish()));
     }
 
     /// Identity blit: copies one target into another inside a multi-stage
     /// chain (landing a merge result back in the chain cursor).
-    pub fn blit(
-        gpu: &GpuContext,
-        target_format: wgpu::TextureFormat,
-    ) -> Result<Self, String> {
+    pub fn blit(gpu: &GpuContext, target_format: wgpu::TextureFormat) -> Result<Self, String> {
         const BODY: &str = r#"fn fx_blit(uv: vec2<f32>, color: vec4<f32>) -> vec4<f32> {
     return color;
 }"#;
@@ -1412,10 +1526,7 @@ impl FxPass {
     /// `sil` buffer), feeding the shared compute blur; the under-merge
     /// applies the authored tint at composite time (exactly the CPU
     /// blur-then-colorize order â€” colorizing after the sigma blur).
-    pub fn glow_fill(
-        gpu: &GpuContext,
-        target_format: wgpu::TextureFormat,
-    ) -> Result<Self, String> {
+    pub fn glow_fill(gpu: &GpuContext, target_format: wgpu::TextureFormat) -> Result<Self, String> {
         const BODY: &str = r#"fn fx_outer_glow_fill(uv: vec2<f32>, color: vec4<f32>) -> vec4<f32> {
     let boost = select(1.0, 1.0 + u.params[0].x / 20.0, u.params[0].x > 5.0);
     let a = min(color.a * boost, 1.0) * clamp(u.params[0].y, 0.0, 1.0);
@@ -1499,91 +1610,97 @@ struct FxUniforms {
         );
         naga::front::wgsl::parse_str(&src)
             .map_err(|e| format!("fx merge pass {label} WGSL invalid: {e:?}"))?;
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(label),
-            source: wgpu::ShaderSource::Wgsl(src.into()),
-        });
-        let bind_group_layout =
-            gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let shader = gpu
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            multisampled: false,
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 2,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 3,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: None,
-                        },
-                        count: None,
-                    },
-                ],
+                source: wgpu::ShaderSource::Wgsl(src.into()),
             });
-        let pipeline_layout =
-            gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let bind_group_layout =
+            gpu.device
+                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                    label: Some(label),
+                    entries: &[
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 0,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 1,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Texture {
+                                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                                view_dimension: wgpu::TextureViewDimension::D2,
+                                multisampled: false,
+                            },
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 3,
+                            visibility: wgpu::ShaderStages::FRAGMENT,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: false,
+                                min_binding_size: None,
+                            },
+                            count: None,
+                        },
+                    ],
+                });
+        let pipeline_layout = gpu
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: &[&bind_group_layout],
                 push_constant_ranges: &[],
             });
-        let pipeline = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(label),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target_format,
-                    blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                strip_index_format: None,
-                front_face: wgpu::FrontFace::Ccw,
-                cull_mode: None,
-                polygon_mode: wgpu::PolygonMode::Fill,
-                unclipped_depth: false,
-                conservative: false,
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview: None,
-            cache: None,
-        });
+        let pipeline = gpu
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target_format,
+                        blend: Some(wgpu::BlendState::REPLACE),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    strip_index_format: None,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: None,
+                    polygon_mode: wgpu::PolygonMode::Fill,
+                    unclipped_depth: false,
+                    conservative: false,
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            });
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some(label),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -1594,15 +1711,16 @@ struct FxUniforms {
             mipmap_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        Ok(Self { pipeline, bind_group_layout, sampler })
+        Ok(Self {
+            pipeline,
+            bind_group_layout,
+            sampler,
+        })
     }
 
     /// Unsharp-mask merge: `orig + (orig - blurred) * k`, alpha preserved
     /// (mirrors `apply_sharpen`).
-    pub fn unsharp(
-        gpu: &GpuContext,
-        target_format: wgpu::TextureFormat,
-    ) -> Result<Self, String> {
+    pub fn unsharp(gpu: &GpuContext, target_format: wgpu::TextureFormat) -> Result<Self, String> {
         Self::from_calls(
             gpu,
             target_format,
@@ -1614,10 +1732,7 @@ struct FxUniforms {
 
     /// Screen merge for the bloom stage: `1 - (1-o)(1-g*k)` with the glow
     /// alpha gate (mirrors `apply_bloom`).
-    pub fn screen(
-        gpu: &GpuContext,
-        target_format: wgpu::TextureFormat,
-    ) -> Result<Self, String> {
+    pub fn screen(gpu: &GpuContext, target_format: wgpu::TextureFormat) -> Result<Self, String> {
         Self::from_calls(
             gpu,
             target_format,
@@ -1684,7 +1799,8 @@ struct FxUniforms {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        gpu.queue.write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
+        gpu.queue
+            .write_buffer(&uniform_buffer, 0, bytemuck::bytes_of(&uniforms));
         let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Fx Merge Bind Group"),
             layout: &self.bind_group_layout,
@@ -1923,7 +2039,14 @@ mod tests {
 
     #[test]
     fn uniforms_pack_roundtrip() {
-        let u = FxUniforms::pack(&[1.0, 2.0, 3.0], &[[1.0, 0.0, 0.0, 1.0]], 0.5, 1920.0, 1080.0, 7.0);
+        let u = FxUniforms::pack(
+            &[1.0, 2.0, 3.0],
+            &[[1.0, 0.0, 0.0, 1.0]],
+            0.5,
+            1920.0,
+            1080.0,
+            7.0,
+        );
         assert_eq!(u.params[0], [1.0, 2.0, 3.0, 0.0]);
         assert_eq!(u.colors[0], [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(u.colors[3], [0.0, 0.0, 0.0, 0.0]);
@@ -1978,7 +2101,9 @@ mod tests {
     #[test]
     fn factor_output_wires_compile() {
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         for from_socket in ["factor", "invert"] {
             let graph = ModifierGraph {
                 nodes: vec![
@@ -1988,7 +2113,10 @@ mod tests {
                         "curves",
                         120.0,
                         0.0,
-                        NodeKind::StockOp { plugin: StockPlugin::Curves, params: vec![10.0] },
+                        NodeKind::StockOp {
+                            plugin: StockPlugin::Curves,
+                            params: vec![10.0],
+                        },
                     ),
                     ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
                 ],
@@ -2012,7 +2140,9 @@ mod tests {
                     "wg",
                     120.0,
                     0.0,
-                    NodeKind::Wgsl { code: "return color * p;".to_string() },
+                    NodeKind::Wgsl {
+                        code: "return color * p;".to_string(),
+                    },
                 ),
                 ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
             ],
@@ -2035,7 +2165,9 @@ mod tests {
     fn spatial_stock_graph_twins_compile() {
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
         use project::ConstantMode;
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         let graph = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
@@ -2043,12 +2175,52 @@ mod tests {
                     "k",
                     0.0,
                     80.0,
-                    NodeKind::Constant { mode: ConstantMode::Float, value: 45.0, g: 0.0, b: 0.0, a: 1.0 },
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 45.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
                 ),
-                ModifierNode::new("tw", 80.0, 0.0, NodeKind::StockOp { plugin: StockPlugin::Twirl, params: vec![45.0, 50.0] }),
-                ModifierNode::new("db", 160.0, 0.0, NodeKind::StockOp { plugin: StockPlugin::DirectionalBlur, params: vec![30.0, 45.0] }),
-                ModifierNode::new("xf", 200.0, 100.0, NodeKind::Transform { x: 0.0, y: 0.0, scale: 1.0, rotation: 0.0 }),
-                ModifierNode::new("cu", 240.0, 0.0, NodeKind::StockOp { plugin: StockPlugin::Curves, params: vec![10.0, 0.0, 0.0, 0.0, 0.0] }),
+                ModifierNode::new(
+                    "tw",
+                    80.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: StockPlugin::Twirl,
+                        params: vec![45.0, 50.0],
+                    },
+                ),
+                ModifierNode::new(
+                    "db",
+                    160.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: StockPlugin::DirectionalBlur,
+                        params: vec![30.0, 45.0],
+                    },
+                ),
+                ModifierNode::new(
+                    "xf",
+                    200.0,
+                    100.0,
+                    NodeKind::Transform {
+                        x: 0.0,
+                        y: 0.0,
+                        scale: 1.0,
+                        rotation: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "cu",
+                    240.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: StockPlugin::Curves,
+                        params: vec![10.0, 0.0, 0.0, 0.0, 0.0],
+                    },
+                ),
                 ModifierNode::new("out", 400.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2060,7 +2232,10 @@ mod tests {
                 NodeConnection::new("cu", "value", "out", "result"),
             ],
         };
-        assert!(graph.is_color_clean(), "spatial stock ops must be graph-clean");
+        assert!(
+            graph.is_color_clean(),
+            "spatial stock ops must be graph-clean"
+        );
         FxPass::for_graph(&gpu, &graph, wgpu::TextureFormat::Rgba8Unorm)
             .expect("spatial stock graph compiles");
     }
@@ -2119,34 +2294,104 @@ mod tests {
     /// vec buses feeding scalar slots). Skips without a wgpu device.
     #[test]
     fn scalar_graph_twins_compile() {
-        use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind, MathOp, WaveType};
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        use project::modifier::{
+            MathOp, ModifierGraph, ModifierNode, NodeConnection, NodeKind, WaveType,
+        };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         let nodes = vec![
             ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-            ModifierNode::new("wave", 0.0, 0.0, NodeKind::Wave { wave_type: WaveType::Sine, frequency: 2.0, amplitude: 0.5, offset: 0.0 }),
-            ModifierNode::new("math", 0.0, 0.0, NodeKind::Math { op: MathOp::Multiply, default_b: 2.0 }),
-            ModifierNode::new("lerp", 0.0, 0.0, NodeKind::Lerp { default_a: 0.0, default_b: 1.0 }),
+            ModifierNode::new(
+                "wave",
+                0.0,
+                0.0,
+                NodeKind::Wave {
+                    wave_type: WaveType::Sine,
+                    frequency: 2.0,
+                    amplitude: 0.5,
+                    offset: 0.0,
+                },
+            ),
+            ModifierNode::new(
+                "math",
+                0.0,
+                0.0,
+                NodeKind::Math {
+                    op: MathOp::Multiply,
+                    default_b: 2.0,
+                },
+            ),
+            ModifierNode::new(
+                "lerp",
+                0.0,
+                0.0,
+                NodeKind::Lerp {
+                    default_a: 0.0,
+                    default_b: 1.0,
+                },
+            ),
             ModifierNode::new("clamp", 0.0, 0.0, NodeKind::Clamp { min: 0.0, max: 1.0 }),
-            ModifierNode::new("remap", 0.0, 0.0, NodeKind::Remap { in_min: 0.0, in_max: 1.0, out_min: 0.0, out_max: 100.0 }),
-            ModifierNode::new("smooth", 0.0, 0.0, NodeKind::Smoothstep { edge0: 0.0, edge1: 1.0 }),
-            ModifierNode::new("noise", 0.0, 0.0, NodeKind::Noise { frequency: 1.0, amplitude: 1.0 }),
+            ModifierNode::new(
+                "remap",
+                0.0,
+                0.0,
+                NodeKind::Remap {
+                    in_min: 0.0,
+                    in_max: 1.0,
+                    out_min: 0.0,
+                    out_max: 100.0,
+                },
+            ),
+            ModifierNode::new(
+                "smooth",
+                0.0,
+                0.0,
+                NodeKind::Smoothstep {
+                    edge0: 0.0,
+                    edge1: 1.0,
+                },
+            ),
+            ModifierNode::new(
+                "noise",
+                0.0,
+                0.0,
+                NodeKind::Noise {
+                    frequency: 1.0,
+                    amplitude: 1.0,
+                },
+            ),
             ModifierNode::new("step", 0.0, 0.0, NodeKind::Stepped { steps: 8.0 }),
             ModifierNode::new("mk", 0.0, 0.0, NodeKind::MakeVector { dims: 2 }),
             ModifierNode::new("brk", 0.0, 0.0, NodeKind::BreakVector { dims: 2 }),
-            ModifierNode::new("blend", 0.0, 0.0, NodeKind::Blend { mode: project::modifier::GraphBlendMode::Screen, default_b: 0.0 }),
+            ModifierNode::new(
+                "blend",
+                0.0,
+                0.0,
+                NodeKind::Blend {
+                    mode: project::modifier::GraphBlendMode::Screen,
+                    default_b: 0.0,
+                },
+            ),
             ModifierNode::new("gfac", 0.0, 0.0, NodeKind::GetLayerFactor),
             ModifierNode::new("mkcol", 0.0, 0.0, NodeKind::MakeColor),
             ModifierNode::new("out", 0.0, 0.0, NodeKind::Output),
         ];
         let conns = |pairs: &[(&str, &str, &str, &str)]| {
-            pairs.iter().map(|(a, sa, b, sb)| NodeConnection::new(*a, *sa, *b, *sb)).collect()
+            pairs
+                .iter()
+                .map(|(a, sa, b, sb)| NodeConnection::new(*a, *sa, *b, *sb))
+                .collect()
         };
-        let mut graph = ModifierGraph { nodes, connections: vec![] };
+        let mut graph = ModifierGraph {
+            nodes,
+            connections: vec![],
+        };
         graph.connections = conns(&[
-            ("in", "value", "wave", "factor"),      // vec bus into scalar slot
-            ("wave", "value", "math", "b"),         // scalar-shaped default path? no — bus into vec slot
+            ("in", "value", "wave", "factor"), // vec bus into scalar slot
+            ("wave", "value", "math", "b"),    // scalar-shaped default path? no — bus into vec slot
             ("in", "value", "lerp", "a"),
-            ("math", "value", "lerp", "weight"),    // vec4 bus into weight
+            ("math", "value", "lerp", "weight"), // vec4 bus into weight
             ("lerp", "value", "clamp", "val"),
             ("clamp", "value", "remap", "val"),
             ("remap", "value", "smooth", "val"),
@@ -2169,7 +2414,10 @@ mod tests {
             ("in", "value", "mkcol", "g"),
             ("mkcol", "value", "out", "result"),
         ]);
-        assert!(graph.is_color_clean(), "make-color chain must be color-clean");
+        assert!(
+            graph.is_color_clean(),
+            "make-color chain must be color-clean"
+        );
         FxPass::for_graph(&gpu, &graph, wgpu::TextureFormat::Rgba8Unorm)
             .expect("make/break graph must compile");
     }
@@ -2177,19 +2425,39 @@ mod tests {
     #[test]
     fn spatial_graph_twins_compile() {
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         let cases: Vec<ModifierGraph> = vec![
             // Transform/Tile: source-only graphs (no color input).
             ModifierGraph {
                 nodes: vec![
-                    ModifierNode::new("fx", 0.0, 0.0, NodeKind::Transform { x: 0.1, y: -0.2, scale: 1.5, rotation: 30.0 }),
+                    ModifierNode::new(
+                        "fx",
+                        0.0,
+                        0.0,
+                        NodeKind::Transform {
+                            x: 0.1,
+                            y: -0.2,
+                            scale: 1.5,
+                            rotation: 30.0,
+                        },
+                    ),
                     ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
                 ],
                 connections: vec![NodeConnection::new("fx", "value", "out", "result")],
             },
             ModifierGraph {
                 nodes: vec![
-                    ModifierNode::new("fx", 0.0, 0.0, NodeKind::Tile { repeat_x: 3.0, repeat_y: 2.0 }),
+                    ModifierNode::new(
+                        "fx",
+                        0.0,
+                        0.0,
+                        NodeKind::Tile {
+                            repeat_x: 3.0,
+                            repeat_y: 2.0,
+                        },
+                    ),
                     ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
                 ],
                 connections: vec![NodeConnection::new("fx", "value", "out", "result")],
@@ -2198,7 +2466,15 @@ mod tests {
             ModifierGraph {
                 nodes: vec![
                     ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                    ModifierNode::new("fx", 120.0, 0.0, NodeKind::Glow { radius: 0.05, intensity: 1.5 }),
+                    ModifierNode::new(
+                        "fx",
+                        120.0,
+                        0.0,
+                        NodeKind::Glow {
+                            radius: 0.05,
+                            intensity: 1.5,
+                        },
+                    ),
                     ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
                 ],
                 connections: vec![
@@ -2209,7 +2485,16 @@ mod tests {
             ModifierGraph {
                 nodes: vec![
                     ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                    ModifierNode::new("fx", 120.0, 0.0, NodeKind::Bloom { threshold: 0.6, radius: 0.08, intensity: 2.0 }),
+                    ModifierNode::new(
+                        "fx",
+                        120.0,
+                        0.0,
+                        NodeKind::Bloom {
+                            threshold: 0.6,
+                            radius: 0.08,
+                            intensity: 2.0,
+                        },
+                    ),
                     ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
                 ],
                 connections: vec![
@@ -2219,7 +2504,13 @@ mod tests {
             },
         ];
         for graph in cases {
-            let kind = graph.nodes.iter().find(|n| n.id == "fx").unwrap().kind.title();
+            let kind = graph
+                .nodes
+                .iter()
+                .find(|n| n.id == "fx")
+                .unwrap()
+                .kind
+                .title();
             FxPass::for_graph(&gpu, &graph, wgpu::TextureFormat::Rgba8Unorm)
                 .unwrap_or_else(|e| panic!("{kind} graph must compile: {e}"));
         }
@@ -2231,7 +2522,9 @@ mod tests {
     #[test]
     fn every_for_stock_arm_compiles() {
         use StockPlugin as S;
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         for plugin in [
             S::Posterize,
             S::Threshold,
@@ -2285,7 +2578,9 @@ mod tests {
     /// bar as the stock arms above. Skips where no wgpu device exists.
     #[test]
     fn every_for_builtin_arm_compiles() {
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         for id in CHAIN_SAFE_BUILTIN.into_iter().chain(["cel_shading"]) {
             FxPass::for_builtin(&gpu, id, wgpu::TextureFormat::Rgba8Unorm)
                 .unwrap_or_else(|e| panic!("for_builtin {id} failed: {e}"));
@@ -2294,7 +2589,8 @@ mod tests {
         // stages; shadow_under serves the stock Long Shadow path).
         FxMergePass::unsharp(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("unsharp compiles");
         FxMergePass::screen(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("screen compiles");
-        FxMergePass::shadow_under(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("shadow_under compiles");
+        FxMergePass::shadow_under(&gpu, wgpu::TextureFormat::Rgba8Unorm)
+            .expect("shadow_under compiles");
         FxPass::bright_extract(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("bright compiles");
         FxPass::shadow_march(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("march compiles");
         FxPass::blit(&gpu, wgpu::TextureFormat::Rgba8Unorm).expect("blit compiles");
@@ -2305,7 +2601,9 @@ mod tests {
     #[test]
     fn blit_round_trips_gradient_bytes() {
         use crate::device::RenderTarget;
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         let fmt = wgpu::TextureFormat::Rgba8Unorm;
         // Identity blit round-trip over a gradient: upload + linear
         // sample + store must preserve bytes (isolates transport from
@@ -2328,7 +2626,12 @@ mod tests {
         blitpass.render(&gpu, big.view(), &bigout, bu);
         let pxc = bigout.read_texture_to_cpu(&gpu).expect("readback");
         let j = (11 * 64 + 32) * 4;
-        assert_eq!(&pxc[j..j + 4], &[130u8, 45, 102, 255], "blit must round-trip, got {:?}", &pxc[j..j + 4]);
+        assert_eq!(
+            &pxc[j..j + 4],
+            &[130u8, 45, 102, 255],
+            "blit must round-trip, got {:?}",
+            &pxc[j..j + 4]
+        );
     }
 
     /// Fragment passes must agree with the CPU row convention (row 0 =
@@ -2337,7 +2640,9 @@ mod tests {
     fn fx_pass_preserves_orientation() {
         use crate::device::RenderTarget;
         use StockPlugin as S;
-        let Ok(gpu) = GpuContext::new_headless() else { return };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
         let pass = FxPass::for_stock(&gpu, S::Crop, wgpu::TextureFormat::Rgba8Unorm)
             .expect("crop pass compiles");
         let src = RenderTarget::with_format(&gpu, 4, 4, wgpu::TextureFormat::Rgba8Unorm)
@@ -2350,7 +2655,17 @@ mod tests {
         let px = dst.read_texture_to_cpu(&gpu).expect("readback");
         assert_eq!(px.len(), 4 * 4 * 4);
         // Top rows cleared, bottom rows intact.
-        assert_eq!(&px[0..8], &[0u8; 8], "row 0 must clear, got {:?}", &px[0..16]);
-        assert_eq!(&px[48..64], &[255u8; 16], "row 3 must survive, got {:?}", &px[48..64]);
+        assert_eq!(
+            &px[0..8],
+            &[0u8; 8],
+            "row 0 must clear, got {:?}",
+            &px[0..16]
+        );
+        assert_eq!(
+            &px[48..64],
+            &[255u8; 16],
+            "row 3 must survive, got {:?}",
+            &px[48..64]
+        );
     }
 }

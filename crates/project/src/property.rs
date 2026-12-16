@@ -160,7 +160,11 @@ impl<T> Property<T> {
     /// Remove a keyframe matching the specified timecode (within 1e-5s). Returns removed keyframe if found.
     pub fn remove_keyframe_at(&mut self, time: &TimeCode) -> Option<Keyframe<T>> {
         let t = time.seconds();
-        if let Some(idx) = self.keyframes.iter().position(|k| (k.time_seconds() - t).abs() < 1e-5) {
+        if let Some(idx) = self
+            .keyframes
+            .iter()
+            .position(|k| (k.time_seconds() - t).abs() < 1e-5)
+        {
             let removed = self.keyframes.remove(idx);
             if self.keyframes.is_empty() {
                 self.animated = false;
@@ -174,7 +178,9 @@ impl<T> Property<T> {
     /// Find a keyframe at or closest to the given timecode.
     pub fn keyframe_at(&self, time: &TimeCode) -> Option<&Keyframe<T>> {
         let t = time.seconds();
-        self.keyframes.iter().find(|k| (k.time_seconds() - t).abs() < 1e-5)
+        self.keyframes
+            .iter()
+            .find(|k| (k.time_seconds() - t).abs() < 1e-5)
     }
 
     /// Check whether a keyframe exists at the specified timecode (within 1e-5s).
@@ -297,9 +303,7 @@ where
 
 /// Deserialize an `Option<Property>` from null, a bare value, or a full
 /// property struct (back-compat for fields that became animatable).
-pub fn de_opt_property_or_value<'de, D, T>(
-    deserializer: D,
-) -> Result<Option<Property<T>>, D::Error>
+pub fn de_opt_property_or_value<'de, D, T>(deserializer: D) -> Result<Option<Property<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: serde::Deserialize<'de> + Clone + Default,
@@ -324,9 +328,7 @@ where
 
 /// Deserialize a `Vec<Property<T>>` from either full property structs or
 /// bare values (back-compat for slots saved before they became animatable).
-pub fn de_vec_property_or_value<'de, D, T>(
-    deserializer: D,
-) -> Result<Vec<Property<T>>, D::Error>
+pub fn de_vec_property_or_value<'de, D, T>(deserializer: D) -> Result<Vec<Property<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: serde::Deserialize<'de> + Clone + Default,
@@ -369,10 +371,8 @@ mod tests {
             maybe: Option<Property<Color>>,
         }
         // Bare legacy values.
-        let p: Probe = serde_json::from_str(
-            r#"{"color": {"r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0}}"#,
-        )
-        .unwrap();
+        let p: Probe =
+            serde_json::from_str(r#"{"color": {"r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0}}"#).unwrap();
         assert_eq!(p.color.value, Color::RED);
         assert_eq!(p.maybe, None);
         // Full property form survives with keyframes.
@@ -393,10 +393,9 @@ mod tests {
             colors: Vec<Property<Color>>,
         }
         // Bare legacy slot colors.
-        let p: VecProbe = serde_json::from_str(
-            r#"{"colors": [{"r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0}]}"#,
-        )
-        .unwrap();
+        let p: VecProbe =
+            serde_json::from_str(r#"{"colors": [{"r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0}]}"#)
+                .unwrap();
         assert_eq!(p.colors.len(), 1);
         assert_eq!(p.colors[0].value, Color::RED);
         // Full property form survives.

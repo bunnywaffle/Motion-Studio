@@ -76,7 +76,11 @@ impl SceneGraph {
         for id in &stack_order {
             let parent_opt = nodes.get(id).unwrap().parent_id.clone();
             if let Some(parent_id) = parent_opt {
-                nodes.get_mut(&parent_id).unwrap().children_ids.push(id.clone());
+                nodes
+                    .get_mut(&parent_id)
+                    .unwrap()
+                    .children_ids
+                    .push(id.clone());
             }
         }
 
@@ -334,7 +338,9 @@ impl SceneGraph {
 
     /// Evaluate the spatial transforms for all nodes in the scene graph using
     /// topological evaluation order at zero timecode.
-    pub fn evaluate_transforms(&self) -> Result<HashMap<String, EvaluatedTransform>, SceneGraphError> {
+    pub fn evaluate_transforms(
+        &self,
+    ) -> Result<HashMap<String, EvaluatedTransform>, SceneGraphError> {
         TransformResolver::resolve_scene_graph(self)
     }
 

@@ -152,7 +152,11 @@ pub fn load_installed_effects(dir: &Path, registry: &PluginRegistry) -> Vec<Inst
         if !path.is_file() || !is_effect_file(&path) {
             continue;
         }
-        let Some(file) = path.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
+        let Some(file) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_string)
+        else {
             continue;
         };
         let Ok(source) = std::fs::read_to_string(&path) else {
@@ -321,10 +325,10 @@ vec4 effect(vec2 uv, vec4 color) { return color + vec4(amount * 0.1); }
 
     #[test]
     fn effect_package_requires_name_and_entry_point() {
-        assert!(
-            effect_meta("uniform float x = 1.0;\nvec4 effect(vec2 uv, vec4 color) { return color; }")
-                .is_none()
-        );
+        assert!(effect_meta(
+            "uniform float x = 1.0;\nvec4 effect(vec2 uv, vec4 color) { return color; }"
+        )
+        .is_none());
         assert!(effect_meta("// @meta name=\"No Entry\"\nuniform float x = 1.0;").is_none());
         let meta = effect_meta(PACKAGE).unwrap();
         assert_eq!(meta.category, "Stylize");
@@ -379,7 +383,9 @@ vec4 effect(vec2 uv, vec4 color) { return color + vec4(amount * 0.1); }
         // found too; the bundle's `Contents` is not descended into.
         std::fs::create_dir_all(root.join("Panel.ofx.bundle").join("Contents")).unwrap();
         std::fs::write(
-            root.join("Panel.ofx.bundle").join("Contents").join("Info.plist"),
+            root.join("Panel.ofx.bundle")
+                .join("Contents")
+                .join("Info.plist"),
             "<plist><dict><key>CFBundleIdentifier</key><string>com.example.panel</string>\
              <key>CFBundleName</key><string>Panel</string></dict></plist>",
         )

@@ -32,44 +32,76 @@ pub mod shapes;
 pub mod stock;
 pub mod text;
 
-pub use affine::{Aff, aff_apply, aff_invert, aff_mul, fold_transform, skew_about};
-pub use buffer::{FloatBuf, blur_buffer, gpu_accelerated, gpu_fx_chain};
+pub use affine::{aff_apply, aff_invert, aff_mul, fold_transform, skew_about, Aff};
+pub use buffer::{blur_buffer, gpu_accelerated, gpu_fx_chain, FloatBuf};
 pub use comp::rasterize_comp;
-pub use effects::{RasterFx, ZoneAvgs, apply_effect_pixels, apply_match_grade, resolve_match_stats, zone_avgs};
+pub use effects::{
+    apply_effect_pixels, apply_match_grade, resolve_match_stats, zone_avgs, RasterFx, ZoneAvgs,
+};
 pub use layer::{
-    RasterEntry, decoded_asset, gizmo_local_corners, layer_cache_key, layer_content_origin,
-    layer_effect_padding, layer_local_box, layer_render_box, rasterize_layer,
+    decoded_asset, gizmo_local_corners, layer_cache_key, layer_content_origin,
+    layer_effect_padding, layer_local_box, layer_render_box, rasterize_layer, RasterEntry,
 };
 pub use mask::apply_masks;
 pub use pixel::Px;
 pub use stock::apply_stock;
-pub use text::{StrokePos, TextSpec, raster_text};
+pub use text::{raster_text, StrokePos, TextSpec};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use compositor::EvaluatedEffectType;
-    use project::{BlendMode, Color, TextAlign};
     use crate::raster::{
         pixel::blend_color,
         shapes::{fill_ellipse, fill_rect, fill_rect_gradient},
     };
+    use compositor::EvaluatedEffectType;
+    use project::{BlendMode, Color, TextAlign};
 
     #[test]
-    fn affine_invert_round_trip() {        let m = Aff { a: 2.0, b: 0.5, c: -1.0, d: 3.0, tx: 10.0, ty: -4.0 };
+    fn affine_invert_round_trip() {
+        let m = Aff {
+            a: 2.0,
+            b: 0.5,
+            c: -1.0,
+            d: 3.0,
+            tx: 10.0,
+            ty: -4.0,
+        };
         let inv = aff_invert(m).unwrap();
         let (x, y) = (7.0, -3.0);
         let (wx, wy) = aff_apply(m, x, y);
         let (rx, ry) = aff_apply(inv, wx, wy);
         assert!((rx - x).abs() < 1e-4 && (ry - y).abs() < 1e-4);
         // Singular matrix has no inverse.
-        assert!(aff_invert(Aff { a: 0.0, b: 0.0, c: 0.0, d: 0.0, tx: 0.0, ty: 0.0 }).is_none());
+        assert!(aff_invert(Aff {
+            a: 0.0,
+            b: 0.0,
+            c: 0.0,
+            d: 0.0,
+            tx: 0.0,
+            ty: 0.0
+        })
+        .is_none());
     }
 
     #[test]
     fn affine_mul_and_skew() {
-        let id = Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
-        let m = Aff { a: 2.0, b: 0.0, c: 1.0, d: 3.0, tx: 5.0, ty: -2.0 };
+        let id = Aff {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: 0.0,
+            ty: 0.0,
+        };
+        let m = Aff {
+            a: 2.0,
+            b: 0.0,
+            c: 1.0,
+            d: 3.0,
+            tx: 5.0,
+            ty: -2.0,
+        };
         let r = aff_mul(id, m);
         assert!((r.a - 2.0).abs() < 1e-5 && (r.tx - 5.0).abs() < 1e-5);
         let r2 = aff_mul(m, id);
@@ -91,7 +123,10 @@ mod tests {
         let white = [1.0, 1.0, 1.0];
         let black = [0.0, 0.0, 0.0];
         let half = [0.5, 0.5, 0.5];
-        assert_eq!(blend_color(BlendMode::Multiply, white, half), [0.5, 0.5, 0.5]);
+        assert_eq!(
+            blend_color(BlendMode::Multiply, white, half),
+            [0.5, 0.5, 0.5]
+        );
         assert_eq!(blend_color(BlendMode::Screen, black, half), [0.5, 0.5, 0.5]);
         assert_eq!(blend_color(BlendMode::Add, half, half), [1.0, 1.0, 1.0]);
         let d = blend_color(BlendMode::Overlay, [0.2, 0.2, 0.2], [0.8, 0.8, 0.8]);
@@ -101,12 +136,33 @@ mod tests {
     #[test]
     fn rect_and_ellipse_fill() {
         let mut buf = FloatBuf::clear(20, 20);
-        fill_rect(&mut buf, 20.0, 20.0, 0.0, Px { r: 1.0, g: 0.0, b: 0.0, a: 1.0 });
+        fill_rect(
+            &mut buf,
+            20.0,
+            20.0,
+            0.0,
+            Px {
+                r: 1.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            },
+        );
         assert!(buf.get(10, 10).r > 0.9);
         let red = buf.px.iter().filter(|p| p.r > 0.9 && p.a > 0.9).count();
         assert!(red > 300, "red {red}");
         let mut buf = FloatBuf::clear(21, 21);
-        fill_ellipse(&mut buf, 10.0, 10.0, Px { r: 0.0, g: 1.0, b: 0.0, a: 1.0 });
+        fill_ellipse(
+            &mut buf,
+            10.0,
+            10.0,
+            Px {
+                r: 0.0,
+                g: 1.0,
+                b: 0.0,
+                a: 1.0,
+            },
+        );
         assert!(buf.get(10, 10).g > 0.9);
         assert!(buf.get(0, 0).a < 0.5);
     }
@@ -117,7 +173,12 @@ mod tests {
             text: "Ag",
             family: "Arial",
             size: 64.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 400,
             italic: false,
@@ -156,7 +217,12 @@ mod tests {
             text: "H",
             family: "Arial",
             size: 48.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 700,
             italic: false,
@@ -165,7 +231,12 @@ mod tests {
             align: TextAlign::Left,
             all_caps: false,
             stroke_w: 10.0,
-            stroke_col: Px { r: 1.0, g: 0.0, b: 0.0, a: 1.0 },
+            stroke_col: Px {
+                r: 1.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            },
             stroke_gradient: None,
             stroke_pos: StrokePos::Outside,
             stroke_fill_over: true,
@@ -222,7 +293,10 @@ mod tests {
                 }
             }
         }
-        assert!(outline > 50, "wide outline must leave pixels, got {outline}");
+        assert!(
+            outline > 50,
+            "wide outline must leave pixels, got {outline}"
+        );
         assert_eq!(moat, 0, "outline must touch the fill (no transparent moat)");
     }
 
@@ -235,7 +309,12 @@ mod tests {
                 text: "O",
                 family: "Arial",
                 size: 64.0,
-                fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+                fill: Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                },
                 fill_gradient: None,
                 weight: 400,
                 italic: false,
@@ -244,7 +323,12 @@ mod tests {
                 align: TextAlign::Left,
                 all_caps: false,
                 stroke_w,
-                stroke_col: Px { r: 1.0, g: 0.0, b: 0.0, a: 1.0 },
+                stroke_col: Px {
+                    r: 1.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
                 stroke_gradient: None,
                 stroke_pos: StrokePos::Outside,
                 stroke_fill_over: true,
@@ -272,21 +356,38 @@ mod tests {
     fn checker_and_gradient_cover() {
         let mut buf = FloatBuf::clear(32, 32);
         for p in buf.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
         let fx = EvaluatedEffectType::Checkerboard {
             size: 8.0,
             color_a: Color::BLACK,
             color_b: Color::WHITE,
         };
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 32.0, res_h: 32.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 32.0,
+            res_h: 32.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         apply_effect_pixels(&mut buf, 32.0, 32.0, &fx, &ctx);
         let dark = buf.px.iter().filter(|p| p.r < 0.1).count();
         let light = buf.px.iter().filter(|p| p.r > 0.9).count();
         assert!(dark > 100 && light > 100, "{dark} {light}");
         let mut buf = FloatBuf::clear(32, 1);
         for p in buf.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
         let fx = EvaluatedEffectType::GradientRamp {
             gradient: project::FillGradient::two_color(Color::BLACK, Color::WHITE, 0.0),
@@ -305,7 +406,12 @@ mod tests {
     fn gradient_ramp_three_stops_hit_middle_color() {
         let mut buf = FloatBuf::clear(32, 1);
         for p in buf.px.iter_mut() {
-            *p = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *p = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
         let fx = EvaluatedEffectType::GradientRamp {
             gradient: project::FillGradient {
@@ -323,7 +429,14 @@ mod tests {
             dither: 0.0,
             fill_alpha: false,
         };
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 32.0, res_h: 1.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 32.0,
+            res_h: 1.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         apply_effect_pixels(&mut buf, 32.0, 1.0, &fx, &ctx);
         assert!(buf.px[0].r < 0.1);
         let mid = buf.px[16];
@@ -337,7 +450,11 @@ mod tests {
         let grad = project::FillGradient::two_color(Color::BLACK, Color::WHITE, 0.0);
         fill_rect_gradient(&mut buf, 32.0, 32.0, 0.0, &grad);
         // Middle row, inset from the 1px edge AA: black -> mid -> white.
-        let (l, m, r) = (buf.px[16 * 32 + 2], buf.px[16 * 32 + 16], buf.px[16 * 32 + 29]);
+        let (l, m, r) = (
+            buf.px[16 * 32 + 2],
+            buf.px[16 * 32 + 16],
+            buf.px[16 * 32 + 29],
+        );
         assert!(l.r < 0.1 && (l.a - 1.0).abs() < 1e-5, "{l:?}");
         assert!((m.r - 0.5).abs() < 0.1, "{m:?}");
         assert!(r.r > 0.9, "{r:?}");
@@ -345,12 +462,17 @@ mod tests {
 
     #[test]
     fn text_on_path_places_ink_along_curve() {
-        use crate::raster::text::{TextSpec, raster_text_on_path};
+        use crate::raster::text::{raster_text_on_path, TextSpec};
         let spec = TextSpec {
             text: "Hi",
             family: "Arial",
             size: 48.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 400,
             italic: false,
@@ -393,18 +515,45 @@ mod tests {
             playing: false,
         };
         // Saber with default params
-        let params = [6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0];
-        let colors = [Color::WHITE, Color::rgb(0.4, 0.7, 1.0), Color::rgb(0.1, 0.2, 1.0)];
-        apply_stock(&mut buf, project::StockPlugin::Saber, &params, &colors, &ctx);
+        let params = [
+            6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0,
+        ];
+        let colors = [
+            Color::WHITE,
+            Color::rgb(0.4, 0.7, 1.0),
+            Color::rgb(0.1, 0.2, 1.0),
+        ];
+        apply_stock(
+            &mut buf,
+            project::StockPlugin::Saber,
+            &params,
+            &colors,
+            &ctx,
+        );
 
         // Across the column x=32, the wavy laser core reaches peak intensity
-        let max_col = (0..32).map(|y| buf.px[y * 64 + 32]).max_by(|a, b| a.r.partial_cmp(&b.r).unwrap()).unwrap();
-        assert!(max_col.a > 0.8, "Saber alpha must expand into transparency at peak core: {:?}", max_col);
-        assert!(max_col.r > 0.8, "Saber must produce visible laser core: {:?}", max_col);
+        let max_col = (0..32)
+            .map(|y| buf.px[y * 64 + 32])
+            .max_by(|a, b| a.r.partial_cmp(&b.r).unwrap())
+            .unwrap();
+        assert!(
+            max_col.a > 0.8,
+            "Saber alpha must expand into transparency at peak core: {:?}",
+            max_col
+        );
+        assert!(
+            max_col.r > 0.8,
+            "Saber must produce visible laser core: {:?}",
+            max_col
+        );
 
         // Far corners should remain mostly dark / low alpha
         let corner_px = buf.px[0];
-        assert!(corner_px.a < 0.2, "Corner alpha must be dark/low away from laser core: {:?}", corner_px);
+        assert!(
+            corner_px.a < 0.2,
+            "Corner alpha must be dark/low away from laser core: {:?}",
+            corner_px
+        );
     }
 
     #[test]
@@ -413,7 +562,12 @@ mod tests {
         let mut buf = FloatBuf::clear(64, 32);
         // Fill canvas with solid black
         for p in buf.px.iter_mut() {
-            *p = Px { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+            *p = Px {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            };
         }
         let ctx = RasterFx {
             time_s: 0.0,
@@ -423,15 +577,38 @@ mod tests {
             duration_s: 1.0,
             playing: false,
         };
-        let params = [6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0];
-        let colors = [Color::WHITE, Color::rgb(0.4, 0.7, 1.0), Color::rgb(0.1, 0.2, 1.0)];
-        apply_stock(&mut buf, project::StockPlugin::Saber, &params, &colors, &ctx);
+        let params = [
+            6.0, 42.0, 35.0, 45.0, 25.0, 2.0, 30.0, 15.0, 30.0, 0.0, 100.0, 0.0,
+        ];
+        let colors = [
+            Color::WHITE,
+            Color::rgb(0.4, 0.7, 1.0),
+            Color::rgb(0.1, 0.2, 1.0),
+        ];
+        apply_stock(
+            &mut buf,
+            project::StockPlugin::Saber,
+            &params,
+            &colors,
+            &ctx,
+        );
 
-        let max_col = (0..32).map(|y| buf.px[y * 64 + 32]).max_by(|a, b| a.r.partial_cmp(&b.r).unwrap()).unwrap();
-        assert!(max_col.r > 0.8, "Center laser core must be bright: {:?}", max_col);
+        let max_col = (0..32)
+            .map(|y| buf.px[y * 64 + 32])
+            .max_by(|a, b| a.r.partial_cmp(&b.r).unwrap())
+            .unwrap();
+        assert!(
+            max_col.r > 0.8,
+            "Center laser core must be bright: {:?}",
+            max_col
+        );
 
         // Crucial test: corners should NOT blow out into white (preventing the uniform solid blowout bug)
         let corner_px = buf.px[0];
-        assert!(corner_px.r < 0.2 && corner_px.g < 0.2, "Corner must not blow out to white: {:?}", corner_px);
+        assert!(
+            corner_px.r < 0.2 && corner_px.g < 0.2,
+            "Corner must not blow out to white: {:?}",
+            corner_px
+        );
     }
 }

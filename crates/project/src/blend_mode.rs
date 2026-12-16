@@ -179,12 +179,36 @@ impl BlendMode {
             Self::Normal | Self::Dissolve => cs,
             Self::Multiply => cb * cs,
             Self::Screen => cb + cs - cb * cs,
-            Self::Overlay => if cb <= 0.5 { 2.0 * cb * cs } else { 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs) },
+            Self::Overlay => {
+                if cb <= 0.5 {
+                    2.0 * cb * cs
+                } else {
+                    1.0 - 2.0 * (1.0 - cb) * (1.0 - cs)
+                }
+            }
             Self::Darken => cb.min(cs),
             Self::Lighten => cb.max(cs),
-            Self::ColorDodge => if cs >= 1.0 { 1.0 } else { (cb / (1.0 - cs)).min(1.0) },
-            Self::ColorBurn => if cs <= 0.0 { 0.0 } else { 1.0 - ((1.0 - cb) / cs).min(1.0) },
-            Self::HardLight => if cs <= 0.5 { 2.0 * cb * cs } else { 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs) },
+            Self::ColorDodge => {
+                if cs >= 1.0 {
+                    1.0
+                } else {
+                    (cb / (1.0 - cs)).min(1.0)
+                }
+            }
+            Self::ColorBurn => {
+                if cs <= 0.0 {
+                    0.0
+                } else {
+                    1.0 - ((1.0 - cb) / cs).min(1.0)
+                }
+            }
+            Self::HardLight => {
+                if cs <= 0.5 {
+                    2.0 * cb * cs
+                } else {
+                    1.0 - 2.0 * (1.0 - cb) * (1.0 - cs)
+                }
+            }
             Self::SoftLight => soft_light(cb, cs),
             Self::Difference => (cb - cs).abs(),
             Self::Exclusion => cb + cs - 2.0 * cb * cs,
@@ -193,7 +217,11 @@ impl BlendMode {
             Self::LinearBurn => (cb + cs - 1.0).max(0.0),
             Self::VividLight => {
                 if cs <= 0.5 {
-                    if cs <= 0.0 { 0.0 } else { (1.0 - (1.0 - cb) / (2.0 * cs)).clamp(0.0, 1.0) }
+                    if cs <= 0.0 {
+                        0.0
+                    } else {
+                        (1.0 - (1.0 - cb) / (2.0 * cs)).clamp(0.0, 1.0)
+                    }
                 } else if cs >= 1.0 {
                     1.0
                 } else {
@@ -210,13 +238,21 @@ impl BlendMode {
             }
             Self::HardMix => {
                 let vl = if cs <= 0.5 {
-                    if cs <= 0.0 { 0.0 } else { (1.0 - (1.0 - cb) / (2.0 * cs)).clamp(0.0, 1.0) }
+                    if cs <= 0.0 {
+                        0.0
+                    } else {
+                        (1.0 - (1.0 - cb) / (2.0 * cs)).clamp(0.0, 1.0)
+                    }
                 } else if cs >= 1.0 {
                     1.0
                 } else {
                     (cb / (2.0 * (1.0 - cs))).clamp(0.0, 1.0)
                 };
-                if vl >= 0.5 { 1.0 } else { 0.0 }
+                if vl >= 0.5 {
+                    1.0
+                } else {
+                    0.0
+                }
             }
             Self::Divide => {
                 if cb <= 0.0 {
@@ -229,7 +265,12 @@ impl BlendMode {
             }
             Self::Hue | Self::Saturation | Self::Color | Self::Luminosity => unreachable!(),
         };
-        Color::rgba(b(backdrop.r, source.r), b(backdrop.g, source.g), b(backdrop.b, source.b), source.a)
+        Color::rgba(
+            b(backdrop.r, source.r),
+            b(backdrop.g, source.g),
+            b(backdrop.b, source.b),
+            source.a,
+        )
     }
 
     /// Composite `source` over `backdrop` using this blend mode.
@@ -260,7 +301,11 @@ fn soft_light(cb: f32, cs: f32) -> f32 {
     if cs <= 0.5 {
         cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
     } else {
-        let d = if cb <= 0.25 { ((16.0 * cb - 12.0) * cb + 4.0) * cb } else { cb.sqrt() };
+        let d = if cb <= 0.25 {
+            ((16.0 * cb - 12.0) * cb + 4.0) * cb
+        } else {
+            cb.sqrt()
+        };
         cb + (2.0 * cs - 1.0) * (d - cb)
     }
 }
@@ -284,16 +329,24 @@ fn rgb_to_hsl(c: Color) -> (f32, f32, f32) {
     let min = c.r.min(c.g).min(c.b);
     let l = (max + min) * 0.5;
     let delta = max - min;
-    if delta <= f32::EPSILON { return (0.0, 0.0, l); }
+    if delta <= f32::EPSILON {
+        return (0.0, 0.0, l);
+    }
     let s = delta / (1.0 - (2.0 * l - 1.0).abs());
-    let h = if max == c.r { ((c.g - c.b) / delta).rem_euclid(6.0) }
-        else if max == c.g { (c.b - c.r) / delta + 2.0 }
-        else { (c.r - c.g) / delta + 4.0 } / 6.0;
+    let h = if max == c.r {
+        ((c.g - c.b) / delta).rem_euclid(6.0)
+    } else if max == c.g {
+        (c.b - c.r) / delta + 2.0
+    } else {
+        (c.r - c.g) / delta + 4.0
+    } / 6.0;
     (h, s, l)
 }
 
 fn hsl_to_rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
-    if s <= f32::EPSILON { return (l, l, l); }
+    if s <= f32::EPSILON {
+        return (l, l, l);
+    }
     let hue = |n: f32| {
         let k = (n + h * 12.0).rem_euclid(12.0);
         l - s * l.min(1.0 - l) * (-1.0f32).max((k - 3.0).min(9.0 - k).min(1.0))
@@ -326,11 +379,32 @@ impl<'de> Deserialize<'de> for BlendMode {
             serde::de::Error::unknown_variant(
                 &s,
                 &[
-                    "normal", "dissolve", "multiply", "screen", "overlay", "darken", "lighten",
-                    "color_dodge", "color_burn", "hard_light", "soft_light", "difference",
-                    "exclusion", "hue", "saturation", "color", "luminosity", "add", "subtract",
-                    "linear_burn", "linear_dodge", "vivid_light", "linear_light", "pin_light",
-                    "hard_mix", "divide",
+                    "normal",
+                    "dissolve",
+                    "multiply",
+                    "screen",
+                    "overlay",
+                    "darken",
+                    "lighten",
+                    "color_dodge",
+                    "color_burn",
+                    "hard_light",
+                    "soft_light",
+                    "difference",
+                    "exclusion",
+                    "hue",
+                    "saturation",
+                    "color",
+                    "luminosity",
+                    "add",
+                    "subtract",
+                    "linear_burn",
+                    "linear_dodge",
+                    "vivid_light",
+                    "linear_light",
+                    "pin_light",
+                    "hard_mix",
+                    "divide",
                 ],
             )
         })

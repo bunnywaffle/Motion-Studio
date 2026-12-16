@@ -32,21 +32,19 @@ pub fn find_ffprobe() -> Option<PathBuf> {
         }
     }
     if let Some(ff) = export::find_ffmpeg() {
-        let probe = ff.with_file_name(if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" });
+        let probe = ff.with_file_name(if cfg!(windows) {
+            "ffprobe.exe"
+        } else {
+            "ffprobe"
+        });
         if probe.is_file() {
             return Some(probe);
         }
     }
-    let n = if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" };
-    std::env::var_os("PATH").and_then(|ps| {
-        std::env::split_paths(&ps).find_map(|d| {
-            let q = d.join(n);
-            if q.is_file() {
-                Some(q)
-            } else {
-                None
-            }
-        })
+    export::find_on_path(if cfg!(windows) {
+        "ffprobe.exe"
+    } else {
+        "ffprobe"
     })
 }
 
@@ -177,7 +175,8 @@ mod tests {
         let status = Command::new(&ffmpeg)
             .args([
                 "-y",
-                "-f", "lavfi",
+                "-f",
+                "lavfi",
                 "-i",
                 "testsrc=size=64x48:rate=10:duration=1",
                 "-pix_fmt",

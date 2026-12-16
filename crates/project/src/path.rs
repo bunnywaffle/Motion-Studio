@@ -20,7 +20,8 @@ use serde::{Deserialize, Serialize};
 /// Handle coupling mode of a path node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PathPointKind {    /// Independent in/out handles (sharp corner possible).
+pub enum PathPointKind {
+    /// Independent in/out handles (sharp corner possible).
     #[default]
     Corner,
     /// Handles stay collinear (180° apart), lengths independent.
@@ -88,7 +89,11 @@ fn sample_profile_core(points: &[ProfilePoint], u: f32) -> f32 {
     let span = (p2.x - p1.x).max(1e-6);
     let t = ((u - p1.x) / span).clamp(0.0, 1.0);
     let p0 = if i == 0 { p1 } else { &points[i - 1] };
-    let p3 = if i + 2 >= points.len() { p2 } else { &points[i + 2] };
+    let p3 = if i + 2 >= points.len() {
+        p2
+    } else {
+        &points[i + 2]
+    };
     let (t2, t3) = (t * t, t * t * t);
     0.5 * (2.0 * p1.y
         + (-p0.y + p2.y) * t
@@ -111,12 +116,22 @@ pub struct PathPoint {
 impl PathPoint {
     /// Sharp corner node with no handles.
     pub const fn corner(pos: Vec2) -> Self {
-        Self { pos, in_tan: Vec2::ZERO, out_tan: Vec2::ZERO, kind: PathPointKind::Corner }
+        Self {
+            pos,
+            in_tan: Vec2::ZERO,
+            out_tan: Vec2::ZERO,
+            kind: PathPointKind::Corner,
+        }
     }
 
     /// Smooth node with explicit relative handles.
     pub const fn smooth(pos: Vec2, in_tan: Vec2, out_tan: Vec2) -> Self {
-        Self { pos, in_tan, out_tan, kind: PathPointKind::Smooth }
+        Self {
+            pos,
+            in_tan,
+            out_tan,
+            kind: PathPointKind::Smooth,
+        }
     }
 
     /// Absolute incoming handle tip.
@@ -254,10 +269,26 @@ impl Path {
         let (kx, ky) = (KAPPA * rx, KAPPA * ry);
         Self {
             points: vec![
-                PathPoint::smooth(Vec2::new(cx + rx, cy), Vec2::new(0.0, -ky), Vec2::new(0.0, ky)),
-                PathPoint::smooth(Vec2::new(cx, cy + ry), Vec2::new(kx, 0.0), Vec2::new(-kx, 0.0)),
-                PathPoint::smooth(Vec2::new(cx - rx, cy), Vec2::new(0.0, ky), Vec2::new(0.0, -ky)),
-                PathPoint::smooth(Vec2::new(cx, cy - ry), Vec2::new(-kx, 0.0), Vec2::new(kx, 0.0)),
+                PathPoint::smooth(
+                    Vec2::new(cx + rx, cy),
+                    Vec2::new(0.0, -ky),
+                    Vec2::new(0.0, ky),
+                ),
+                PathPoint::smooth(
+                    Vec2::new(cx, cy + ry),
+                    Vec2::new(kx, 0.0),
+                    Vec2::new(-kx, 0.0),
+                ),
+                PathPoint::smooth(
+                    Vec2::new(cx - rx, cy),
+                    Vec2::new(0.0, ky),
+                    Vec2::new(0.0, -ky),
+                ),
+                PathPoint::smooth(
+                    Vec2::new(cx, cy - ry),
+                    Vec2::new(-kx, 0.0),
+                    Vec2::new(kx, 0.0),
+                ),
             ],
             closed: true,
         }
@@ -305,9 +336,15 @@ impl Path {
         for i in 0..n {
             // Start at the top (-90°) so triangles/polygons sit upright.
             let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::TAU / n as f32;
-            points.push(PathPoint::corner(Vec2::new(cx + r * a.cos(), cy + r * a.sin())));
+            points.push(PathPoint::corner(Vec2::new(
+                cx + r * a.cos(),
+                cy + r * a.sin(),
+            )));
         }
-        Self { points, closed: true }
+        Self {
+            points,
+            closed: true,
+        }
     }
 
     /// Closed upright triangle (radius = circumradius).
@@ -323,9 +360,15 @@ impl Path {
         for i in 0..2 * n {
             let r = if i % 2 == 0 { outer } else { inner };
             let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / n as f32;
-            pts.push(PathPoint::corner(Vec2::new(cx + r * a.cos(), cy + r * a.sin())));
+            pts.push(PathPoint::corner(Vec2::new(
+                cx + r * a.cos(),
+                cy + r * a.sin(),
+            )));
         }
-        Self { points: pts, closed: true }
+        Self {
+            points: pts,
+            closed: true,
+        }
     }
 
     /// Number of nodes.
@@ -368,7 +411,12 @@ impl Path {
 
     /// Append a node with explicit handles.
     pub fn curve_to(&mut self, pos: Vec2, in_tan: Vec2, out_tan: Vec2, kind: PathPointKind) {
-        self.points.push(PathPoint { pos, in_tan, out_tan, kind });
+        self.points.push(PathPoint {
+            pos,
+            in_tan,
+            out_tan,
+            kind,
+        });
     }
 
     /// Close the path (join last node to first).
@@ -400,7 +448,10 @@ impl Path {
             let first = points.remove(points.len() - 1);
             points.insert(0, first);
         }
-        Self { points, closed: self.closed }
+        Self {
+            points,
+            closed: self.closed,
+        }
     }
 
     /// Append another open path's nodes to this one.
@@ -440,7 +491,11 @@ impl Path {
             PathPointKind::Corner
         };
         self.points[j].in_tan = q2 - p3;
-        let insert_at = if seg + 1 >= n && self.closed { 0 } else { seg + 1 };
+        let insert_at = if seg + 1 >= n && self.closed {
+            0
+        } else {
+            seg + 1
+        };
         if self.closed && seg == n - 1 {
             self.points.push(node);
             Some(n)
@@ -469,12 +524,20 @@ impl Path {
                 continue;
             }
             let prev = if i == 0 {
-                if self.closed { self.points[n - 1].pos } else { self.points[i].pos }
+                if self.closed {
+                    self.points[n - 1].pos
+                } else {
+                    self.points[i].pos
+                }
             } else {
                 self.points[i - 1].pos
             };
             let next = if i + 1 == n {
-                if self.closed { self.points[0].pos } else { self.points[i].pos }
+                if self.closed {
+                    self.points[0].pos
+                } else {
+                    self.points[i].pos
+                }
             } else {
                 self.points[i + 1].pos
             };
@@ -554,7 +617,10 @@ impl Path {
         let (mn, mx) = self.bounds()?;
         let pad = pad.max(0.0);
         let origin = Vec2::new(mn.x - pad, mn.y - pad);
-        let size = Vec2::new((mx.x - mn.x + pad * 2.0).max(8.0), (mx.y - mn.y + pad * 2.0).max(8.0));
+        let size = Vec2::new(
+            (mx.x - mn.x + pad * 2.0).max(8.0),
+            (mx.y - mn.y + pad * 2.0).max(8.0),
+        );
         Some((origin, size))
     }
 
@@ -607,7 +673,10 @@ impl Path {
                 points.push(PathPoint::corner(p));
             }
         }
-        Self { points, closed: false }
+        Self {
+            points,
+            closed: false,
+        }
     }
 
     /// Simplify with Ramer–Douglas–Peucker on the flattened polyline.
@@ -628,7 +697,10 @@ impl Path {
             .map(|(_, p)| PathPoint::corner(p))
             .collect();
         let keep_closed = self.closed && points.len() > 2;
-        Self { points, closed: keep_closed }
+        Self {
+            points,
+            closed: keep_closed,
+        }
     }
 
     /// Offset approximation: resample, push each sample along its normal by
@@ -677,7 +749,10 @@ impl Path {
             out.push(PathPoint::corner(pts[i] + normal * distance));
         }
         let _ = total;
-        Self { points: out, closed: self.closed }
+        Self {
+            points: out,
+            closed: self.closed,
+        }
     }
 
     /// Arc-length slice `[t0, t1]` as an open corner-node path (raster-time
@@ -689,9 +764,16 @@ impl Path {
         if a > b {
             std::mem::swap(&mut a, &mut b);
         }
-        let empty = Self { points: Vec::new(), closed: false };
+        let empty = Self {
+            points: Vec::new(),
+            closed: false,
+        };
         if b - a < 1e-4 || self.points.len() < 2 {
-            return if self.points.len() < 2 { self.clone() } else { empty };
+            return if self.points.len() < 2 {
+                self.clone()
+            } else {
+                empty
+            };
         }
         let flat = self.flatten(tolerance.max(0.1));
         if flat.len() < 2 {
@@ -735,19 +817,17 @@ impl Path {
             }
         }
         out.push(at(end));
-        Self { points: out.into_iter().map(PathPoint::corner).collect(), closed: false }
+        Self {
+            points: out.into_iter().map(PathPoint::corner).collect(),
+            closed: false,
+        }
     }
 
     /// Sine wave along the path (vector analogue of the raster Warp):
     /// resample evenly, push each sample along its normal by
     /// `amplitude * sin(2π * frequency * t + phase)`. Symmetric wave, so
     /// no winding flip (unlike `offset`).
-    pub fn sine_displace(
-        &self,
-        amplitude: f32,
-        frequency: f32,
-        phase_deg: f32,
-    ) -> Self {
+    pub fn sine_displace(&self, amplitude: f32, frequency: f32, phase_deg: f32) -> Self {
         if self.points.len() < 2 || amplitude.abs() < 1e-6 {
             return self.clone();
         }
@@ -782,10 +862,7 @@ impl Path {
             let (pp, np) = if closed_loop {
                 (pts[(i + m - 1) % m].1, pts[(i + 1) % m].1)
             } else {
-                (
-                    pts[i.saturating_sub(1)].1,
-                    pts[(i + 1).min(m - 1)].1,
-                )
+                (pts[i.saturating_sub(1)].1, pts[(i + 1).min(m - 1)].1)
             };
             let mut tangent = np - pp;
             let len = tangent.length();
@@ -799,7 +876,10 @@ impl Path {
             out.push(PathPoint::corner(p + normal * d));
         }
         let _ = total;
-        Self { points: out, closed: self.closed }
+        Self {
+            points: out,
+            closed: self.closed,
+        }
     }
 
     /// Affine transform `(x', y') = (a*x + c*y + tx, b*x + d*y + ty)`.
@@ -876,7 +956,11 @@ impl Path {
                         (Some(x), Some(y)) => (x, y),
                         _ => break,
                     };
-                    let (ox, oy) = if rel { (ox + cursor.x, oy + cursor.y) } else { (ox, oy) };
+                    let (ox, oy) = if rel {
+                        (ox + cursor.x, oy + cursor.y)
+                    } else {
+                        (ox, oy)
+                    };
                     cursor = Vec2::new(ox, oy);
                     path.points.push(PathPoint::corner(cursor));
                     // Subsequent bare coordinate pairs are linetos.
@@ -885,7 +969,11 @@ impl Path {
                         tokens.get(i + 1).and_then(|t| t.as_num()),
                     ) {
                         i += 2;
-                        let (px, py) = if rel { (nx + cursor.x, ny + cursor.y) } else { (nx, ny) };
+                        let (px, py) = if rel {
+                            (nx + cursor.x, ny + cursor.y)
+                        } else {
+                            (nx, ny)
+                        };
                         cursor = Vec2::new(px, py);
                         path.points.push(PathPoint::corner(cursor));
                     }
@@ -962,8 +1050,9 @@ impl Path {
                 }
                 'Q' => {
                     while tokens.get(i).and_then(|t| t.as_num()).is_some() {
-                        let vals: Vec<f32> =
-                            (0..4).map(|_| num(&tokens, &mut i).unwrap_or(0.0)).collect();
+                        let vals: Vec<f32> = (0..4)
+                            .map(|_| num(&tokens, &mut i).unwrap_or(0.0))
+                            .collect();
                         let mut ctrl = Vec2::new(vals[0], vals[1]);
                         let mut end = Vec2::new(vals[2], vals[3]);
                         if rel {
@@ -1021,7 +1110,15 @@ impl Path {
         s.push_str(&format!("M {} {}", f(p0.x), f(p0.y)));
         for i in 0..self.segment_count() {
             if let Some((_, c1, c2, p)) = self.segment(i) {
-                s.push_str(&format!(" C {} {} {} {} {} {}", f(c1.x), f(c1.y), f(c2.x), f(c2.y), f(p.x), f(p.y)));
+                s.push_str(&format!(
+                    " C {} {} {} {} {} {}",
+                    f(c1.x),
+                    f(c1.y),
+                    f(c2.x),
+                    f(c2.y),
+                    f(p.x),
+                    f(p.y)
+                ));
             }
         }
         if self.closed {
@@ -1179,7 +1276,11 @@ fn tokenize_svg(data: &str) -> Vec<SvgTok> {
             out.push(SvgTok::Cmd(c));
         } else if c == '-' || c == '+' || c == '.' || c.is_ascii_digit() {
             // A sign after digits starts a new number ("10-20" idiom).
-            if (c == '-' || c == '+') && !num.is_empty() && !num.ends_with('e') && !num.ends_with('E') {
+            if (c == '-' || c == '+')
+                && !num.is_empty()
+                && !num.ends_with('e')
+                && !num.ends_with('E')
+            {
                 flush(&mut num, &mut out);
             }
             num.push(c);
@@ -1258,7 +1359,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
         // Drop consecutive duplicates (break GH intersection sorting).
         let mut out = Vec::with_capacity(p.len());
         for v in p {
-            if out.last().map(|l: &Vec2| l.distance_to(*v) > 1e-6).unwrap_or(true) {
+            if out
+                .last()
+                .map(|l: &Vec2| l.distance_to(*v) > 1e-6)
+                .unwrap_or(true)
+            {
                 out.push(*v);
             }
         }
@@ -1286,7 +1391,13 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
         for j in 0..pb.len() {
             let (b0, b1) = (pb[j], pb[(j + 1) % pb.len()]);
             if let Some((t, u, p)) = seg_intersection(a0, a1, b0, b1) {
-                xings.push(Xing { ai: i, at: t, bi: j, bt: u, p });
+                xings.push(Xing {
+                    ai: i,
+                    at: t,
+                    bi: j,
+                    bt: u,
+                    p,
+                });
             }
         }
     }
@@ -1346,11 +1457,19 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
     // Rebuild enriched rings with sorted intersections.
     let mut ra: Vec<GhVertex> = pa
         .iter()
-        .map(|&p| GhVertex { p, entry: false, intersect: false })
+        .map(|&p| GhVertex {
+            p,
+            entry: false,
+            intersect: false,
+        })
         .collect();
     let mut rb: Vec<GhVertex> = pb
         .iter()
-        .map(|&p| GhVertex { p, entry: false, intersect: false })
+        .map(|&p| GhVertex {
+            p,
+            entry: false,
+            intersect: false,
+        })
         .collect();
     // Group crossings per edge, sorted by t.
     let mut per_a: Vec<Vec<usize>> = vec![Vec::new(); pa.len()];
@@ -1370,7 +1489,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
         for &k in per_a[i].iter().rev() {
             ra.insert(
                 i + 1,
-                GhVertex { p: xings[k].p, entry: false, intersect: true },
+                GhVertex {
+                    p: xings[k].p,
+                    entry: false,
+                    intersect: true,
+                },
             );
         }
     }
@@ -1378,7 +1501,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
         for &k in per_b[j].iter().rev() {
             rb.insert(
                 j + 1,
-                GhVertex { p: xings[k].p, entry: false, intersect: true },
+                GhVertex {
+                    p: xings[k].p,
+                    entry: false,
+                    intersect: true,
+                },
             );
         }
     }
@@ -1432,7 +1559,10 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
     //   backward; switch at entries on both sides; start A-exit.
     let (switch_on_entry, b_backward) = match op {
         PathBooleanOp::Intersect => (false, false),
-        PathBooleanOp::Union | PathBooleanOp::Subtract | PathBooleanOp::Difference => (true, matches!(op, PathBooleanOp::Subtract | PathBooleanOp::Difference)),
+        PathBooleanOp::Union | PathBooleanOp::Subtract | PathBooleanOp::Difference => (
+            true,
+            matches!(op, PathBooleanOp::Subtract | PathBooleanOp::Difference),
+        ),
         PathBooleanOp::Xor => (false, false),
     };
     let start_wants_entry = matches!(op, PathBooleanOp::Intersect);
@@ -1470,7 +1600,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
                 contour.push(ra[idx].p);
                 if ra[idx].intersect {
                     let is_exit = !ra[idx].entry;
-                    let should_switch = if switch_on_entry { ra[idx].entry } else { is_exit };
+                    let should_switch = if switch_on_entry {
+                        ra[idx].entry
+                    } else {
+                        is_exit
+                    };
                     if should_switch {
                         let twin = a_twins[idx];
                         on_a = false;
@@ -1488,7 +1622,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
                 contour.push(rb[idx].p);
                 if rb[idx].intersect {
                     let is_exit = !rb[idx].entry;
-                    let should_switch = if switch_on_entry { rb[idx].entry } else { is_exit };
+                    let should_switch = if switch_on_entry {
+                        rb[idx].entry
+                    } else {
+                        is_exit
+                    };
                     if should_switch {
                         let twin = b_twins[idx];
                         on_a = true;
@@ -1506,7 +1644,11 @@ pub fn boolean_polygons(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Ve
                 contour.push(rb[idx].p);
                 if rb[idx].intersect {
                     let is_exit = !rb[idx].entry;
-                    let should_switch = if switch_on_entry { rb[idx].entry } else { is_exit };
+                    let should_switch = if switch_on_entry {
+                        rb[idx].entry
+                    } else {
+                        is_exit
+                    };
                     if should_switch {
                         let twin = b_twins[idx];
                         on_a = true;
@@ -1538,7 +1680,8 @@ fn polygon_area(poly: &[Vec2]) -> f32 {
     signed_area(poly)
 }
 
-fn boolean_polygons_fallback(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Vec2>> {    let a_in_b = point_in_poly(a[0], b);
+fn boolean_polygons_fallback(a: &[Vec2], b: &[Vec2], op: PathBooleanOp) -> Vec<Vec<Vec2>> {
+    let a_in_b = point_in_poly(a[0], b);
     let b_in_a = point_in_poly(b[0], a);
     match op {
         PathBooleanOp::Union => {
@@ -1608,7 +1751,12 @@ mod tests {
         // Arc midpoints sit on the true corner circles (chamfer/lump
         // regression: junction handles must not bend straights or arcs).
         let q = 10.0 * std::f32::consts::FRAC_1_SQRT_2;
-        for (tx, ty) in [(10.0 - q, 10.0 - q), (50.0 + q, 10.0 - q), (50.0 + q, 30.0 + q), (10.0 - q, 30.0 + q)] {
+        for (tx, ty) in [
+            (10.0 - q, 10.0 - q),
+            (50.0 + q, 10.0 - q),
+            (50.0 + q, 30.0 + q),
+            (10.0 - q, 30.0 + q),
+        ] {
             let best = flat
                 .iter()
                 .map(|p| (p.x - tx).hypot(p.y - ty))
@@ -1635,7 +1783,10 @@ mod tests {
     fn width_profile_samples_catmull_rom() {
         // Empty/singleton degenerate cases.
         assert_eq!(sample_width_profile(&[], 0.37), 1.0);
-        assert_eq!(sample_width_profile(&[ProfilePoint::new(0.2, 1.4)], 0.9), 1.4);
+        assert_eq!(
+            sample_width_profile(&[ProfilePoint::new(0.2, 1.4)], 0.9),
+            1.4
+        );
         // Linear ramp hits its nodes exactly and midpoints halfway.
         let ramp = [ProfilePoint::new(0.0, 0.0), ProfilePoint::new(1.0, 2.0)];
         assert_eq!(sample_width_profile(&ramp, 0.0), 0.0);
@@ -1645,7 +1796,10 @@ mod tests {
         assert_eq!(sample_width_profile(&ramp, -3.0), 0.0);
         assert_eq!(sample_width_profile(&ramp, 7.0), 2.0);
         assert_eq!(
-            sample_width_profile(&[ProfilePoint::new(0.0, 9.0), ProfilePoint::new(1.0, -4.0)], 0.5),
+            sample_width_profile(
+                &[ProfilePoint::new(0.0, 9.0), ProfilePoint::new(1.0, -4.0)],
+                0.5
+            ),
             2.0,
             "midpoint clamps to range"
         );
@@ -1656,8 +1810,14 @@ mod tests {
             ProfilePoint::new(1.0, 0.0),
         ];
         assert!((sample_width_profile(&bump, 0.5) - 1.0).abs() < 1e-5);
-        let (l, r) = (sample_width_profile(&bump, 0.25), sample_width_profile(&bump, 0.75));
-        assert!(l > 0.3 && l < 0.9 && r > 0.3 && r < 0.9, "soft shoulders: {l} {r}");
+        let (l, r) = (
+            sample_width_profile(&bump, 0.25),
+            sample_width_profile(&bump, 0.75),
+        );
+        assert!(
+            l > 0.3 && l < 0.9 && r > 0.3 && r < 0.9,
+            "soft shoulders: {l} {r}"
+        );
         assert!((l - r).abs() < 1e-5, "symmetric bump: {l} {r}");
     }
 
@@ -1739,7 +1899,11 @@ mod tests {
         let w = p.sine_displace(10.0, 1.0, 0.0);
         // 1 segment * 16 samples, clamped to [8, 512].
         assert_eq!(w.points.len(), 16);
-        let max_y = w.points.iter().map(|pt| pt.pos.y.abs()).fold(0.0f32, f32::max);
+        let max_y = w
+            .points
+            .iter()
+            .map(|pt| pt.pos.y.abs())
+            .fold(0.0f32, f32::max);
         assert!(max_y > 5.0 && max_y <= 10.0 + 1e-3, "peak {max_y}");
         // Zero amplitude returns the original untouched (early-out).
         let flat = p.sine_displace(0.0, 1.0, 0.0);
@@ -1792,7 +1956,10 @@ mod tests {
         let m = a.lerp(&b, 0.5);
         assert!((m.bounds().unwrap().1.x - 15.0).abs() < 1e-3);
         // Topology mismatch holds.
-        let tri = Path { points: vec![PathPoint::corner(Vec2::ZERO); 3], closed: true };
+        let tri = Path {
+            points: vec![PathPoint::corner(Vec2::ZERO); 3],
+            closed: true,
+        };
         assert_eq!(a.lerp(&tri, 0.5).points.len(), 4);
     }
 
@@ -1814,7 +1981,10 @@ mod tests {
     fn simplify_and_offset() {
         let mut p = Path::new();
         for i in 0..21 {
-            p.line_to(Vec2::new(i as f32 * 5.0, if i % 2 == 0 { 0.0 } else { 0.5 }));
+            p.line_to(Vec2::new(
+                i as f32 * 5.0,
+                if i % 2 == 0 { 0.0 } else { 0.5 },
+            ));
         }
         let s = p.simplify(1.0);
         assert!(s.points.len() < p.points.len());
@@ -1831,14 +2001,26 @@ mod tests {
         let b = Path::rectangle(20.0, 20.0, 40.0, 40.0);
         // Union area = 1600 + 1600 - 400 = 2800.
         let u = a.boolean_op(&b, PathBooleanOp::Union, 0.5);
-        let _areas: Vec<f32> = u.iter().map(|p| polygon_area(&p.flatten(0.5)).abs()).collect();
-            assert!((area_sum(&u.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 2800.0).abs() < 60.0, "{u:?}");
+        let _areas: Vec<f32> = u
+            .iter()
+            .map(|p| polygon_area(&p.flatten(0.5)).abs())
+            .collect();
+        assert!(
+            (area_sum(&u.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 2800.0).abs() < 60.0,
+            "{u:?}"
+        );
         // Intersect = 20x20 = 400.
         let i = a.boolean_op(&b, PathBooleanOp::Intersect, 0.5);
-        assert!((area_sum(&i.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 400.0).abs() < 40.0, "{i:?}");
+        assert!(
+            (area_sum(&i.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 400.0).abs() < 40.0,
+            "{i:?}"
+        );
         // A-B = 1600 - 400 = 1200.
         let s = a.boolean_op(&b, PathBooleanOp::Subtract, 0.5);
-        assert!((area_sum(&s.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 1200.0).abs() < 60.0, "{s:?}");
+        assert!(
+            (area_sum(&s.iter().map(|p| p.flatten(0.5)).collect::<Vec<_>>()) - 1200.0).abs() < 60.0,
+            "{s:?}"
+        );
     }
 
     #[test]
@@ -1847,12 +2029,16 @@ mod tests {
         let inner = Path::rectangle(25.0, 25.0, 50.0, 50.0);
         let far = Path::rectangle(200.0, 200.0, 10.0, 10.0);
         assert_eq!(outer.boolean_op(&far, PathBooleanOp::Union, 0.5).len(), 2);
-        assert!(outer.boolean_op(&far, PathBooleanOp::Intersect, 0.5).is_empty());
+        assert!(outer
+            .boolean_op(&far, PathBooleanOp::Intersect, 0.5)
+            .is_empty());
         assert_eq!(outer.boolean_op(&inner, PathBooleanOp::Union, 0.5).len(), 1);
         let sub = outer.boolean_op(&inner, PathBooleanOp::Subtract, 0.5);
         // Hole pair for even-odd rasterization.
         assert_eq!(sub.len(), 2);
-        assert!(!outer.boolean_op(&far, PathBooleanOp::Subtract, 0.5).is_empty());
+        assert!(!outer
+            .boolean_op(&far, PathBooleanOp::Subtract, 0.5)
+            .is_empty());
     }
     #[test]
     fn transform_applies_to_handles() {

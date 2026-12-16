@@ -1,26 +1,25 @@
 use compositor::{
     AffineTransform2D, BoundingBox2D, EvaluatedEffect, EvaluatedEffectType, EvaluatedLayer,
 };
+use gpui_kit::gpui::RenderImage;
 use image::RgbaImage;
 use project::{BlendMode, Color, LayerSource, ShapeType, StockPlugin, Vec2};
-use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
-use gpui_kit::gpui::RenderImage;
 
-
-use super::affine::{Aff, aff_apply, aff_invert, aff_mul, fold_transform, skew_about};
-use super::buffer::{FloatBuf, blur_buffer};
-use super::effects::{RasterFx, apply_effect_pixels, apply_sharpen, apply_vignette};
+use super::affine::{aff_apply, aff_invert, aff_mul, fold_transform, skew_about, Aff};
+use super::buffer::{blur_buffer, FloatBuf};
+use super::effects::{apply_effect_pixels, apply_sharpen, apply_vignette, RasterFx};
 use super::mask::apply_masks;
-use super::stock::apply_stock;
 use super::pixel::{gradient_axis, sample_fill_gradient, Px};
 use super::shapes::{
     fill_ellipse, fill_ellipse_gradient, fill_path, fill_path_gradient, fill_rect,
     fill_rect_gradient, stroke_path, stroke_path_gradient, StrokeMask, StrokePosition, StrokeStyle,
 };
-use super::text::{StrokePos, TextSpec, raster_text};
+use super::stock::apply_stock;
+use super::text::{raster_text, StrokePos, TextSpec};
 
 // Layer + composition raster
 // ---------------------------------------------------------------------------
@@ -55,7 +54,12 @@ pub fn decoded_asset(
         } else {
             ((2048.0 * w as f32 / h as f32).round() as u32, 2048)
         };
-        image::imageops::resize(&img, nw.max(1), nh.max(1), image::imageops::FilterType::Triangle)
+        image::imageops::resize(
+            &img,
+            nw.max(1),
+            nh.max(1),
+            image::imageops::FilterType::Triangle,
+        )
     } else {
         img
     };
@@ -67,34 +71,48 @@ pub fn decoded_asset(
 /// Rasterize one layer's content in LOCAL coords (unrotated, comp px).
 /// Returns the content pixmap plus its local size. Adjustment layers and
 /// empty content return None (adjustments post-process the composite).
-pub fn raster_content(
-    layer: &EvaluatedLayer,
-    base_w: f32,
-    base_h: f32,
-) -> Option<FloatBuf> {
+pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Option<FloatBuf> {
     // Instance-along-path replaces normal raster: the layer's own content
     // (minus instance effects, so no recursion) is stamped N times along
     // its resolved guide path. Works for shapes and text alike.
-    if let Some(inst) = layer.effects.iter().find(|e| {
-        e.enabled && matches!(e.effect_type, EvaluatedEffectType::InstancePath { .. })
-    }) {
-        if let EvaluatedEffectType::InstancePath { count, spread, offset, follow, scale } =
-            &inst.effect_type
+    if let Some(inst) = layer
+        .effects
+        .iter()
+        .find(|e| e.enabled && matches!(e.effect_type, EvaluatedEffectType::InstancePath { .. }))
+    {
+        if let EvaluatedEffectType::InstancePath {
+            count,
+            spread,
+            offset,
+            follow,
+            scale,
+        } = &inst.effect_type
         {
-            return raster_instanced(layer, *count, *spread, *offset, *follow, *scale, base_w, base_h);
+            return raster_instanced(
+                layer, *count, *spread, *offset, *follow, *scale, base_w, base_h,
+            );
         }
     }
     match &layer.source {
-        LayerSource::Solid { color, fill_gradient, .. } => {
-            let mut buf = FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
+        LayerSource::Solid {
+            color,
+            fill_gradient,
+            ..
+        } => {
+            let mut buf =
+                FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
             match fill_gradient {
                 Some(gradient) => {
                     let axis = gradient_axis(base_w, base_h, gradient.angle);
                     for y in 0..buf.h {
                         for x in 0..buf.w {
-                            buf.px[(y * buf.w + x) as usize] = Px::from_color(
-                                sample_fill_gradient(gradient, x as f32 + 0.5, y as f32 + 0.5, axis),
-                            );
+                            buf.px[(y * buf.w + x) as usize] =
+                                Px::from_color(sample_fill_gradient(
+                                    gradient,
+                                    x as f32 + 0.5,
+                                    y as f32 + 0.5,
+                                    axis,
+                                ));
                         }
                     }
                 }
@@ -111,19 +129,38 @@ pub fn raster_content(
             let (w, h) = (base_w.max(2.0), base_h.max(2.0));
             let mut buf = FloatBuf::clear(w.ceil() as u32, h.ceil() as u32);
             match shape_type {
-                ShapeType::Rectangle { corner_radius, fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+                ShapeType::Rectangle {
+                    corner_radius,
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    ..
+                } => {
                     // Corner radius is stored unscaled; content is unscaled.
                     // Strokes run over a rounded-rectangle path so corners
                     // match the fill exactly. An enabled Trim Path effect
                     // trims through the same path pipeline (trim windows
                     // never expand bounds, so the fixed box stays valid);
                     // without trim the fast SDF fills apply.
-                    let style = StrokeStyle::from_shape(line_cap, line_join, dash.value, dash_gap.value, dash_offset.value);
+                    let style = StrokeStyle::from_shape(
+                        line_cap,
+                        line_join,
+                        dash.value,
+                        dash_gap.value,
+                        dash_offset.value,
+                    );
                     let pos = StrokePosition::from_str(stroke_position);
                     let nib = stroke_width.value.max(0.0);
                     let do_fill = fill.value.a > 0.0;
-                    let do_stroke = nib > 0.0
-                        && (stroke.value.a > 0.0 || fill.value.a > 0.0);
+                    let do_stroke = nib > 0.0 && (stroke.value.a > 0.0 || fill.value.a > 0.0);
                     let sc = if stroke.value.a > 0.0 {
                         stroke.value
                     } else {
@@ -134,7 +171,8 @@ pub fn raster_content(
                     // and the shape draws shifted by the pad.
                     let pad = pos.pad(nib);
                     let (sw, sh) = ((w - 2.0 * pad).max(2.0), (h - 2.0 * pad).max(2.0));
-                    let base = project::Path::rounded_rectangle(pad, pad, sw, sh, corner_radius.value);
+                    let base =
+                        project::Path::rounded_rectangle(pad, pad, sw, sh, corner_radius.value);
                     let use_path = pad > 0.0 || has_trim_path(&layer.effects);
                     let shaped_svg = if use_path {
                         apply_trim_only(&base, &layer.effects).to_svg()
@@ -145,48 +183,121 @@ pub fn raster_content(
                         StrokePosition::Center => StrokeMask::None,
                         StrokePosition::Inner => {
                             if use_path {
-                                StrokeMask::Path { svg: &shaped_svg, origin: Vec2::ZERO, inner: true }
+                                StrokeMask::Path {
+                                    svg: &shaped_svg,
+                                    origin: Vec2::ZERO,
+                                    inner: true,
+                                }
                             } else {
-                                StrokeMask::Rect { w, h, cr: corner_radius.value, inner: true }
+                                StrokeMask::Rect {
+                                    w,
+                                    h,
+                                    cr: corner_radius.value,
+                                    inner: true,
+                                }
                             }
                         }
-                        StrokePosition::Outer => StrokeMask::Path { svg: &shaped_svg, origin: Vec2::ZERO, inner: false },
+                        StrokePosition::Outer => StrokeMask::Path {
+                            svg: &shaped_svg,
+                            origin: Vec2::ZERO,
+                            inner: false,
+                        },
                     };
                     match fill_gradient {
                         Some(gradient) => {
                             if do_fill {
                                 if use_path {
-                                    fill_path_gradient(&mut buf, &shaped_svg, gradient, Vec2::ZERO, (sw, sh));
+                                    fill_path_gradient(
+                                        &mut buf,
+                                        &shaped_svg,
+                                        gradient,
+                                        Vec2::ZERO,
+                                        (sw, sh),
+                                    );
                                 } else {
-                                    fill_rect_gradient(&mut buf, w, h, corner_radius.value, gradient);
+                                    fill_rect_gradient(
+                                        &mut buf,
+                                        w,
+                                        h,
+                                        corner_radius.value,
+                                        gradient,
+                                    );
                                 }
                             }
                             if do_stroke {
-                                stroke_path_gradient(&mut buf, &shaped_svg, nib, gradient, Vec2::ZERO, (sw, sh), style, mask, width_profile);
+                                stroke_path_gradient(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    nib,
+                                    gradient,
+                                    Vec2::ZERO,
+                                    (sw, sh),
+                                    style,
+                                    mask,
+                                    width_profile,
+                                );
                             }
                         }
                         None => {
                             if do_fill {
                                 if use_path {
-                                    fill_path(&mut buf, &shaped_svg, Px::from_color(fill.value), Vec2::ZERO);
+                                    fill_path(
+                                        &mut buf,
+                                        &shaped_svg,
+                                        Px::from_color(fill.value),
+                                        Vec2::ZERO,
+                                    );
                                 } else {
-                                    fill_rect(&mut buf, w, h, corner_radius.value, Px::from_color(fill.value));
+                                    fill_rect(
+                                        &mut buf,
+                                        w,
+                                        h,
+                                        corner_radius.value,
+                                        Px::from_color(fill.value),
+                                    );
                                 }
                             }
                             if do_stroke {
-                                stroke_path(&mut buf, &shaped_svg, nib, Px::from_color(sc), Vec2::ZERO, style, mask, width_profile);
+                                stroke_path(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    nib,
+                                    Px::from_color(sc),
+                                    Vec2::ZERO,
+                                    style,
+                                    mask,
+                                    width_profile,
+                                );
                             }
                         }
                     }
                 }
-                ShapeType::Ellipse { fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+                ShapeType::Ellipse {
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    ..
+                } => {
                     // Same trim routing as Rectangle (see above).
-                    let style = StrokeStyle::from_shape(line_cap, line_join, dash.value, dash_gap.value, dash_offset.value);
+                    let style = StrokeStyle::from_shape(
+                        line_cap,
+                        line_join,
+                        dash.value,
+                        dash_gap.value,
+                        dash_offset.value,
+                    );
                     let pos = StrokePosition::from_str(stroke_position);
                     let nib = stroke_width.value.max(0.0);
                     let do_fill = fill.value.a > 0.0;
-                    let do_stroke = nib > 0.0
-                        && (stroke.value.a > 0.0 || fill.value.a > 0.0);
+                    let do_stroke = nib > 0.0 && (stroke.value.a > 0.0 || fill.value.a > 0.0);
                     let sc = if stroke.value.a > 0.0 {
                         stroke.value
                     } else {
@@ -194,7 +305,8 @@ pub fn raster_content(
                     };
                     let pad = pos.pad(nib);
                     let (sw, sh) = ((w - 2.0 * pad).max(2.0), (h - 2.0 * pad).max(2.0));
-                    let base = project::Path::ellipse(pad + sw / 2.0, pad + sh / 2.0, sw / 2.0, sh / 2.0);
+                    let base =
+                        project::Path::ellipse(pad + sw / 2.0, pad + sh / 2.0, sw / 2.0, sh / 2.0);
                     let use_path = pad > 0.0 || has_trim_path(&layer.effects);
                     let shaped_svg = if use_path {
                         apply_trim_only(&base, &layer.effects).to_svg()
@@ -205,56 +317,119 @@ pub fn raster_content(
                         StrokePosition::Center => StrokeMask::None,
                         StrokePosition::Inner => {
                             if use_path {
-                                StrokeMask::Path { svg: &shaped_svg, origin: Vec2::ZERO, inner: true }
+                                StrokeMask::Path {
+                                    svg: &shaped_svg,
+                                    origin: Vec2::ZERO,
+                                    inner: true,
+                                }
                             } else {
-                                StrokeMask::Ellipse { rx: w / 2.0, ry: h / 2.0, inner: true }
+                                StrokeMask::Ellipse {
+                                    rx: w / 2.0,
+                                    ry: h / 2.0,
+                                    inner: true,
+                                }
                             }
                         }
-                        StrokePosition::Outer => StrokeMask::Path { svg: &shaped_svg, origin: Vec2::ZERO, inner: false },
+                        StrokePosition::Outer => StrokeMask::Path {
+                            svg: &shaped_svg,
+                            origin: Vec2::ZERO,
+                            inner: false,
+                        },
                     };
                     match fill_gradient {
                         Some(gradient) => {
                             if do_fill {
                                 if use_path {
-                                    fill_path_gradient(&mut buf, &shaped_svg, gradient, Vec2::ZERO, (sw, sh));
+                                    fill_path_gradient(
+                                        &mut buf,
+                                        &shaped_svg,
+                                        gradient,
+                                        Vec2::ZERO,
+                                        (sw, sh),
+                                    );
                                 } else {
                                     fill_ellipse_gradient(&mut buf, w / 2.0, h / 2.0, gradient);
                                 }
                             }
                             if do_stroke {
-                                stroke_path_gradient(&mut buf, &shaped_svg, nib, gradient, Vec2::ZERO, (sw, sh), style, mask, width_profile);
+                                stroke_path_gradient(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    nib,
+                                    gradient,
+                                    Vec2::ZERO,
+                                    (sw, sh),
+                                    style,
+                                    mask,
+                                    width_profile,
+                                );
                             }
                         }
                         None => {
                             if do_fill {
                                 if use_path {
-                                    fill_path(&mut buf, &shaped_svg, Px::from_color(fill.value), Vec2::ZERO);
+                                    fill_path(
+                                        &mut buf,
+                                        &shaped_svg,
+                                        Px::from_color(fill.value),
+                                        Vec2::ZERO,
+                                    );
                                 } else {
-                                    fill_ellipse(&mut buf, w / 2.0, h / 2.0, Px::from_color(fill.value));
+                                    fill_ellipse(
+                                        &mut buf,
+                                        w / 2.0,
+                                        h / 2.0,
+                                        Px::from_color(fill.value),
+                                    );
                                 }
                             }
                             if do_stroke {
-                                stroke_path(&mut buf, &shaped_svg, nib, Px::from_color(sc), Vec2::ZERO, style, mask, width_profile);
+                                stroke_path(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    nib,
+                                    Px::from_color(sc),
+                                    Vec2::ZERO,
+                                    style,
+                                    mask,
+                                    width_profile,
+                                );
                             }
                         }
                     }
                 }
-                ShapeType::Path { path_data, fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+                ShapeType::Path {
+                    path_data,
+                    fill,
+                    fill_gradient,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    ..
+                } => {
                     // Vector path effects run pre-flatten on the parsed
                     // path; re-serialize for the SVG-string rasterizers.
-                    let shaped = apply_path_fx(
-                        &project::Path::from_svg(path_data),
-                        &layer.effects,
-                    );
+                    let shaped = apply_path_fx(&project::Path::from_svg(path_data), &layer.effects);
                     let shaped_svg = shaped.to_svg();
                     // Transparent stroke = legacy look (outline in the fill
                     // color); width 0 (or transparent fill+stroke) skips.
-                    let style = StrokeStyle::from_shape(line_cap, line_join, dash.value, dash_gap.value, dash_offset.value);
+                    let style = StrokeStyle::from_shape(
+                        line_cap,
+                        line_join,
+                        dash.value,
+                        dash_gap.value,
+                        dash_offset.value,
+                    );
                     let pos = StrokePosition::from_str(stroke_position);
                     let nib = stroke_width.value.max(0.0);
                     let do_fill = fill.value.a > 0.0;
-                    let do_stroke = nib > 0.0
-                        && (stroke.value.a > 0.0 || fill.value.a > 0.0);
+                    let do_stroke = nib > 0.0 && (stroke.value.a > 0.0 || fill.value.a > 0.0);
                     // Outer strokes reach past the fixed 8px frame pad:
                     // grow it by the nib (layer_base_dims/local_box use the
                     // same pad via path_frame_padded, so boxes stay exact).
@@ -264,17 +439,41 @@ pub fn raster_content(
                     };
                     // Inner/outer only make sense on closed paths.
                     let mask = match (pos, shaped.closed) {
-                        (StrokePosition::Inner, true) => StrokeMask::Path { svg: &shaped_svg, origin, inner: true },
-                        (StrokePosition::Outer, true) => StrokeMask::Path { svg: &shaped_svg, origin, inner: false },
+                        (StrokePosition::Inner, true) => StrokeMask::Path {
+                            svg: &shaped_svg,
+                            origin,
+                            inner: true,
+                        },
+                        (StrokePosition::Outer, true) => StrokeMask::Path {
+                            svg: &shaped_svg,
+                            origin,
+                            inner: false,
+                        },
                         _ => StrokeMask::None,
                     };
                     match fill_gradient {
                         Some(gradient) => {
                             if do_fill {
-                                fill_path_gradient(&mut buf, &shaped_svg, gradient, origin, (fw, fh));
+                                fill_path_gradient(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    gradient,
+                                    origin,
+                                    (fw, fh),
+                                );
                             }
                             if do_stroke {
-                                stroke_path_gradient(&mut buf, &shaped_svg, nib, gradient, origin, (fw, fh), style, mask, width_profile);
+                                stroke_path_gradient(
+                                    &mut buf,
+                                    &shaped_svg,
+                                    nib,
+                                    gradient,
+                                    origin,
+                                    (fw, fh),
+                                    style,
+                                    mask,
+                                    width_profile,
+                                );
                             }
                         }
                         None => {
@@ -340,7 +539,12 @@ pub fn raster_content(
                 if !eff.enabled {
                     continue;
                 }
-                if let EvaluatedEffectType::TextOutline { width, color, offset } = &eff.effect_type {
+                if let EvaluatedEffectType::TextOutline {
+                    width,
+                    color,
+                    offset,
+                } = &eff.effect_type
+                {
                     sw = (*width).max(0.0);
                     sc = *color;
                     so = *offset;
@@ -376,7 +580,11 @@ pub fn raster_content(
                 stroke_col: Px::from_color(sc),
                 // An overriding outline effect replaces the native stroke
                 // (and its gradient) with a flat color.
-                stroke_gradient: if outline_override { None } else { stroke_gradient.as_ref().map(|p| p.value.clone()) },
+                stroke_gradient: if outline_override {
+                    None
+                } else {
+                    stroke_gradient.as_ref().map(|p| p.value.clone())
+                },
                 stroke_pos: StrokePos::from_label(stroke_position),
                 stroke_fill_over: !paint_order.eq_ignore_ascii_case("stroke over fill"),
                 stroke_offset: so,
@@ -388,7 +596,8 @@ pub fn raster_content(
             // placement); straight text centers ink in the estimate box.
             if let Some(path) = text_path {
                 let (tbuf, _ink, (pox, poy)) = super::text::raster_text_on_path(&spec, path);
-                let mut out = FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
+                let mut out =
+                    FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
                 // Origin-aware placement (no centering): buffer pixel (i,j)
                 // is layer-local (ox+i, oy+j), so sample at (x-ox, y-oy).
                 for y in 0..out.h {
@@ -440,7 +649,8 @@ pub fn raster_content(
             if let Some(sp) = split_params {
                 let (tbuf, ink) = super::text::raster_text_split(&spec, &sp);
                 let (ix0, iy0, ix1, iy1) = ink;
-                let mut out = FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
+                let mut out =
+                    FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
                 if ix1 > ix0 && iy1 > iy0 {
                     let dx = (base_w - (ix1 - ix0)) / 2.0 - ix0;
                     let dy = (base_h - (iy1 - iy0)) / 2.0 - iy0;
@@ -460,7 +670,8 @@ pub fn raster_content(
             // Center the ink in the estimate box (mirrors the old
             // flex-center div layout and the anchor math exactly).
             let (ix0, iy0, ix1, iy1) = ink;
-            let mut out = FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
+            let mut out =
+                FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
             if ix1 > ix0 && iy1 > iy0 {
                 let dx = (base_w - (ix1 - ix0)) / 2.0 - ix0;
                 let dy = (base_h - (iy1 - iy0)) / 2.0 - iy0;
@@ -478,8 +689,14 @@ pub fn raster_content(
         LayerSource::Image { .. } => None, // decoded at blit (native res)
         LayerSource::Video { .. } => {
             // Slate placeholder for footage without a decoder here.
-            let mut buf = FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
-            let p = Px { r: 0.06, g: 0.08, b: 0.16, a: 1.0 };
+            let mut buf =
+                FloatBuf::clear(base_w.ceil().max(1.0) as u32, base_h.ceil().max(1.0) as u32);
+            let p = Px {
+                r: 0.06,
+                g: 0.08,
+                b: 0.16,
+                a: 1.0,
+            };
             for px in buf.px.iter_mut() {
                 *px = p;
             }
@@ -514,9 +731,10 @@ pub fn layer_cache_key(
     // layer per tick during drags.
     let time_varying = is_adjustment
         || matches!(&layer.source, LayerSource::Video { .. })
-        || layer.effects.iter().any(|e| {
-            e.enabled && matches!(&e.effect_type, EvaluatedEffectType::ShaderLab { .. })
-        });
+        || layer
+            .effects
+            .iter()
+            .any(|e| e.enabled && matches!(&e.effect_type, EvaluatedEffectType::ShaderLab { .. }));
     (if time_varying { frame } else { 0 }).hash(&mut h);
     // Evaluated transform. Only the linear part (a/b/c/d) affects pixels:
     // pure translation merely shifts the AABB, and the raster is relative
@@ -538,7 +756,13 @@ pub fn layer_cache_key(
     layer.is_visible.hash(&mut h);
     // Source content.
     match &layer.source {
-        LayerSource::Solid { color, width, height, fill_gradient, .. } => {
+        LayerSource::Solid {
+            color,
+            width,
+            height,
+            fill_gradient,
+            ..
+        } => {
             0u8.hash(&mut h);
             color_hash(&color.value, &mut h);
             width.hash(&mut h);
@@ -608,29 +832,107 @@ pub fn layer_cache_key(
             }
         }
         LayerSource::Shape { shape_type } => match shape_type {
-            ShapeType::Rectangle { width, height, corner_radius, fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+            ShapeType::Rectangle {
+                width,
+                height,
+                corner_radius,
+                fill,
+                fill_gradient,
+                stroke,
+                stroke_width,
+                stroke_position,
+                line_cap,
+                line_join,
+                dash,
+                dash_gap,
+                dash_offset,
+                width_profile,
+                ..
+            } => {
                 4u8.hash(&mut h);
                 width.value.to_bits().hash(&mut h);
                 height.value.to_bits().hash(&mut h);
                 corner_radius.value.to_bits().hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, &mut h);
+                shape_stroke_hash(
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    &mut h,
+                );
             }
-            ShapeType::Ellipse { radius_x, radius_y, fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+            ShapeType::Ellipse {
+                radius_x,
+                radius_y,
+                fill,
+                fill_gradient,
+                stroke,
+                stroke_width,
+                stroke_position,
+                line_cap,
+                line_join,
+                dash,
+                dash_gap,
+                dash_offset,
+                width_profile,
+                ..
+            } => {
                 5u8.hash(&mut h);
                 radius_x.value.to_bits().hash(&mut h);
                 radius_y.value.to_bits().hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, &mut h);
+                shape_stroke_hash(
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    &mut h,
+                );
             }
-            ShapeType::Path { path_data, fill, fill_gradient, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
+            ShapeType::Path {
+                path_data,
+                fill,
+                fill_gradient,
+                stroke,
+                stroke_width,
+                stroke_position,
+                line_cap,
+                line_join,
+                dash,
+                dash_gap,
+                dash_offset,
+                width_profile,
+                ..
+            } => {
                 6u8.hash(&mut h);
                 path_data.hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, &mut h);
+                shape_stroke_hash(
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    width_profile,
+                    &mut h,
+                );
             }
         },
         LayerSource::Adjustment => {
@@ -673,7 +975,15 @@ pub fn layer_cache_key(
         mask.expansion.to_bits().hash(&mut h);
         mask.invert.hash(&mut h);
         let tm = &mask.transform;
-        for v in [tm.position.x, tm.position.y, tm.scale.x, tm.scale.y, tm.rotation, tm.anchor_point.x, tm.anchor_point.y] {
+        for v in [
+            tm.position.x,
+            tm.position.y,
+            tm.scale.x,
+            tm.scale.y,
+            tm.rotation,
+            tm.anchor_point.x,
+            tm.anchor_point.y,
+        ] {
             v.to_bits().hash(&mut h);
         }
         let lm = &mask.transform.local_matrix;
@@ -785,17 +1095,29 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
     disc.hash(h);
     match fx {
         EvaluatedEffectType::GaussianBlur { radius } => radius.to_bits().hash(h),
-        EvaluatedEffectType::BrightnessContrast { brightness, contrast } => {
+        EvaluatedEffectType::BrightnessContrast {
+            brightness,
+            contrast,
+        } => {
             brightness.to_bits().hash(h);
             contrast.to_bits().hash(h);
         }
-        EvaluatedEffectType::Tint { map_black, map_white, amount } => {
+        EvaluatedEffectType::Tint {
+            map_black,
+            map_white,
+            amount,
+        } => {
             color_hash(map_black, h);
             color_hash(map_white, h);
             amount.to_bits().hash(h);
         }
         EvaluatedEffectType::Invert { amount } => amount.to_bits().hash(h),
-        EvaluatedEffectType::InnerGlow { size, intensity, color, blend } => {
+        EvaluatedEffectType::InnerGlow {
+            size,
+            intensity,
+            color,
+            blend,
+        } => {
             size.to_bits().hash(h);
             intensity.to_bits().hash(h);
             color_hash(color, h);
@@ -805,7 +1127,14 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             amount.to_bits().hash(h);
             levels.to_bits().hash(h);
         }
-        EvaluatedEffectType::RimLight { mode, direction, width, color, intensity, blend } => {
+        EvaluatedEffectType::RimLight {
+            mode,
+            direction,
+            width,
+            color,
+            intensity,
+            blend,
+        } => {
             (*mode as u8).hash(h);
             direction.to_bits().hash(h);
             width.to_bits().hash(h);
@@ -813,8 +1142,26 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             intensity.to_bits().hash(h);
             (*blend as u8).hash(h);
         }
-        EvaluatedEffectType::MatchColor { reference_layer, amount, ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high }
-        | EvaluatedEffectType::MatchLight { reference_layer, amount, ref_shadow, ref_mid, ref_high, src_shadow, src_mid, src_high } => {
+        EvaluatedEffectType::MatchColor {
+            reference_layer,
+            amount,
+            ref_shadow,
+            ref_mid,
+            ref_high,
+            src_shadow,
+            src_mid,
+            src_high,
+        }
+        | EvaluatedEffectType::MatchLight {
+            reference_layer,
+            amount,
+            ref_shadow,
+            ref_mid,
+            ref_high,
+            src_shadow,
+            src_mid,
+            src_high,
+        } => {
             reference_layer.hash(h);
             amount.to_bits().hash(h);
             color_hash(ref_shadow, h);
@@ -824,28 +1171,55 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             color_hash(src_mid, h);
             color_hash(src_high, h);
         }
-        EvaluatedEffectType::DropShadow { distance, angle, softness, opacity, color } => {
+        EvaluatedEffectType::DropShadow {
+            distance,
+            angle,
+            softness,
+            opacity,
+            color,
+        } => {
             distance.to_bits().hash(h);
             angle.to_bits().hash(h);
             softness.to_bits().hash(h);
             opacity.to_bits().hash(h);
             color_hash(color, h);
         }
-        EvaluatedEffectType::OuterGlow { size, spread, opacity, color, range } => {
+        EvaluatedEffectType::OuterGlow {
+            size,
+            spread,
+            opacity,
+            color,
+            range,
+        } => {
             size.to_bits().hash(h);
             spread.to_bits().hash(h);
             opacity.to_bits().hash(h);
             color_hash(color, h);
             range.to_bits().hash(h);
         }
-        EvaluatedEffectType::GlslShader { code, param1, param2, param3, param4 } => {
+        EvaluatedEffectType::GlslShader {
+            code,
+            param1,
+            param2,
+            param3,
+            param4,
+        } => {
             code.hash(h);
             param1.to_bits().hash(h);
             param2.to_bits().hash(h);
             param3.to_bits().hash(h);
             param4.to_bits().hash(h);
         }
-        EvaluatedEffectType::DisplacementMap { max_horizontal, max_vertical, source_mode, channel_h, channel_v, map_scale, wrap, evolution } => {
+        EvaluatedEffectType::DisplacementMap {
+            max_horizontal,
+            max_vertical,
+            source_mode,
+            channel_h,
+            channel_v,
+            map_scale,
+            wrap,
+            evolution,
+        } => {
             max_horizontal.to_bits().hash(h);
             max_vertical.to_bits().hash(h);
             source_mode.to_bits().hash(h);
@@ -855,7 +1229,11 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             wrap.to_bits().hash(h);
             evolution.to_bits().hash(h);
         }
-        EvaluatedEffectType::ChromaKey { key_color, tolerance, feather } => {
+        EvaluatedEffectType::ChromaKey {
+            key_color,
+            tolerance,
+            feather,
+        } => {
             color_hash(key_color, h);
             tolerance.to_bits().hash(h);
             feather.to_bits().hash(h);
@@ -864,7 +1242,12 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             threshold.to_bits().hash(h);
             feather.to_bits().hash(h);
         }
-        EvaluatedEffectType::SwapColor { from_color, to_color, tolerance, feather } => {
+        EvaluatedEffectType::SwapColor {
+            from_color,
+            to_color,
+            tolerance,
+            feather,
+        } => {
             color_hash(from_color, h);
             color_hash(to_color, h);
             tolerance.to_bits().hash(h);
@@ -874,7 +1257,11 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             amount.to_bits().hash(h);
             monochrome.hash(h);
         }
-        EvaluatedEffectType::ShaderLab { source_hash, values, .. } => {
+        EvaluatedEffectType::ShaderLab {
+            source_hash,
+            values,
+            ..
+        } => {
             source_hash.hash(h);
             let mut names: Vec<&String> = values.keys().collect();
             names.sort();
@@ -883,12 +1270,23 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
                 shader_value_hash(&values[n], h);
             }
         }
-        EvaluatedEffectType::Checkerboard { size, color_a, color_b } => {
+        EvaluatedEffectType::Checkerboard {
+            size,
+            color_a,
+            color_b,
+        } => {
             size.to_bits().hash(h);
             color_hash(color_a, h);
             color_hash(color_b, h);
         }
-        EvaluatedEffectType::GradientRamp { gradient, center_x, center_y, radius, dither, fill_alpha } => {
+        EvaluatedEffectType::GradientRamp {
+            gradient,
+            center_x,
+            center_y,
+            radius,
+            dither,
+            fill_alpha,
+        } => {
             (gradient.gradient_type as u8).hash(h);
             gradient.angle.to_bits().hash(h);
             center_x.to_bits().hash(h);
@@ -905,7 +1303,11 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             skew_x.to_bits().hash(h);
             skew_y.to_bits().hash(h);
         }
-        EvaluatedEffectType::TextOutline { width, color, offset } => {
+        EvaluatedEffectType::TextOutline {
+            width,
+            color,
+            offset,
+        } => {
             width.to_bits().hash(h);
             color_hash(color, h);
             offset.to_bits().hash(h);
@@ -939,7 +1341,13 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             seed.to_bits().hash(h);
             amount.to_bits().hash(h);
         }
-        EvaluatedEffectType::Warp { amount, scale, cols, rows, pins } => {
+        EvaluatedEffectType::Warp {
+            amount,
+            scale,
+            cols,
+            rows,
+            pins,
+        } => {
             amount.to_bits().hash(h);
             scale.to_bits().hash(h);
             cols.to_bits().hash(h);
@@ -949,7 +1357,11 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
                 pin.dy.to_bits().hash(h);
             }
         }
-        EvaluatedEffectType::Puppet { expansion, stiffness, pins } => {
+        EvaluatedEffectType::Puppet {
+            expansion,
+            stiffness,
+            pins,
+        } => {
             expansion.to_bits().hash(h);
             stiffness.to_bits().hash(h);
             for pin in pins {
@@ -961,14 +1373,24 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
         }
         EvaluatedEffectType::Exposure { exposure } => exposure.to_bits().hash(h),
         EvaluatedEffectType::Vibrance { vibrance } => vibrance.to_bits().hash(h),
-        EvaluatedEffectType::Levels { input_black, input_white, gamma, output_black, output_white } => {
+        EvaluatedEffectType::Levels {
+            input_black,
+            input_white,
+            gamma,
+            output_black,
+            output_white,
+        } => {
             input_black.to_bits().hash(h);
             input_white.to_bits().hash(h);
             gamma.to_bits().hash(h);
             output_black.to_bits().hash(h);
             output_white.to_bits().hash(h);
         }
-        EvaluatedEffectType::HueSaturation { hue_shift, saturation, lightness } => {
+        EvaluatedEffectType::HueSaturation {
+            hue_shift,
+            saturation,
+            lightness,
+        } => {
             hue_shift.to_bits().hash(h);
             saturation.to_bits().hash(h);
             lightness.to_bits().hash(h);
@@ -981,7 +1403,16 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             amount.to_bits().hash(h);
             softness.to_bits().hash(h);
         }
-        EvaluatedEffectType::CelShading { levels, edge, highlight_intensity, shadow_intensity, highlight_tint, highlight_tint_amount, shadow_tint, shadow_tint_amount } => {
+        EvaluatedEffectType::CelShading {
+            levels,
+            edge,
+            highlight_intensity,
+            shadow_intensity,
+            highlight_tint,
+            highlight_tint_amount,
+            shadow_tint,
+            shadow_tint_amount,
+        } => {
             levels.to_bits().hash(h);
             edge.to_bits().hash(h);
             highlight_intensity.to_bits().hash(h);
@@ -1007,12 +1438,22 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             end.to_bits().hash(h);
             offset.to_bits().hash(h);
         }
-        EvaluatedEffectType::SinePath { amplitude, frequency, phase } => {
+        EvaluatedEffectType::SinePath {
+            amplitude,
+            frequency,
+            phase,
+        } => {
             amplitude.to_bits().hash(h);
             frequency.to_bits().hash(h);
             phase.to_bits().hash(h);
         }
-        EvaluatedEffectType::InstancePath { count, spread, offset, follow, scale } => {
+        EvaluatedEffectType::InstancePath {
+            count,
+            spread,
+            offset,
+            follow,
+            scale,
+        } => {
             count.to_bits().hash(h);
             spread.to_bits().hash(h);
             offset.to_bits().hash(h);
@@ -1139,7 +1580,12 @@ pub fn rasterize_layer(
     let mut out = FloatBuf::clear(ow, oh);
 
     // Direct zero-allocation fast-path for uniform solids with no effects, no masks, and axis-aligned transform:
-    if let LayerSource::Solid { color, fill_gradient: None, .. } = &layer.source {
+    if let LayerSource::Solid {
+        color,
+        fill_gradient: None,
+        ..
+    } = &layer.source
+    {
         let has_active_fx = layer.effects.iter().any(|e| e.enabled);
         if !has_active_fx && layer.masks.is_empty() {
             let wm = layer.world_matrix();
@@ -1165,7 +1611,18 @@ pub fn rasterize_layer(
     // Direct zero-allocation fast-path for non-rounded rectangular shapes with no effects and no masks:
     // skipped when a visible stroke exists (the fill-only blit below
     // cannot draw outlines — the full path in `raster_content` handles it).
-    if let LayerSource::Shape { shape_type: ShapeType::Rectangle { corner_radius, fill, fill_gradient: None, stroke, stroke_width, .. } } = &layer.source {
+    if let LayerSource::Shape {
+        shape_type:
+            ShapeType::Rectangle {
+                corner_radius,
+                fill,
+                fill_gradient: None,
+                stroke,
+                stroke_width,
+                ..
+            },
+    } = &layer.source
+    {
         let stroked = stroke_width.value > 0.0 && (stroke.value.a > 0.0 || fill.value.a > 0.0);
         if corner_radius.value <= 0.01 && !stroked {
             let has_active_fx = layer.effects.iter().any(|e| e.enabled);
@@ -1199,7 +1656,6 @@ pub fn rasterize_layer(
         if !has_active_fx && layer.blend_mode == BlendMode::Normal {
             return (out, Color::TRANSPARENT, true);
         }
-
 
         let fx = RasterFx {
             time_s,
@@ -1335,8 +1791,7 @@ pub fn rasterize_layer(
     // res with radii scaled by the output/work ratio, then upscale the
     // smooth coverage — full-res filtering per frame is what stalls mask
     // drags and feathered playback. Idle keeps the exact work-space path.
-    let out_scale =
-        ((ow as f32 / work.w.max(1) as f32) + (oh as f32 / work.h.max(1) as f32)) * 0.5;
+    let out_scale = ((ow as f32 / work.w.max(1) as f32) + (oh as f32 / work.h.max(1) as f32)) * 0.5;
     if playing && out_scale < 0.75 && !layer.masks.is_empty() {
         let wm = layer.world_matrix();
         // Work px -> output px (pre-effect base map; masks apply before
@@ -1351,9 +1806,13 @@ pub fn rasterize_layer(
         };
         let shift = AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
         let space = base * shift;
-        if let Some(cov) =
-            crate::raster::mask::evaluate_mask_coverage_mapped(ow, oh, &layer.masks, &space, out_scale)
-        {
+        if let Some(cov) = crate::raster::mask::evaluate_mask_coverage_mapped(
+            ow,
+            oh,
+            &layer.masks,
+            &space,
+            out_scale,
+        ) {
             crate::raster::mask::apply_scaled_coverage(&mut work, &cov, ow, oh);
         }
     } else if frame_ox != 0.0 || frame_oy != 0.0 {
@@ -1377,7 +1836,11 @@ pub fn rasterize_layer(
         let mut padded = FloatBuf::clear(work.w + pad_u * 2, work.h + pad_u * 2);
         for y in 0..work.h {
             for x in 0..work.w {
-                padded.put((x + pad_u) as i32, (y + pad_u) as i32, work.get(x as i32, y as i32));
+                padded.put(
+                    (x + pad_u) as i32,
+                    (y + pad_u) as i32,
+                    work.get(x as i32, y as i32),
+                );
             }
         }
         work = padded;
@@ -1387,9 +1850,8 @@ pub fn rasterize_layer(
     };
     // Match Color/Light sample their reference at render time (needs the
     // stack + assets); without a stack the baked zeros grade to identity.
-    let match_resolved = stack.and_then(|st| {
-        super::effects::resolve_match_stats(layer, &layer.effects, st, assets)
-    });
+    let match_resolved =
+        stack.and_then(|st| super::effects::resolve_match_stats(layer, &layer.effects, st, assets));
     let effects: &[EvaluatedEffect] = match match_resolved.as_ref() {
         Some(v) => v,
         None => &layer.effects,
@@ -1406,10 +1868,9 @@ pub fn rasterize_layer(
         }
         match &eff.effect_type {
             EvaluatedEffectType::GaussianBlur { radius } => blur_total += *radius,
-            EvaluatedEffectType::Bloom { intensity, radius }
-                if *intensity > 0.5 => {
-                    bloom = Some((*intensity, *radius));
-                }
+            EvaluatedEffectType::Bloom { intensity, radius } if *intensity > 0.5 => {
+                bloom = Some((*intensity, *radius));
+            }
             _ => {}
         }
     }
@@ -1485,8 +1946,13 @@ pub fn rasterize_layer(
             if !eff.enabled {
                 continue;
             }
-            if let EvaluatedEffectType::DropShadow { distance, angle, softness, opacity, color } =
-                &eff.effect_type
+            if let EvaluatedEffectType::DropShadow {
+                distance,
+                angle,
+                softness,
+                opacity,
+                color,
+            } = &eff.effect_type
             {
                 let rad = angle.to_radians();
                 shadow = Some((
@@ -1499,7 +1965,12 @@ pub fn rasterize_layer(
                     // Alpha-only silhouette, blurred in work px.
                     let mut sil = FloatBuf::clear(work.w, work.h);
                     for (d, s) in sil.px.iter_mut().zip(work.px.iter()) {
-                        *d = Px { r: 0.0, g: 0.0, b: 0.0, a: s.a };
+                        *d = Px {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: s.a,
+                        };
                     }
                     blur_buffer(&mut sil, *softness);
                     shadow_blurred = Some(sil);
@@ -1514,8 +1985,13 @@ pub fn rasterize_layer(
             if !eff.enabled {
                 continue;
             }
-            if let EvaluatedEffectType::OuterGlow { size, spread, opacity, color, .. } =
-                &eff.effect_type
+            if let EvaluatedEffectType::OuterGlow {
+                size,
+                spread,
+                opacity,
+                color,
+                ..
+            } = &eff.effect_type
             {
                 let glow_radius = (size * kx).clamp(0.5, 2048.0);
                 let glow_opacity = (opacity / 100.0).clamp(0.0, 1.0);
@@ -1529,7 +2005,12 @@ pub fn rasterize_layer(
                         } else {
                             s.a
                         };
-                        *d = Px { r: 0.0, g: 0.0, b: 0.0, a };
+                        *d = Px {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a,
+                        };
                     }
                     blur_buffer(&mut sil, glow_radius);
                     let glow_params = Some((0.0, 0.0, glow_opacity, *color));
@@ -1692,20 +2173,33 @@ pub(crate) fn path_frame_padded(path_data: &str, extra: f32) -> (Vec2, f32, f32)
 /// be a keyframed `Property<Path>`.
 /// True when an enabled Trim Path effect is present.
 fn has_trim_path(effects: &[EvaluatedEffect]) -> bool {
-    effects.iter().any(|eff| {
-        eff.enabled && matches!(eff.effect_type, EvaluatedEffectType::TrimPath { .. })
-    })
+    effects
+        .iter()
+        .any(|eff| eff.enabled && matches!(eff.effect_type, EvaluatedEffectType::TrimPath { .. }))
 }
 
 /// Extra frame pad for outer strokes (the fixed 8px path pad covers
 /// centered/inner nibs up to 8px; outer strokes live fully outside).
 pub(crate) fn shape_outer_pad(source: &LayerSource) -> f32 {
     match source {
-        LayerSource::Shape { shape_type: ShapeType::Rectangle { stroke_width, stroke_position, .. }
-            | ShapeType::Ellipse { stroke_width, stroke_position, .. }
-            | ShapeType::Path { stroke_width, stroke_position, .. } } => {
-            StrokePosition::from_str(stroke_position).pad(stroke_width.value)
-        }
+        LayerSource::Shape {
+            shape_type:
+                ShapeType::Rectangle {
+                    stroke_width,
+                    stroke_position,
+                    ..
+                }
+                | ShapeType::Ellipse {
+                    stroke_width,
+                    stroke_position,
+                    ..
+                }
+                | ShapeType::Path {
+                    stroke_width,
+                    stroke_position,
+                    ..
+                },
+        } => StrokePosition::from_str(stroke_position).pad(stroke_width.value),
         _ => 0.0,
     }
 }
@@ -1736,7 +2230,11 @@ fn apply_path_fx(path: &project::Path, effects: &[EvaluatedEffect]) -> project::
             EvaluatedEffectType::TrimPath { start, end, offset } => {
                 out = apply_trim_path(&out, *start, *end, *offset);
             }
-            EvaluatedEffectType::SinePath { amplitude, frequency, phase } => {
+            EvaluatedEffectType::SinePath {
+                amplitude,
+                frequency,
+                phase,
+            } => {
                 out = out.sine_displace(*amplitude, *frequency, *phase);
             }
             _ => {}
@@ -1748,12 +2246,7 @@ fn apply_path_fx(path: &project::Path, effects: &[EvaluatedEffect]) -> project::
 /// Trim window with offset. Closed paths rotate the window around
 /// (After Effects behavior, concatenated over the wrap joint); open
 /// paths clamp.
-fn apply_trim_path(
-    path: &project::Path,
-    start: f32,
-    end: f32,
-    offset: f32,
-) -> project::Path {
+fn apply_trim_path(path: &project::Path, start: f32, end: f32, offset: f32) -> project::Path {
     let shift = offset / 100.0;
     if path.closed && shift.abs() > 1e-6 {
         let a = (start / 100.0 + shift).rem_euclid(1.0);
@@ -1767,7 +2260,10 @@ fn apply_trim_path(
         let mut tail = p2.points.into_iter();
         let _ = tail.next(); // == p1 end (t=1 identifies with t=0)
         pts.extend(tail);
-        return project::Path { points: pts, closed: false };
+        return project::Path {
+            points: pts,
+            closed: false,
+        };
     }
     path.trim(start / 100.0, end / 100.0, 0.5)
 }
@@ -1786,12 +2282,16 @@ fn instance_guide(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Option<pr
                 width.value.max(1.0),
                 height.value.max(1.0),
             )),
-            ShapeType::Ellipse { radius_x, radius_y, .. } => {
+            ShapeType::Ellipse {
+                radius_x, radius_y, ..
+            } => {
                 let (rx, ry) = (radius_x.value.max(1.0), radius_y.value.max(1.0));
                 Some(project::Path::ellipse(rx, ry, rx, ry))
             }
         },
-        LayerSource::Text { text_path: Some(p), .. } => Some(p.clone()),
+        LayerSource::Text {
+            text_path: Some(p), ..
+        } => Some(p.clone()),
         _ => None,
     }
     .filter(|p| p.points.len() >= 2)
@@ -1825,9 +2325,9 @@ fn raster_instanced(
 ) -> Option<FloatBuf> {
     let guide = instance_guide(layer, base_w, base_h)?;
     let mut motif_layer = layer.clone();
-    motif_layer
-        .effects
-        .retain(|e| !(e.enabled && matches!(e.effect_type, EvaluatedEffectType::InstancePath { .. })));
+    motif_layer.effects.retain(|e| {
+        !(e.enabled && matches!(e.effect_type, EvaluatedEffectType::InstancePath { .. }))
+    });
     let motif = raster_content(&motif_layer, base_w, base_h)?;
     if motif.w == 0 || motif.h == 0 {
         return None;
@@ -1851,10 +2351,31 @@ fn raster_instanced(
         let (co, si) = (rad.cos(), rad.sin());
         // T(pos) * R(ang) * S(s) * T(-center).
         let map = aff_mul(
-            Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: pos.x, ty: pos.y },
+            Aff {
+                a: 1.0,
+                b: 0.0,
+                c: 0.0,
+                d: 1.0,
+                tx: pos.x,
+                ty: pos.y,
+            },
             aff_mul(
-                Aff { a: co, b: si, c: -si, d: co, tx: 0.0, ty: 0.0 },
-                Aff { a: s, b: 0.0, c: 0.0, d: s, tx: -cxm * s, ty: -cym * s },
+                Aff {
+                    a: co,
+                    b: si,
+                    c: -si,
+                    d: co,
+                    tx: 0.0,
+                    ty: 0.0,
+                },
+                Aff {
+                    a: s,
+                    b: 0.0,
+                    c: 0.0,
+                    d: s,
+                    tx: -cxm * s,
+                    ty: -cym * s,
+                },
             ),
         );
         blit_affine(&mut out, &motif, map, 1.0, BlendMode::Normal, None, None);
@@ -1868,7 +2389,9 @@ fn raster_instanced(
 /// handles always agree (pen paths live in arbitrary local coords).
 pub fn layer_local_box(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> BoundingBox2D {
     match &layer.source {
-        LayerSource::Shape { shape_type: ShapeType::Path { path_data, .. } } => {
+        LayerSource::Shape {
+            shape_type: ShapeType::Path { path_data, .. },
+        } => {
             let (origin, w, h) = path_frame_padded(path_data, shape_outer_pad(&layer.source));
             BoundingBox2D::from_origin_size(origin, Vec2::new(w, h))
         }
@@ -1881,9 +2404,9 @@ pub fn layer_local_box(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Boun
 /// content dims (only pen paths move the origin).
 pub fn layer_content_origin(source: &LayerSource) -> Vec2 {
     match source {
-        LayerSource::Shape { shape_type: ShapeType::Path { path_data, .. } } => {
-            path_frame_padded(path_data, shape_outer_pad(source)).0
-        }
+        LayerSource::Shape {
+            shape_type: ShapeType::Path { path_data, .. },
+        } => path_frame_padded(path_data, shape_outer_pad(source)).0,
         _ => Vec2::ZERO,
     }
 }
@@ -1905,10 +2428,20 @@ pub fn layer_effect_padding(layer: &EvaluatedLayer, base_w: f32, base_h: f32) ->
             EvaluatedEffectType::Bloom { intensity, radius } if *intensity > 0.1 => {
                 pad = pad.max(*radius * 2.0);
             }
-            EvaluatedEffectType::OuterGlow { size, spread, opacity, .. } if *opacity > 0.5 => {
+            EvaluatedEffectType::OuterGlow {
+                size,
+                spread,
+                opacity,
+                ..
+            } if *opacity > 0.5 => {
                 pad = pad.max(*size * 2.0 + *spread * 2.5);
             }
-            EvaluatedEffectType::DropShadow { distance, softness, opacity, .. } if *opacity > 0.5 => {
+            EvaluatedEffectType::DropShadow {
+                distance,
+                softness,
+                opacity,
+                ..
+            } if *opacity > 0.5 => {
                 pad = pad.max(distance.abs() + *softness * 2.5);
             }
             // Geometric effects remap pixels outside the content box
@@ -1920,7 +2453,11 @@ pub fn layer_effect_padding(layer: &EvaluatedLayer, base_w: f32, base_h: f32) ->
                 let sy = skew_y.to_radians().tan().clamp(-2.0, 2.0).abs();
                 pad = pad.max(sx * base_h / 2.0).max(sy * base_w / 2.0);
             }
-            EvaluatedEffectType::DisplacementMap { max_horizontal, max_vertical, .. } => {
+            EvaluatedEffectType::DisplacementMap {
+                max_horizontal,
+                max_vertical,
+                ..
+            } => {
                 pad = pad
                     .max(max_horizontal.abs() / 2.0)
                     .max(max_vertical.abs() / 2.0);
@@ -2045,7 +2582,13 @@ pub(crate) fn layer_base_dims(
                 (1920.0, 1080.0)
             }
         }
-        LayerSource::Text { text, font_size, text_path, stroke_width, .. } => {
+        LayerSource::Text {
+            text,
+            font_size,
+            text_path,
+            stroke_width,
+            ..
+        } => {
             // Stroke reach (native width, or outline override width+offset)
             // so wide outlines fit the estimate box instead of clipping.
             let mut sw = stroke_width.value.max(0.0);
@@ -2072,18 +2615,36 @@ pub(crate) fn layer_base_dims(
             }
             let len = text.value.chars().count().max(1) as f32;
             let fs = font_size.value;
-            ((len * fs * 0.6 + 40.0 + sw * 2.0).max(100.0), (fs * 1.4 + 20.0 + sw * 2.0).max(40.0))
+            (
+                (len * fs * 0.6 + 40.0 + sw * 2.0).max(100.0),
+                (fs * 1.4 + 20.0 + sw * 2.0).max(40.0),
+            )
         }
         LayerSource::Shape { shape_type } => match shape_type {
-            ShapeType::Rectangle { width, height, stroke_width, stroke_position, .. } => {
+            ShapeType::Rectangle {
+                width,
+                height,
+                stroke_width,
+                stroke_position,
+                ..
+            } => {
                 // Outer strokes live outside the edge: grow the box so the
                 // outline is never clipped (raster_content draws shifted).
                 let pad = StrokePosition::from_str(stroke_position).pad(stroke_width.value);
                 (width.value + 2.0 * pad, height.value + 2.0 * pad)
             }
-            ShapeType::Ellipse { radius_x, radius_y, stroke_width, stroke_position, .. } => {
+            ShapeType::Ellipse {
+                radius_x,
+                radius_y,
+                stroke_width,
+                stroke_position,
+                ..
+            } => {
                 let pad = StrokePosition::from_str(stroke_position).pad(stroke_width.value);
-                (radius_x.value * 2.0 + 2.0 * pad, radius_y.value * 2.0 + 2.0 * pad)
+                (
+                    radius_x.value * 2.0 + 2.0 * pad,
+                    radius_y.value * 2.0 + 2.0 * pad,
+                )
             }
             ShapeType::Path { path_data, .. } => {
                 // Frame-aware bounds (see `path_frame`): pen paths live in
@@ -2217,10 +2778,9 @@ pub(crate) fn apply_adjustment(buf: &mut FloatBuf, effects: &[EvaluatedEffect], 
                     sharpen = Some((*amount, *radius));
                 }
             }
-            EvaluatedEffectType::Vignette { amount, softness }
-                if *amount > 0.05 => {
-                    vignette = Some((*amount, *softness));
-                }
+            EvaluatedEffectType::Vignette { amount, softness } if *amount > 0.05 => {
+                vignette = Some((*amount, *softness));
+            }
             _ => {}
         }
     }
@@ -2239,7 +2799,12 @@ pub(crate) fn apply_adjustment(buf: &mut FloatBuf, effects: &[EvaluatedEffect], 
         if !eff.enabled {
             continue;
         }
-        if let EvaluatedEffectType::Stock { plugin, params, colors } = &eff.effect_type {
+        if let EvaluatedEffectType::Stock {
+            plugin,
+            params,
+            colors,
+        } = &eff.effect_type
+        {
             if plugin.descriptor().spatial {
                 apply_stock(buf, *plugin, params, colors, fx);
             }
@@ -2316,7 +2881,10 @@ mod tests {
             let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
             let tc = TimeCode::from_frames(0, 30.0);
             let mut layer = project::Layer::solid("l1", "L", Color::WHITE, 100, 100, tc, tc);
-            layer.transform.position.set_value(project::Vec2::new(111.0, -37.0));
+            layer
+                .transform
+                .position
+                .set_value(project::Vec2::new(111.0, -37.0));
             comp.add_layer(layer).unwrap();
             project.add_composition(comp).unwrap();
             eval_first(&project, "c")
@@ -2335,7 +2903,8 @@ mod tests {
         assert_ne!(k1, layer_cache_key(&rotated, 0, 100, 100, false, 0));
     }
 
-    fn path_project() -> (Project, String) {        let mut project = Project::new("p", "P");
+    fn path_project() -> (Project, String) {
+        let mut project = Project::new("p", "P");
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
@@ -2437,7 +3006,8 @@ mod tests {
                 width: project::Property::new("W", 200.0),
                 height: project::Property::new("H", 100.0),
                 corner_radius: project::Property::new("R", 0.0),
-                fill: project::Property::new("Fill", Color::rgb(1.0, 0.0, 0.0)), fill_gradient: None,
+                fill: project::Property::new("Fill", Color::rgb(1.0, 0.0, 0.0)),
+                fill_gradient: None,
                 stroke: project::Property::new("Stroke", Color::TRANSPARENT),
                 stroke_width: project::Property::new("Stroke Width", 0.0),
                 size_linked: true,
@@ -2459,16 +3029,33 @@ mod tests {
         let graph = SceneGraph::from_project(&project, "c").expect("graph");
         let evaluator = LayerStackEvaluator::new();
         let stack = evaluator.evaluate(&graph, &TimeCode::from_frames(0, 30.0));
-        let ids: Vec<&str> = stack.render_layers().iter().map(|l| l.id.as_str()).collect();
-        assert!(ids.contains(&"l1"), "parented shape must stay rendered: {ids:?}");
+        let ids: Vec<&str> = stack
+            .render_layers()
+            .iter()
+            .map(|l| l.id.as_str())
+            .collect();
+        assert!(
+            ids.contains(&"l1"),
+            "parented shape must stay rendered: {ids:?}"
+        );
         // Multiply red over white is red (single blend application — the old
         // export path blended twice, vs transparent black first, and came
         // out black).
         let mut dst = crate::raster::buffer::FloatBuf::clear(4, 4);
         for px in dst.px.iter_mut() {
-            *px = crate::raster::pixel::Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            *px = crate::raster::pixel::Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
         }
-        let src = crate::raster::pixel::Px { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
+        let src = crate::raster::pixel::Px {
+            r: 1.0,
+            g: 0.0,
+            b: 0.0,
+            a: 1.0,
+        };
         let mut d = dst.px[0];
         d.blend_over_at(src, BlendMode::Multiply, 0, 0);
         assert!((d.r - 1.0).abs() < 1e-4 && d.g.abs() < 1e-4 && d.b.abs() < 1e-4);
@@ -2526,7 +3113,8 @@ mod tests {
         let mut project = Project::new("p", "P");
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
-        let mut layer = project::Layer::solid("l1", "L", Color::rgba(0.7, 0.2, 0.9, 1.0), 100, 100, tc, tc);
+        let mut layer =
+            project::Layer::solid("l1", "L", Color::rgba(0.7, 0.2, 0.9, 1.0), 100, 100, tc, tc);
         let mut fx = project::Effect::node_graph("ng");
         fx.set_node_graph(project::ModifierGraph {
             nodes: vec![
@@ -2557,10 +3145,21 @@ mod tests {
     fn node_graph_effect_runs_per_pixel() {
         let (project, comp_id) = posterize_graph_project();
         let layer = eval_first(&project, &comp_id);
-        let eff = &layer.effects.iter().find(|e| e.id == "ng").expect("ng effect");
+        let eff = &layer
+            .effects
+            .iter()
+            .find(|e| e.id == "ng")
+            .expect("ng effect");
         assert!(matches!(eff.effect_type, EvaluatedEffectType::NodeGraph {}));
         assert!(eff.graph.is_some(), "evaluator must carry the inline graph");
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 5.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 5.0,
+            playing: false,
+        };
         let mut buf = FloatBuf::clear(64, 64);
         let src = Px::from_color(Color::rgba(0.7, 0.2, 0.9, 1.0));
         for p in buf.px.iter_mut() {
@@ -2613,8 +3212,12 @@ mod tests {
 
     #[test]
     fn instance_path_repeats_motif() {
-        let one = path_layer_with_fx(project::Effect::instance_path("i", 1.0, 100.0, 0.0, 100.0, 100.0));
-        let three = path_layer_with_fx(project::Effect::instance_path("i", 3.0, 100.0, 0.0, 100.0, 100.0));
+        let one = path_layer_with_fx(project::Effect::instance_path(
+            "i", 1.0, 100.0, 0.0, 100.0, 100.0,
+        ));
+        let three = path_layer_with_fx(project::Effect::instance_path(
+            "i", 3.0, 100.0, 0.0, 100.0, 100.0,
+        ));
         let single = raster_content(&one, 220.0, 120.0).expect("raster");
         let triple = raster_content(&three, 220.0, 120.0).expect("raster");
         let (a1, a3) = (alpha_sum(&single), alpha_sum(&triple));
@@ -2727,7 +3330,7 @@ mod tests {
                     dash: project::Property::new("Dash", 0.0),
                     dash_gap: project::Property::new("Dash Gap", 0.0),
                     dash_offset: project::Property::new("Dash Offset", 0.0),
-                width_profile: Vec::new(),
+                    width_profile: Vec::new(),
                 },
                 tc,
                 out,
@@ -2832,14 +3435,33 @@ mod tests {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, base_w, base_h, 64, 64, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            base_w,
+            base_h,
+            64,
+            64,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty);
         let edge = buf.get(3, 32);
-        assert!(edge.a > 0.5 && edge.r < 0.5, "inner edge band must be black: {edge:?}");
+        assert!(
+            edge.a > 0.5 && edge.r < 0.5,
+            "inner edge band must be black: {edge:?}"
+        );
         let center = buf.get(32, 32);
-        assert!(center.r > 0.9 && center.g < 0.1, "center must stay red fill: {center:?}");
+        assert!(
+            center.r > 0.9 && center.g < 0.1,
+            "center must stay red fill: {center:?}"
+        );
     }
 
     #[test]
@@ -2879,17 +3501,39 @@ mod tests {
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        assert!((base_w - 76.0).abs() < 1e-3 && (base_h - 76.0).abs() < 1e-3, "outer box must grow by 2*nib: {base_w}x{base_h}");
+        assert!(
+            (base_w - 76.0).abs() < 1e-3 && (base_h - 76.0).abs() < 1e-3,
+            "outer box must grow by 2*nib: {base_w}x{base_h}"
+        );
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, base_w, base_h, 76, 76, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            base_w,
+            base_h,
+            76,
+            76,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty, "outer stroke must hold ink");
         // Outer band (pad region, x < 8) inks; deep interior stays empty.
         let band = buf.get(3, 38);
-        assert!(band.a > 0.1 && band.r > 0.5, "outer band must ink: {band:?}");
+        assert!(
+            band.a > 0.1 && band.r > 0.5,
+            "outer band must ink: {band:?}"
+        );
         assert!(buf.get(38, 38).a < 0.05, "interior must stay transparent");
-        assert!(buf.get(14, 38).a < 0.05, "shape interior (no fill) must stay transparent");
+        assert!(
+            buf.get(14, 38).a < 0.05,
+            "shape interior (no fill) must stay transparent"
+        );
     }
 
     #[test]
@@ -2924,31 +3568,52 @@ mod tests {
         );
         // 50–100% of the clockwise perimeter starting top-left: right
         // edge (25–50%) drops out, left edge (75–100%) stays.
-        layer.effects.push(project::Effect::trim_path("t", 50.0, 100.0, 0.0));
+        layer
+            .effects
+            .push(project::Effect::trim_path("t", 50.0, 100.0, 0.0));
         comp.add_layer(layer).unwrap();
         project.add_composition(comp).unwrap();
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, base_w, base_h, 64, 64, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            base_w,
+            base_h,
+            64,
+            64,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty, "trimmed rect must hold ink");
-        assert!(buf.get(2, 32).a > 0.1, "left edge survives the trim: {:?}", buf.get(2, 32));
-        assert!(buf.get(61, 32).a < 0.05, "right edge is trimmed away: {:?}", buf.get(61, 32));
+        assert!(
+            buf.get(2, 32).a > 0.1,
+            "left edge survives the trim: {:?}",
+            buf.get(2, 32)
+        );
+        assert!(
+            buf.get(61, 32).a < 0.05,
+            "right edge is trimmed away: {:?}",
+            buf.get(61, 32)
+        );
     }
 
-    fn masked_solid_project(mode: project::MaskMode, invert: bool) -> (Project, String) {        let mut project = Project::new("p", "P");
+    fn masked_solid_project(mode: project::MaskMode, invert: bool) -> (Project, String) {
+        let mut project = Project::new("p", "P");
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
         let mut layer = project::Layer::solid("l1", "L", Color::WHITE, 100, 100, tc, out);
-        let mut mask = project::Mask::with_path(
-            "m1",
-            "M",
-            project::Path::rectangle(0.0, 0.0, 50.0, 100.0),
-        );
+        let mut mask =
+            project::Mask::with_path("m1", "M", project::Path::rectangle(0.0, 0.0, 50.0, 100.0));
         mask.mode = mode;
         mask.invert = invert;
         layer.masks.push(mask);
@@ -2962,8 +3627,21 @@ mod tests {
         let layer = eval_first(project, comp_id);
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, 100.0, 100.0, 100, 100, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            100.0,
+            100.0,
+            100,
+            100,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         (buf, empty)
     }
@@ -2993,7 +3671,7 @@ mod tests {
                     dash: project::Property::new("Dash", 0.0),
                     dash_gap: project::Property::new("Dash Gap", 0.0),
                     dash_offset: project::Property::new("Dash Offset", 0.0),
-                width_profile: Vec::new(),
+                    width_profile: Vec::new(),
                 },
                 tc,
                 out,
@@ -3008,10 +3686,26 @@ mod tests {
             layer_cache_key(&eval, 0, 64, 64, false, 0)
         };
         let base = key_of(&rect(4.0, "round", "center"));
-        assert_eq!(base, key_of(&rect(4.0, "round", "center")), "identical strokes share cache");
-        assert_ne!(base, key_of(&rect(8.0, "round", "center")), "width must invalidate");
-        assert_ne!(base, key_of(&rect(4.0, "butt", "center")), "cap must invalidate");
-        assert_ne!(base, key_of(&rect(4.0, "round", "outer")), "position must invalidate");
+        assert_eq!(
+            base,
+            key_of(&rect(4.0, "round", "center")),
+            "identical strokes share cache"
+        );
+        assert_ne!(
+            base,
+            key_of(&rect(8.0, "round", "center")),
+            "width must invalidate"
+        );
+        assert_ne!(
+            base,
+            key_of(&rect(4.0, "butt", "center")),
+            "cap must invalidate"
+        );
+        assert_ne!(
+            base,
+            key_of(&rect(4.0, "round", "outer")),
+            "position must invalidate"
+        );
     }
 
     #[test]
@@ -3076,16 +3770,34 @@ mod tests {
             let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
             let tc = TimeCode::from_frames(0, 30.0);
             let out = TimeCode::from_frames(150, 30.0);
-            comp.add_layer(project::Layer::shape("l1", "L", shape_type, tc, out)).unwrap();
+            comp.add_layer(project::Layer::shape("l1", "L", shape_type, tc, out))
+                .unwrap();
             project.add_composition(comp).unwrap();
             let layer = eval_first(&project, "c");
             let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
             let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
             let (buf, _avg, empty) = rasterize_layer(
-            &layer, base_w, base_h, 64, 64, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
-        );
-            assert!(!empty, "stroked shape must hold ink (base {base_w}x{base_h}, buf {}x{})", buf.w, buf.h);
+                &layer,
+                base_w,
+                base_h,
+                64,
+                64,
+                1920.0,
+                1080.0,
+                Color::BLACK,
+                None,
+                0.0,
+                0,
+                false,
+                5.0,
+                &assets,
+                None,
+            );
+            assert!(
+                !empty,
+                "stroked shape must hold ink (base {base_w}x{base_h}, buf {}x{})",
+                buf.w, buf.h
+            );
             // Center stays transparent (no fill, stroke lives on the outline).
             assert!(
                 buf.get(32, 32).a < 0.05,
@@ -3094,7 +3806,10 @@ mod tests {
             );
             // Outline carries red ink.
             let edge = buf.get(2, 32);
-            assert!(edge.a > 0.1 && edge.r > 0.5, "edge must be stroked: {edge:?}");
+            assert!(
+                edge.a > 0.1 && edge.r > 0.5,
+                "edge must be stroked: {edge:?}"
+            );
         }
     }
 
@@ -3130,17 +3845,18 @@ mod tests {
         assert!(buf.get(75, 50).a > 0.9, "inverted exterior must stay");
     }
 
-    fn masked_solid_shaped_project(feather: f32, expansion: f32, opacity: f32) -> (Project, String) {
+    fn masked_solid_shaped_project(
+        feather: f32,
+        expansion: f32,
+        opacity: f32,
+    ) -> (Project, String) {
         let mut project = Project::new("p", "P");
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
         let mut layer = project::Layer::solid("l1", "L", Color::WHITE, 100, 100, tc, out);
-        let mut mask = project::Mask::with_path(
-            "m1",
-            "M",
-            project::Path::rectangle(10.0, 10.0, 80.0, 80.0),
-        );
+        let mut mask =
+            project::Mask::with_path("m1", "M", project::Path::rectangle(10.0, 10.0, 80.0, 80.0));
         mask.feather.set_value(feather);
         mask.expansion.set_value(expansion);
         mask.opacity.set_value(opacity);
@@ -3160,7 +3876,14 @@ mod tests {
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
         let mut text = project::Layer::text(
-            "l1", "T", "Hello World", "Arial", 48.0, Color::WHITE, tc, out,
+            "l1",
+            "T",
+            "Hello World",
+            "Arial",
+            48.0,
+            Color::WHITE,
+            tc,
+            out,
         );
         text.masks.push(project::Mask::with_path(
             "m1",
@@ -3173,8 +3896,21 @@ mod tests {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, base_w, base_h, 64, 32, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            base_w,
+            base_h,
+            64,
+            32,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty, "masked text must hold ink");
         let ink = buf.px.iter().filter(|p| p.a > 0.5).count();
@@ -3204,8 +3940,21 @@ mod tests {
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, 1920.0, 1080.0, 480, 270, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            1920.0,
+            1080.0,
+            480,
+            270,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         let ink = buf.px.iter().filter(|p| p.a > 0.05).count();
         assert!(ink > 100, "small mask keeps visible ink, got {ink}");
@@ -3220,7 +3969,8 @@ mod tests {
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
-        let mut top = project::Layer::solid("l1", "L", Color::rgb(1.0, 0.0, 0.0), 100, 100, tc, out);
+        let mut top =
+            project::Layer::solid("l1", "L", Color::rgb(1.0, 0.0, 0.0), 100, 100, tc, out);
         top.blend_mode = BlendMode::Multiply;
         top.masks.push(project::Mask::with_path(
             "m1",
@@ -3236,26 +3986,53 @@ mod tests {
             *p = Px::from_color(Color::WHITE);
         }
         let (buf, _avg, empty) = rasterize_layer(
-            &layer, 100.0, 100.0, 100, 100, 1920.0, 1080.0, Color::WHITE, Some(&bg), 0.0, 0,
-            false, 5.0, &assets, None,
+            &layer,
+            100.0,
+            100.0,
+            100,
+            100,
+            1920.0,
+            1080.0,
+            Color::WHITE,
+            Some(&bg),
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty);
         // Masked half: multiply red over white = red, opaque.
         let inside = buf.get(25, 50);
-        assert!(inside.a > 0.9 && inside.r > 0.9 && inside.g < 0.1, "{inside:?}");
+        assert!(
+            inside.a > 0.9 && inside.r > 0.9 && inside.g < 0.1,
+            "{inside:?}"
+        );
         // Unmasked half: transparent (shows backdrop through the shell).
         assert!(buf.get(75, 50).a < 0.01, "{:?}", buf.get(75, 50));
     }
 
     #[test]
     fn masked_solid_feather_expansion_opacity_stay_clean() {
-        for (feather, expansion, opacity) in [(8.0, 0.0, 100.0), (0.0, 6.0, 100.0), (0.0, 0.0, 50.0), (6.0, 4.0, 80.0)] {
+        for (feather, expansion, opacity) in [
+            (8.0, 0.0, 100.0),
+            (0.0, 6.0, 100.0),
+            (0.0, 0.0, 50.0),
+            (6.0, 4.0, 80.0),
+        ] {
             let (project, comp_id) = masked_solid_shaped_project(feather, expansion, opacity);
             let (buf, empty) = rasterize_l1(&project, &comp_id);
-            assert!(!empty, "shaped mask f={feather} e={expansion} o={opacity} must hold ink");
+            assert!(
+                !empty,
+                "shaped mask f={feather} e={expansion} o={opacity} must hold ink"
+            );
             // Deep interior survives shaping.
             let center = buf.get(50, 50);
-            assert!(center.a > 0.3, "center f={feather} e={expansion} o={opacity}: {center:?}");
+            assert!(
+                center.a > 0.3,
+                "center f={feather} e={expansion} o={opacity}: {center:?}"
+            );
             // Far exterior stays clear.
             assert!(buf.get(2, 2).a < 0.01, "corner must stay clear");
             // No black-opaque artifacts anywhere (compare straight colors:
@@ -3277,7 +4054,7 @@ mod tests {
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
         let mut layer = project::Layer::solid("l1", "L", Color::WHITE, 200, 200, tc, out);
-        
+
         let glow = project::Effect {
             id: "fx_glow".to_string(),
             name: "Outer Glow".to_string(),
@@ -3309,15 +4086,31 @@ mod tests {
         let rw = (200.0 + pad * 2.0) as u32;
         let rh = (200.0 + pad * 2.0) as u32;
         let (buf, _avg, empty) = rasterize_layer(
-            &eval_l, 200.0, 200.0, rw, rh, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-            false, 5.0, &assets, None,
+            &eval_l,
+            200.0,
+            200.0,
+            rw,
+            rh,
+            1920.0,
+            1080.0,
+            Color::BLACK,
+            None,
+            0.0,
+            0,
+            false,
+            5.0,
+            &assets,
+            None,
         );
         assert!(!empty);
         let center = buf.get((rw / 2) as i32, (rh / 2) as i32);
         assert!(center.a > 0.9, "center must be opaque: {center:?}");
 
         let glow_pixel = buf.get((pad - 5.0) as i32, (rh / 2) as i32);
-        assert!(glow_pixel.a > 0.01, "glow must expand beyond content boundary: {glow_pixel:?}");
+        assert!(
+            glow_pixel.a > 0.01,
+            "glow must expand beyond content boundary: {glow_pixel:?}"
+        );
     }
 
     #[test]
@@ -3326,9 +4119,7 @@ mod tests {
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
-        let mut layer = project::Layer::text(
-            "l1", "T", "Hi", "Arial", 64.0, Color::WHITE, tc, out,
-        );
+        let mut layer = project::Layer::text("l1", "T", "Hi", "Arial", 64.0, Color::WHITE, tc, out);
         let mut fx = project::Effect {
             id: "fx_ol".to_string(),
             name: "Text Outline".to_string(),
@@ -3345,7 +4136,10 @@ mod tests {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (bw, bh) = layer_base_dims(&eval_l, 1920.0, 1080.0, &assets);
         let pad = layer_effect_padding(&eval_l, bw, bh);
-        assert!(pad >= 26.0, "outline width 20 + offset 6 needs pad >= 26, got {pad}");
+        assert!(
+            pad >= 26.0,
+            "outline width 20 + offset 6 needs pad >= 26, got {pad}"
+        );
         // The render box must contain the padded box on every side.
         let render_box = layer_render_box(&eval_l, bw, bh);
         let local_box = layer_local_box(&eval_l, bw, bh);
@@ -3399,8 +4193,21 @@ mod tests {
         let ink = |pad: f32| {
             let rw = (200.0 + pad * 2.0).max(1.0) as u32;
             let (buf, _, _) = rasterize_layer(
-                &eval_l, 200.0, 200.0, rw, rw, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-                false, 5.0, &assets, None,
+                &eval_l,
+                200.0,
+                200.0,
+                rw,
+                rw,
+                1920.0,
+                1080.0,
+                Color::BLACK,
+                None,
+                0.0,
+                0,
+                false,
+                5.0,
+                &assets,
+                None,
             );
             buf.px.iter().map(|p| p.a).sum::<f32>()
         };
@@ -3410,8 +4217,21 @@ mod tests {
         plain.effects.clear();
         let plain_ink = {
             let (buf, _, _) = rasterize_layer(
-                &plain, 200.0, 200.0, 200, 200, 1920.0, 1080.0, Color::BLACK, None, 0.0, 0,
-                false, 5.0, &assets, None,
+                &plain,
+                200.0,
+                200.0,
+                200,
+                200,
+                1920.0,
+                1080.0,
+                Color::BLACK,
+                None,
+                0.0,
+                0,
+                false,
+                5.0,
+                &assets,
+                None,
             );
             buf.px.iter().map(|p| p.a).sum::<f32>()
         };
@@ -3426,12 +4246,24 @@ mod tests {
         let mut buf = FloatBuf::clear(200, 200);
         for y in 90..110 {
             for x in 90..110 {
-                buf.put(x, y, Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+                buf.put(
+                    x,
+                    y,
+                    Px {
+                        r: 1.0,
+                        g: 1.0,
+                        b: 1.0,
+                        a: 1.0,
+                    },
+                );
             }
         }
         blur_buffer(&mut buf, 100.0);
         let edge = buf.get(10, 100);
-        assert!(edge.a > 0.002, "large blur must spread wide to edges: {edge:?}");
+        assert!(
+            edge.a > 0.002,
+            "large blur must spread wide to edges: {edge:?}"
+        );
     }
 
     #[test]
@@ -3448,7 +4280,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -3456,7 +4297,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         let effects = vec![
             stock(StockPlugin::Posterize, vec![4.0]),
@@ -3465,7 +4310,14 @@ mod tests {
             stock(StockPlugin::Scanlines, vec![3.0, 60.0]),
             stock(StockPlugin::Crop, vec![10.0, 10.0, 10.0, 10.0]),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3476,7 +4328,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.02, "GPU chain must match CPU within u8 rounding: {worst}");
+        assert!(
+            worst < 0.02,
+            "GPU chain must match CPU within u8 rounding: {worst}"
+        );
     }
 
     #[test]
@@ -3491,11 +4346,20 @@ mod tests {
         for y in 0..64 {
             for x in 0..64 {
                 let a = if x < 32 { 0.5 } else { 0.0 };
-                base.put(x, y, Px { r: 0.2 * a, g: 0.2 * a, b: 0.2 * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: 0.2 * a,
+                        g: 0.2 * a,
+                        b: 0.2 * a,
+                        a,
+                    },
+                );
             }
         }
-        let solid = |fill: f32| vec![
-            EvaluatedEffect {
+        let solid = |fill: f32| {
+            vec![EvaluatedEffect {
                 graph: None,
                 id: "solid".to_string(),
                 name: "Solid".to_string(),
@@ -3505,12 +4369,15 @@ mod tests {
                     params: vec![100.0, fill],
                     colors: vec![project::Color::rgb(1.0, 0.0, 0.0)],
                 },
-            },
-        ];
+            }]
+        };
         let worst_on = gpu_parity_worst(&base, &solid(1.0));
         let worst_off = gpu_parity_worst(&base, &solid(0.0));
         assert!(worst_on < 0.02, "solid fill must match CPU: {worst_on}");
-        assert!(worst_off < 0.02, "solid no-fill must match CPU: {worst_off}");
+        assert!(
+            worst_off < 0.02,
+            "solid no-fill must match CPU: {worst_off}"
+        );
     }
 
     #[test]
@@ -3525,7 +4392,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -3533,7 +4409,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         let effects = vec![
             stock(StockPlugin::DirectionalBlur, vec![30.0, 12.0]),
@@ -3541,7 +4421,14 @@ mod tests {
             stock(StockPlugin::RadialBlur, vec![60.0, 30.0]),
             stock(StockPlugin::ZoomBlur, vec![60.0, 40.0]),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3552,7 +4439,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.03, "GPU blur chain must match CPU within tolerance: {worst}");
+        assert!(
+            worst < 0.03,
+            "GPU blur chain must match CPU within tolerance: {worst}"
+        );
     }
 
     #[test]
@@ -3566,7 +4456,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -3574,14 +4473,25 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         let effects = vec![
             stock(StockPlugin::BoxBlur, vec![7.0]),
             stock(StockPlugin::Defocus, vec![12.0]),
             stock(StockPlugin::BoxBlur, vec![40.0]),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3592,7 +4502,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.03, "GPU box/defocus chain must match CPU within tolerance: {worst}");
+        assert!(
+            worst < 0.03,
+            "GPU box/defocus chain must match CPU within tolerance: {worst}"
+        );
     }
 
     #[test]
@@ -3609,7 +4522,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -3617,7 +4539,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         for effects in [
             vec![stock(StockPlugin::Bilateral, vec![3.0, 30.0])],
@@ -3625,7 +4551,14 @@ mod tests {
             vec![stock(StockPlugin::Bilateral, vec![1.0, 30.0])],
             vec![stock(StockPlugin::Bilateral, vec![3.0, 100.0])],
         ] {
-            let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+            let ctx = RasterFx {
+                time_s: 0.0,
+                frame: 0,
+                res_w: 64.0,
+                res_h: 64.0,
+                duration_s: 0.0,
+                playing: false,
+            };
             let mut cpu = base.clone();
             apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
             let mut gpu = base.clone();
@@ -3636,10 +4569,12 @@ mod tests {
                     worst = worst.max((cc - gg).abs());
                 }
             }
-            assert!(worst < 0.03, "GPU bilateral chain must match CPU within tolerance: {worst}");
+            assert!(
+                worst < 0.03,
+                "GPU bilateral chain must match CPU within tolerance: {worst}"
+            );
         }
     }
-
 
     #[test]
     fn gpu_color_chain_matches_cpu_within_tolerance() {
@@ -3654,7 +4589,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let fx = |id: &str, name: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -3665,34 +4609,57 @@ mod tests {
             effect_type,
         };
         let effects = vec![
-            fx("bc", "Brightness & Contrast", EvaluatedEffectType::BrightnessContrast {
-                brightness: 12.0,
-                contrast: 25.0,
-            }),
+            fx(
+                "bc",
+                "Brightness & Contrast",
+                EvaluatedEffectType::BrightnessContrast {
+                    brightness: 12.0,
+                    contrast: 25.0,
+                },
+            ),
             // Non-default tint colors exercise the packed color uniforms.
-            fx("tint", "Tint", EvaluatedEffectType::Tint {
-                map_black: Color::rgba(0.05, 0.1, 0.35, 1.0),
-                map_white: Color::rgba(1.0, 0.9, 0.7, 1.0),
-                amount: 80.0,
-            }),
-            fx("levels", "Levels", EvaluatedEffectType::Levels {
-                input_black: 16.0,
-                input_white: 235.0,
-                gamma: 1.4,
-                output_black: 0.0,
-                output_white: 255.0,
-            }),
+            fx(
+                "tint",
+                "Tint",
+                EvaluatedEffectType::Tint {
+                    map_black: Color::rgba(0.05, 0.1, 0.35, 1.0),
+                    map_white: Color::rgba(1.0, 0.9, 0.7, 1.0),
+                    amount: 80.0,
+                },
+            ),
+            fx(
+                "levels",
+                "Levels",
+                EvaluatedEffectType::Levels {
+                    input_black: 16.0,
+                    input_white: 235.0,
+                    gamma: 1.4,
+                    output_black: 0.0,
+                    output_white: 255.0,
+                },
+            ),
             // No degenerate-span levels here: the chain declines those to
             // CPU (step would amplify u8 rounding); the renderer gate test
             // locks that behavior.
             // Negative shift exercises rem_euclid vs remainder parity.
-            fx("hsl", "Hue / Saturation", EvaluatedEffectType::HueSaturation {
-                hue_shift: -45.0,
-                saturation: 30.0,
-                lightness: -10.0,
-            }),
+            fx(
+                "hsl",
+                "Hue / Saturation",
+                EvaluatedEffectType::HueSaturation {
+                    hue_shift: -45.0,
+                    saturation: 30.0,
+                    lightness: -10.0,
+                },
+            ),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3703,7 +4670,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.02, "GPU color chain must match CPU within u8 rounding: {worst}");
+        assert!(
+            worst < 0.02,
+            "GPU color chain must match CPU within u8 rounding: {worst}"
+        );
     }
 
     #[test]
@@ -3741,28 +4711,43 @@ mod tests {
         let (rs, rm, rh) = (mk(zones.shadow), mk(zones.mid), mk(zones.high));
         let ref_warm = |c: Color| Color::rgba((c.r + 0.2).min(1.0), c.g, c.b, 1.0);
         let effects = vec![
-            fx("mc", "Match Color", EvaluatedEffectType::MatchColor {
-                reference_layer: "ref".to_string(),
-                amount: 80.0,
-                ref_shadow: ref_warm(rs),
-                ref_mid: ref_warm(rm),
-                ref_high: ref_warm(rh),
-                src_shadow: rs,
-                src_mid: rm,
-                src_high: rh,
-            }),
-            fx("ml", "Match Light", EvaluatedEffectType::MatchLight {
-                reference_layer: "ref".to_string(),
-                amount: 60.0,
-                ref_shadow: ref_warm(rs),
-                ref_mid: ref_warm(rm),
-                ref_high: ref_warm(rh),
-                src_shadow: rs,
-                src_mid: rm,
-                src_high: rh,
-            }),
+            fx(
+                "mc",
+                "Match Color",
+                EvaluatedEffectType::MatchColor {
+                    reference_layer: "ref".to_string(),
+                    amount: 80.0,
+                    ref_shadow: ref_warm(rs),
+                    ref_mid: ref_warm(rm),
+                    ref_high: ref_warm(rh),
+                    src_shadow: rs,
+                    src_mid: rm,
+                    src_high: rh,
+                },
+            ),
+            fx(
+                "ml",
+                "Match Light",
+                EvaluatedEffectType::MatchLight {
+                    reference_layer: "ref".to_string(),
+                    amount: 60.0,
+                    ref_shadow: ref_warm(rs),
+                    ref_mid: ref_warm(rm),
+                    ref_high: ref_warm(rh),
+                    src_shadow: rs,
+                    src_mid: rm,
+                    src_high: rh,
+                },
+            ),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3773,10 +4758,21 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.02, "GPU match grade must match CPU within u8 rounding: {worst}");
+        assert!(
+            worst < 0.02,
+            "GPU match grade must match CPU within u8 rounding: {worst}"
+        );
         // The grade must actually move pixels (not a silent identity).
-        let moved = cpu.px.iter().zip(base.px.iter()).filter(|(a, b)| (a.r - b.r).abs() > 0.01).count();
-        assert!(moved > 1000, "match grade must shift the image, moved {moved}");
+        let moved = cpu
+            .px
+            .iter()
+            .zip(base.px.iter())
+            .filter(|(a, b)| (a.r - b.r).abs() > 0.01)
+            .count();
+        assert!(
+            moved > 1000,
+            "match grade must shift the image, moved {moved}"
+        );
     }
 
     #[test]
@@ -3792,7 +4788,16 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         let fx = |id: &str, name: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -3803,25 +4808,40 @@ mod tests {
             effect_type,
         };
         let effects = vec![
-            fx("ig", "Inner Glow", EvaluatedEffectType::InnerGlow {
-                size: 40.0,
-                intensity: 80.0,
-                color: Color::rgba(1.0, 1.0, 1.0, 1.0),
-                blend: project::GlowBlend::Normal,
-            }),
+            fx(
+                "ig",
+                "Inner Glow",
+                EvaluatedEffectType::InnerGlow {
+                    size: 40.0,
+                    intensity: 80.0,
+                    color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+                    blend: project::GlowBlend::Normal,
+                },
+            ),
             // No dither here: ordered thresholds flip on u8-quantized
             // gradients, so it correctly declines the GPU chain (CPU
             // kernel covered by the raster unit test).
-            fx("rim", "Rim Light", EvaluatedEffectType::RimLight {
-                mode: project::RimMode::Directional,
-                direction: 135.0,
-                width: 40.0,
-                color: Color::rgba(1.0, 1.0, 1.0, 1.0),
-                intensity: 80.0,
-                blend: project::GlowBlend::Normal,
-            }),
+            fx(
+                "rim",
+                "Rim Light",
+                EvaluatedEffectType::RimLight {
+                    mode: project::RimMode::Directional,
+                    direction: 135.0,
+                    width: 40.0,
+                    color: Color::rgba(1.0, 1.0, 1.0, 1.0),
+                    intensity: 80.0,
+                    blend: project::GlowBlend::Normal,
+                },
+            ),
         ];
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3832,11 +4852,20 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.02, "GPU contour effects must match CPU within u8 rounding: {worst}");
-        let moved = cpu.px.iter().zip(base.px.iter()).filter(|(a, b)| {
-            (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() > 0.01
-        }).count();
-        assert!(moved > 200, "contour effects must move pixels, moved {moved}");
+        assert!(
+            worst < 0.02,
+            "GPU contour effects must match CPU within u8 rounding: {worst}"
+        );
+        let moved = cpu
+            .px
+            .iter()
+            .zip(base.px.iter())
+            .filter(|(a, b)| (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() > 0.01)
+            .count();
+        assert!(
+            moved > 200,
+            "contour effects must move pixels, moved {moved}"
+        );
     }
 
     fn gpu_parity_base() -> FloatBuf {
@@ -3846,14 +4875,30 @@ mod tests {
             for x in 0..64 {
                 let (r, g, b) = (x as f32 / 63.0, y as f32 / 63.0, 0.4);
                 let a = if x > 48 && y > 48 { 0.0 } else { 1.0 };
-                base.put(x, y, Px { r: r * a, g: g * a, b: b * a, a });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: r * a,
+                        g: g * a,
+                        b: b * a,
+                        a,
+                    },
+                );
             }
         }
         base
     }
 
     fn gpu_parity_worst(base: &FloatBuf, effects: &[compositor::EvaluatedEffect]) -> f32 {
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut cpu = base.clone();
         apply_layer_fx(&mut cpu, 64.0, 64.0, effects, &ctx, false);
         let mut gpu = base.clone();
@@ -3884,11 +4929,27 @@ mod tests {
             enabled: true,
             effect_type,
         };
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let mut base = FloatBuf::clear(64, 64);
         for y in 0..16 {
             for x in 0..16 {
-                base.put(x, y, Px { r: 0.8, g: 0.8, b: 0.8, a: 1.0 });
+                base.put(
+                    x,
+                    y,
+                    Px {
+                        r: 0.8,
+                        g: 0.8,
+                        b: 0.8,
+                        a: 1.0,
+                    },
+                );
             }
         }
         // Outer glow: aura grows outward from the box; content untouched.
@@ -3904,14 +4965,20 @@ mod tests {
         )];
         let mut gpu = base.clone();
         apply_layer_fx(&mut gpu, 64.0, 64.0, &glow, &ctx, true);
-        assert!(crate::raster::buffer::aura_gpu_handled(), "GPU chain must serve the glow aura");
+        assert!(
+            crate::raster::buffer::aura_gpu_handled(),
+            "GPU chain must serve the glow aura"
+        );
         for y in 0..16 {
             for x in 0..16 {
                 let (c, g) = (base.get(x, y), gpu.get(x, y));
                 assert!(
-                    (c.r - g.r).abs() < 0.03 && (c.g - g.g).abs() < 0.03
-                        && (c.b - g.b).abs() < 0.03 && (c.a - g.a).abs() < 0.03,
-                    "content must sit on top untouched at ({x},{y}): {c:?} vs {g:?}");
+                    (c.r - g.r).abs() < 0.03
+                        && (c.g - g.g).abs() < 0.03
+                        && (c.b - g.b).abs() < 0.03
+                        && (c.a - g.a).abs() < 0.03,
+                    "content must sit on top untouched at ({x},{y}): {c:?} vs {g:?}"
+                );
             }
         }
         let near = gpu.get(17, 8);
@@ -3923,7 +4990,8 @@ mod tests {
         if near.a > 0.02 {
             assert!(
                 ((near.r / near.a) - 1.0).abs() < 0.06,
-                "aura must carry the authored tint: {near:?}");
+                "aura must carry the authored tint: {near:?}"
+            );
         }
         // Drop shadow: sharp silhouette displaced 6px down (softness 0
         // exercises the direct-blit branch); content covers its own base.
@@ -3939,22 +5007,31 @@ mod tests {
         )];
         let mut gpu2 = base.clone();
         apply_layer_fx(&mut gpu2, 64.0, 64.0, &shadow, &ctx, true);
-        assert!(crate::raster::buffer::aura_gpu_handled(), "GPU chain must serve the shadow aura");
+        assert!(
+            crate::raster::buffer::aura_gpu_handled(),
+            "GPU chain must serve the shadow aura"
+        );
         let hidden = gpu2.get(8, 8);
         let cast = gpu2.get(8, 18);
         let clear = gpu2.get(8, 30);
         assert!(
             (hidden.a - 1.0).abs() < 0.03 && (hidden.r - 0.8).abs() < 0.03,
-            "content must cover its own shadow base: {hidden:?}");
+            "content must cover its own shadow base: {hidden:?}"
+        );
         assert!(cast.a > 0.6 && cast.a < 0.9, "cast alpha {cast:?}");
         assert!(
             ((cast.r / cast.a) - 1.0).abs() < 0.06,
-            "shadow must carry the authored tint: {cast:?}");
-        assert!(clear.a < 0.02, "no shadow beyond the offset region {clear:?}");
+            "shadow must carry the authored tint: {cast:?}"
+        );
+        assert!(
+            clear.a < 0.02,
+            "no shadow beyond the offset region {clear:?}"
+        );
     }
 
     #[test]
-    fn gpu_point_batch_matches_cpu_within_tolerance() {        use compositor::{EvaluatedEffect, EvaluatedEffectType};
+    fn gpu_point_batch_matches_cpu_within_tolerance() {
+        use compositor::{EvaluatedEffect, EvaluatedEffectType};
         if !crate::raster::buffer::gpu_accelerated() {
             return;
         }
@@ -3969,50 +5046,86 @@ mod tests {
             fx("invert", EvaluatedEffectType::Invert { amount: 60.0 }),
             fx("exposure", EvaluatedEffectType::Exposure { exposure: 1.5 }),
             fx("vibrance", EvaluatedEffectType::Vibrance { vibrance: 40.0 }),
-            fx("chroma", EvaluatedEffectType::ChromaKey {
-                key_color: Color::rgba(0.0, 1.0, 0.0, 1.0),
-                tolerance: 30.0,
-                feather: 10.0,
-            }),
-            fx("luma", EvaluatedEffectType::LumaKey { threshold: 20.0, feather: 10.0 }),
-            fx("swap", EvaluatedEffectType::SwapColor {
-                from_color: Color::rgba(0.4, 0.2, 0.2, 1.0),
-                to_color: Color::rgba(0.2, 0.2, 0.8, 1.0),
-                tolerance: 30.0,
-                feather: 10.0,
-            }),
-            fx("vignette", EvaluatedEffectType::Vignette { amount: 50.0, softness: 50.0 }),
-            fx("diffkey", EvaluatedEffectType::Stock {
-                plugin: StockPlugin::DifferenceKey,
-                params: vec![50.0, 15.0, 10.0],
-                colors: Vec::new(),
-            }),
-            fx("curves", EvaluatedEffectType::Stock {
-                plugin: StockPlugin::Curves,
-                params: vec![20.0, -10.0, 0.0, 15.0, -5.0],
-                colors: Vec::new(),
-            }),
-            fx("balance", EvaluatedEffectType::Stock {
-                plugin: StockPlugin::ColorBalance,
-                params: vec![12.0, -8.0, 5.0, -6.0, 10.0, -4.0, 8.0, -12.0, 6.0],
-                colors: Vec::new(),
-            }),
-            fx("wheels", EvaluatedEffectType::Stock {
-                plugin: StockPlugin::ColorWheels,
-                params: vec![10.0, -5.0, 8.0],
-                colors: Vec::new(),
-            }),
-            fx("leak", EvaluatedEffectType::Stock {
-                plugin: StockPlugin::LightLeak,
-                params: vec![40.0, -20.0, 15.0],
-                colors: Vec::new(),
-            }),
+            fx(
+                "chroma",
+                EvaluatedEffectType::ChromaKey {
+                    key_color: Color::rgba(0.0, 1.0, 0.0, 1.0),
+                    tolerance: 30.0,
+                    feather: 10.0,
+                },
+            ),
+            fx(
+                "luma",
+                EvaluatedEffectType::LumaKey {
+                    threshold: 20.0,
+                    feather: 10.0,
+                },
+            ),
+            fx(
+                "swap",
+                EvaluatedEffectType::SwapColor {
+                    from_color: Color::rgba(0.4, 0.2, 0.2, 1.0),
+                    to_color: Color::rgba(0.2, 0.2, 0.8, 1.0),
+                    tolerance: 30.0,
+                    feather: 10.0,
+                },
+            ),
+            fx(
+                "vignette",
+                EvaluatedEffectType::Vignette {
+                    amount: 50.0,
+                    softness: 50.0,
+                },
+            ),
+            fx(
+                "diffkey",
+                EvaluatedEffectType::Stock {
+                    plugin: StockPlugin::DifferenceKey,
+                    params: vec![50.0, 15.0, 10.0],
+                    colors: Vec::new(),
+                },
+            ),
+            fx(
+                "curves",
+                EvaluatedEffectType::Stock {
+                    plugin: StockPlugin::Curves,
+                    params: vec![20.0, -10.0, 0.0, 15.0, -5.0],
+                    colors: Vec::new(),
+                },
+            ),
+            fx(
+                "balance",
+                EvaluatedEffectType::Stock {
+                    plugin: StockPlugin::ColorBalance,
+                    params: vec![12.0, -8.0, 5.0, -6.0, 10.0, -4.0, 8.0, -12.0, 6.0],
+                    colors: Vec::new(),
+                },
+            ),
+            fx(
+                "wheels",
+                EvaluatedEffectType::Stock {
+                    plugin: StockPlugin::ColorWheels,
+                    params: vec![10.0, -5.0, 8.0],
+                    colors: Vec::new(),
+                },
+            ),
+            fx(
+                "leak",
+                EvaluatedEffectType::Stock {
+                    plugin: StockPlugin::LightLeak,
+                    params: vec![40.0, -20.0, 15.0],
+                    colors: Vec::new(),
+                },
+            ),
         ];
         let worst = gpu_parity_worst(&gpu_parity_base(), &effects);
         // Eight passes × u8 inter-pass rounding, steepened by key-ramp
         // slopes (luma/diffkey singles already reach ≈0.018): the per-pass
         // rounding invariant holds, the batch bar covers the cascade.
-        assert!(worst < 0.03, "GPU point batch must match CPU within cascade rounding: {worst}");
+        assert!(
+            worst < 0.03,
+            "GPU point batch must match CPU within cascade rounding: {worst}"
+        );
     }
 
     #[test]
@@ -4033,27 +5146,37 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         let effects = vec![
-            fx("displace", EvaluatedEffectType::DisplacementMap {
-                max_horizontal: 6.0,
-                max_vertical: -5.0,
-                source_mode: 0.0,
-                channel_h: 4.0,
-                channel_v: 4.0,
-                map_scale: 1.0,
-                wrap: 0.0,
-                evolution: 0.0,
-            }),
+            fx(
+                "displace",
+                EvaluatedEffectType::DisplacementMap {
+                    max_horizontal: 6.0,
+                    max_vertical: -5.0,
+                    source_mode: 0.0,
+                    channel_h: 4.0,
+                    channel_v: 4.0,
+                    map_scale: 1.0,
+                    wrap: 0.0,
+                    evolution: 0.0,
+                },
+            ),
             // Identity pins: wave part only, mesh path stays CPU.
-            fx("warp", EvaluatedEffectType::Warp {
-                amount: 30.0,
-                scale: 1.0,
-                cols: 4.0,
-                rows: 4.0,
-                pins: Vec::new(),
-            }),
+            fx(
+                "warp",
+                EvaluatedEffectType::Warp {
+                    amount: 30.0,
+                    scale: 1.0,
+                    cols: 4.0,
+                    rows: 4.0,
+                    pins: Vec::new(),
+                },
+            ),
             stock(StockPlugin::Wave, vec![12.0, 64.0, 90.0]),
             stock(StockPlugin::Ripple, vec![10.0, 48.0]),
             stock(StockPlugin::Twirl, vec![120.0, 40.0]),
@@ -4067,7 +5190,10 @@ mod tests {
             stock(StockPlugin::Mosaic, vec![12.0, 6.0]),
         ];
         let worst = gpu_parity_worst(&gpu_parity_base(), &effects);
-        assert!(worst < 0.02, "GPU resample batch must match CPU within u8 rounding: {worst}");
+        assert!(
+            worst < 0.02,
+            "GPU resample batch must match CPU within u8 rounding: {worst}"
+        );
     }
 
     #[test]
@@ -4086,11 +5212,18 @@ mod tests {
         // Unsharp chain (radius within the compute apron). Bloom stays out:
         // it is chain-identity on both paths (spatial bloom owns the look
         // at the raster stage via apply_bloom/bloom_buffer).
-        let effects = vec![
-            fx("sharpen", EvaluatedEffectType::Sharpen { amount: 80.0, radius: 2.0 }),
-        ];
+        let effects = vec![fx(
+            "sharpen",
+            EvaluatedEffectType::Sharpen {
+                amount: 80.0,
+                radius: 2.0,
+            },
+        )];
         let worst = gpu_parity_worst(&gpu_parity_base(), &effects);
-        assert!(worst < 0.03, "GPU merge batch must match CPU within cascade rounding: {worst}");
+        assert!(
+            worst < 0.03,
+            "GPU merge batch must match CPU within cascade rounding: {worst}"
+        );
 
         // Full spatial bloom stage (bright-pass + blur + screen).
         let mut cpu = gpu_parity_base();
@@ -4104,7 +5237,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 0.03, "GPU spatial bloom must match CPU within rounding: {worst}");
+        assert!(
+            worst < 0.03,
+            "GPU spatial bloom must match CPU within rounding: {worst}"
+        );
     }
 
     #[test]
@@ -4118,7 +5254,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         let effects = vec![
             stock(StockPlugin::ChromaticAberration, vec![8.0, 0.0]),
@@ -4132,17 +5272,26 @@ mod tests {
             // asserted singly below within their own bars.
         ];
         let worst = gpu_parity_worst(&gpu_parity_base(), &effects);
-        assert!(worst < 0.02, "GPU stylize batch must match CPU within u8 rounding: {worst}");
+        assert!(
+            worst < 0.02,
+            "GPU stylize batch must match CPU within u8 rounding: {worst}"
+        );
         for (plugin, params) in [
             (StockPlugin::EdgeDetect, vec![20.0, 0.0]),
             (StockPlugin::Cartoon, vec![4.0, 50.0]),
         ] {
             let single = vec![stock(plugin, params)];
             let w = gpu_parity_worst(&gpu_parity_base(), &single);
-            assert!(w < 0.02, "GPU {plugin:?} must match CPU within u8 rounding: {w}");
+            assert!(
+                w < 0.02,
+                "GPU {plugin:?} must match CPU within u8 rounding: {w}"
+            );
         }
         // Card 3D: true projective divide both sides (shared plan).
-        let single = vec![stock(StockPlugin::Card3d, vec![15.0, 0.0, 300.0, 50.0, 50.0, 1.0])];
+        let single = vec![stock(
+            StockPlugin::Card3d,
+            vec![15.0, 0.0, 300.0, 50.0, 50.0, 1.0],
+        )];
         let w = gpu_parity_worst(&gpu_parity_base(), &single);
         assert!(w < 0.03, "GPU card 3d must match CPU within rounding: {w}");
     }
@@ -4163,13 +5312,19 @@ mod tests {
         // Oil painting alone (Kuwahara min-variance selection).
         let oil = vec![fx(
             "oil",
-            EvaluatedEffectType::OilPaint { radius: 2.0, amount: 100.0 },
+            EvaluatedEffectType::OilPaint {
+                radius: 2.0,
+                amount: 100.0,
+            },
         )];
         let w = gpu_parity_worst(&gpu_parity_base(), &oil);
         // Min-variance selection flips between near-tied quadrants on
         // u8 noise; the error is bounded by the local mean spread
         // (measured 0.033 at image rims), not a twin bug.
-        assert!(w < 0.04, "GPU oil must match CPU within selection rounding: {w}");
+        assert!(
+            w < 0.04,
+            "GPU oil must match CPU within selection rounding: {w}"
+        );
         // No cel here: tone-band boundaries flip on u8-quantized
         // gradients (0.13 measured), so it stays CPU like halftone. Its
         // CPU kernel is covered by the raster unit tests.
@@ -4186,24 +5341,44 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors: Vec::new() },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors: Vec::new(),
+            },
         };
         // Corner pin through the shared homography plan, reframe zoom +
         // offset, liquify push + twirl: all pixel-space mirrors of the CPU
         // kernels (trig precision only, like the wave batch).
         for (plugin, params) in [
-            (StockPlugin::CornerPin, vec![0.05, 0.02, 0.95, 0.0, 1.0, 1.0, 0.0, 0.98]),
+            (
+                StockPlugin::CornerPin,
+                vec![0.05, 0.02, 0.95, 0.0, 1.0, 1.0, 0.0, 0.98],
+            ),
             (StockPlugin::Reframe, vec![150.0, 10.0, -5.0]),
             (StockPlugin::Liquify, vec![10.0, -10.0, 60.0, 40.0, 30.0]),
         ] {
             let single = vec![stock(plugin, params)];
             let w = gpu_parity_worst(&gpu_parity_base(), &single);
-            assert!(w < 0.03, "GPU {plugin:?} must match CPU within rounding: {w}");
+            assert!(
+                w < 0.03,
+                "GPU {plugin:?} must match CPU within rounding: {w}"
+            );
         }
         // Degenerate quad stays on the exact CPU path (Declined, not wrong).
-        let degenerate = vec![stock(StockPlugin::CornerPin, vec![0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])];
+        let degenerate = vec![stock(
+            StockPlugin::CornerPin,
+            vec![0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+        )];
         let mut cpu = gpu_parity_base();
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         apply_layer_fx(&mut cpu, 64.0, 64.0, &degenerate, &ctx, false);
         let mut gpu = gpu_parity_base();
         apply_layer_fx(&mut gpu, 64.0, 64.0, &degenerate, &ctx, true);
@@ -4213,7 +5388,10 @@ mod tests {
                 worst = worst.max((cc - gg).abs());
             }
         }
-        assert!(worst < 1e-5, "degenerate corner pin must fall back to CPU exactly: {worst}");
+        assert!(
+            worst < 1e-5,
+            "degenerate corner pin must fall back to CPU exactly: {worst}"
+        );
     }
 
     #[test]
@@ -4227,7 +5405,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors,
+            },
         };
         // Stock Long Shadow (march → blur → under) runs 3 u8 stages;
         // the bar covers the cascade like the merge batch.
@@ -4254,10 +5436,20 @@ mod tests {
         ] {
             let single = vec![stock(plugin, params, colors)];
             let w = gpu_parity_worst(&gpu_parity_base(), &single);
-            assert!(w < 0.04, "GPU {plugin:?} must match CPU within cascade rounding: {w}");
+            assert!(
+                w < 0.04,
+                "GPU {plugin:?} must match CPU within cascade rounding: {w}"
+            );
         }
         // Wide blur radii decline to the exact CPU path (compute apron).
-        let ctx = RasterFx { time_s: 0.0, frame: 0, res_w: 64.0, res_h: 64.0, duration_s: 0.0, playing: false };
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         for (plugin, params) in [(
             StockPlugin::LongShadow,
             vec![135.0, 40.0, 24.0, 60.0, 85.0, 24.0, 0.0, 0.0, 100.0, 1.0],
@@ -4273,11 +5465,14 @@ mod tests {
                     worst = worst.max((cc - gg).abs());
                 }
             }
-            assert!(worst < 1e-5, "{plugin:?} wide radius must fall back to CPU exactly: {worst}");
+            assert!(
+                worst < 1e-5,
+                "{plugin:?} wide radius must fall back to CPU exactly: {worst}"
+            );
         }
     }
 
-        #[test]
+    #[test]
     fn gpu_light_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
         if !crate::raster::buffer::gpu_accelerated() {
@@ -4288,7 +5483,11 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors,
+            },
         };
         // Analytic/additive light effects: single-pass float throughout,
         // magnitude-proportional composites, smooth masks — u8 rounding
@@ -4299,58 +5498,78 @@ mod tests {
             (StockPlugin::Streaks, vec![60.0, 80.0, 0.0], Vec::new()),
             (
                 StockPlugin::LightRays,
-                vec![50.0, 80.0, 90.0, 55.0, 12.0, 60.0, 96.0, 80.0, 24.0, 1.0, 0.0, 80.0],
+                vec![
+                    50.0, 80.0, 90.0, 55.0, 12.0, 60.0, 96.0, 80.0, 24.0, 1.0, 0.0, 80.0,
+                ],
                 tint.clone(),
             ),
             (
                 StockPlugin::LightRays,
-                vec![70.0, 120.0, 45.0, 40.0, 20.0, 70.0, 90.0, 100.0, 32.0, 1.0, 1.0, 90.0],
+                vec![
+                    70.0, 120.0, 45.0, 40.0, 20.0, 70.0, 90.0, 100.0, 32.0, 1.0, 1.0, 90.0,
+                ],
                 tint.clone(),
             ),
             (
                 StockPlugin::GodRays,
-                vec![50.0, 60.0, 96.0, 50.0, 35.0, 55.0, 12.0, 40.0, 80.0, 32.0, 1.0, 30.0],
+                vec![
+                    50.0, 60.0, 96.0, 50.0, 35.0, 55.0, 12.0, 40.0, 80.0, 32.0, 1.0, 30.0,
+                ],
                 tint.clone(),
             ),
             (
                 StockPlugin::LensFlare,
-                vec![60.0, 30.0, 4.0, 50.0, 50.0, 60.0, 55.0, 40.0, 45.0, 1.5, 0.0, 0.0],
+                vec![
+                    60.0, 30.0, 4.0, 50.0, 50.0, 60.0, 55.0, 40.0, 45.0, 1.5, 0.0, 0.0,
+                ],
                 tint.clone(),
             ),
             // Hotspot only (no ghosts/halo/streak): isolates the hot
             // spot + gate + tint path.
             (
                 StockPlugin::LensFlare,
-                vec![80.0, 50.0, 0.0, 50.0, 50.0, 0.0, 55.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                vec![
+                    80.0, 50.0, 0.0, 50.0, 50.0, 0.0, 55.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                ],
                 tint.clone(),
             ),
             // Halo only (no ghosts, no streak): isolates the halo ring.
             (
                 StockPlugin::LensFlare,
-                vec![80.0, 50.0, 0.0, 50.0, 50.0, 0.0, 55.0, 60.0, 70.0, 0.0, 0.0, 0.0],
+                vec![
+                    80.0, 50.0, 0.0, 50.0, 50.0, 0.0, 55.0, 60.0, 70.0, 0.0, 0.0, 0.0,
+                ],
                 tint.clone(),
             ),
             // Threshold 0 forces the heat gate fully open on both paths,
             // isolating ghost/halo/streak geometry from gate sampling.
             (
                 StockPlugin::LensFlare,
-                vec![80.0, 50.0, 6.0, 30.0, 70.0, 0.0, 60.0, 50.0, 60.0, 2.0, 0.0, 0.0],
+                vec![
+                    80.0, 50.0, 6.0, 30.0, 70.0, 0.0, 60.0, 50.0, 60.0, 2.0, 0.0, 0.0,
+                ],
                 tint.clone(),
             ),
             (
                 StockPlugin::LensFlare,
-                vec![80.0, 50.0, 6.0, 30.0, 70.0, 45.0, 60.0, 50.0, 60.0, 2.0, 60.0, 40.0],
+                vec![
+                    80.0, 50.0, 6.0, 30.0, 70.0, 45.0, 60.0, 50.0, 60.0, 2.0, 60.0, 40.0,
+                ],
                 tint.clone(),
             ),
         ] {
             let single = vec![stock(plugin, params, colors)];
             let w = gpu_parity_worst(&gpu_parity_base(), &single);
-            assert!(w < 0.04, "GPU {plugin:?} must match CPU within cascade rounding: {w}");
+            assert!(
+                w < 0.04,
+                "GPU {plugin:?} must match CPU within cascade rounding: {w}"
+            );
         }
     }
 
     #[test]
-    fn gpu_generator_batch_matches_cpu_within_tolerance() {        use compositor::{EvaluatedEffect, EvaluatedEffectType};
+    fn gpu_generator_batch_matches_cpu_within_tolerance() {
+        use compositor::{EvaluatedEffect, EvaluatedEffectType};
         if !crate::raster::buffer::gpu_accelerated() {
             return;
         }
@@ -4359,21 +5578,48 @@ mod tests {
             id: format!("fx_{plugin:?}"),
             name: format!("{plugin:?}"),
             enabled: true,
-            effect_type: EvaluatedEffectType::Stock { plugin, params, colors },
+            effect_type: EvaluatedEffectType::Stock {
+                plugin,
+                params,
+                colors,
+            },
         };
         // Generators overwrite the buffer (order-independent), so assert
         // each singly; this also exercises uniform color slots with
         // explicit colors instead of descriptor defaults.
         for (plugin, params, colors) in [
-            (StockPlugin::Solid, vec![80.0], vec![Color::rgba(0.2, 0.5, 0.9, 1.0)]),
-            (StockPlugin::GridGen, vec![16.0, 2.0, 90.0], vec![Color::rgba(1.0, 0.8, 0.2, 1.0)]),
-            (StockPlugin::Shapes, vec![0.0, 50.0, 20.0, 100.0], vec![Color::rgba(0.3, 0.9, 0.4, 1.0)]),
-            (StockPlugin::Shapes, vec![1.0, 60.0, 0.0, 100.0], vec![Color::rgba(0.9, 0.2, 0.2, 1.0)]),
-            (StockPlugin::Shapes, vec![2.0, 70.0, 30.0, 100.0], vec![Color::rgba(0.9, 0.9, 0.2, 1.0)]),
+            (
+                StockPlugin::Solid,
+                vec![80.0],
+                vec![Color::rgba(0.2, 0.5, 0.9, 1.0)],
+            ),
+            (
+                StockPlugin::GridGen,
+                vec![16.0, 2.0, 90.0],
+                vec![Color::rgba(1.0, 0.8, 0.2, 1.0)],
+            ),
+            (
+                StockPlugin::Shapes,
+                vec![0.0, 50.0, 20.0, 100.0],
+                vec![Color::rgba(0.3, 0.9, 0.4, 1.0)],
+            ),
+            (
+                StockPlugin::Shapes,
+                vec![1.0, 60.0, 0.0, 100.0],
+                vec![Color::rgba(0.9, 0.2, 0.2, 1.0)],
+            ),
+            (
+                StockPlugin::Shapes,
+                vec![2.0, 70.0, 30.0, 100.0],
+                vec![Color::rgba(0.9, 0.9, 0.2, 1.0)],
+            ),
         ] {
             let single = vec![gen(plugin, params, colors)];
             let w = gpu_parity_worst(&gpu_parity_base(), &single);
-            assert!(w < 0.02, "GPU {plugin:?} must match CPU within u8 rounding: {w}");
+            assert!(
+                w < 0.02,
+                "GPU {plugin:?} must match CPU within u8 rounding: {w}"
+            );
         }
     }
 }

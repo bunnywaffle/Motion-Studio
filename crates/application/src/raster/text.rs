@@ -1,8 +1,8 @@
-use project::TextAlign;
-use super::affine::{Aff, aff_mul};
+use super::affine::{aff_mul, Aff};
 use super::buffer::FloatBuf;
 use super::layer::blit_affine;
 use super::pixel::{gradient_axis, sample_fill_gradient, GradientAxis, Px};
+use project::TextAlign;
 use project::{BlendMode, FillGradient, Path};
 use std::sync::{Mutex, OnceLock};
 
@@ -93,7 +93,11 @@ impl StrokeLayout {
         };
         outer = (outer + offset).max(0.0);
         inner = (inner - offset).max(0.0);
-        Self { outer, inner, fill_over }
+        Self {
+            outer,
+            inner,
+            fill_over,
+        }
     }
 
     /// Any band worth rasterizing (matches the old `round(w) >= 1` gate).
@@ -143,16 +147,38 @@ fn paint_stroke_bands(
 /// used ink bounds (for centering inside the estimate box).
 pub fn raster_text(spec: &TextSpec) -> (FloatBuf, (f32, f32, f32, f32)) {
     use cosmic_text::{Align, Attrs, Family, LetterSpacing, Metrics, Shaping, Style, Weight};
-    let content = if spec.all_caps { spec.text.to_uppercase() } else { spec.text.to_string() };
+    let content = if spec.all_caps {
+        spec.text.to_uppercase()
+    } else {
+        spec.text.to_string()
+    };
     let size = spec.size.max(4.0);
-    let leading = if spec.leading > 0.0 { spec.leading } else { size * 1.2 };
-    let wrap_w = if spec.box_w > 0.0 { Some(spec.box_w) } else { None };
+    let leading = if spec.leading > 0.0 {
+        spec.leading
+    } else {
+        size * 1.2
+    };
+    let wrap_w = if spec.box_w > 0.0 {
+        Some(spec.box_w)
+    } else {
+        None
+    };
     // Wide scratch buffer; cropped to ink afterwards. Grown on every side
     // by the stroke reach so wide outlines never clip at the buffer edge.
-    let layout = StrokeLayout::new(spec.stroke_w, spec.stroke_offset, spec.stroke_pos, spec.stroke_fill_over);
+    let layout = StrokeLayout::new(
+        spec.stroke_w,
+        spec.stroke_offset,
+        spec.stroke_pos,
+        spec.stroke_fill_over,
+    );
     let spad = layout.extent().ceil().max(0.0);
-    let scratch_w = wrap_w.unwrap_or((content.chars().count().max(1) as f32 * size * 0.75 + 40.0).max(64.0)) + spad * 2.0;
-    let scratch_h = (leading * (content.lines().count().max(1) as f32 + 1.0)).max(leading * 2.0).max(64.0) + spad * 2.0;
+    let scratch_w = wrap_w
+        .unwrap_or((content.chars().count().max(1) as f32 * size * 0.75 + 40.0).max(64.0))
+        + spad * 2.0;
+    let scratch_h = (leading * (content.lines().count().max(1) as f32 + 1.0))
+        .max(leading * 2.0)
+        .max(64.0)
+        + spad * 2.0;
     let mut buf = FloatBuf::clear(scratch_w.ceil() as u32, scratch_h.ceil() as u32);
 
     let mut fs = font_system();
@@ -192,14 +218,22 @@ pub fn raster_text(spec: &TextSpec) -> (FloatBuf, (f32, f32, f32, f32)) {
                 SwashContent::Mask => (img.placement.width, img.placement.height, img.data.clone()),
                 SwashContent::Color => {
                     // Color emoji: blit straight (premultiplied-ish) with fill alpha.
-                    blit_color_glyph(&mut buf, physical.x + spad as i32, physical.y + spad as i32, img, spec.fill.a);
+                    blit_color_glyph(
+                        &mut buf,
+                        physical.x + spad as i32,
+                        physical.y + spad as i32,
+                        img,
+                        spec.fill.a,
+                    );
                     continue;
                 }
                 SwashContent::SubpixelMask => {
                     // Treat subpixel coverage as luminance mask.
                     let lum: Vec<u8> = img
                         .data
-                        .as_chunks::<4>().0.iter()
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
                         .map(|p| ((p[0] as u32 + p[1] as u32 + p[2] as u32) / 3) as u8)
                         .collect();
                     (img.placement.width, img.placement.height, lum)
@@ -227,8 +261,18 @@ pub fn raster_text(spec: &TextSpec) -> (FloatBuf, (f32, f32, f32, f32)) {
     if let Some((strength, _soft)) = spec.bevel {
         if strength > 0.5 {
             let k = (strength / 100.0 * 0.8).clamp(0.0, 0.9);
-            let dark = Px { r: 0.0, g: 0.0, b: 0.0, a: k * 0.9 };
-            let light = Px { r: k * 0.9, g: k * 0.9, b: k * 0.9, a: k * 0.9 };
+            let dark = Px {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: k * 0.9,
+            };
+            let light = Px {
+                r: k * 0.9,
+                g: k * 0.9,
+                b: k * 0.9,
+                a: k * 0.9,
+            };
             for g in &glyphs {
                 draw_mask(&mut buf, g, -1, -1, dark);
                 draw_mask(&mut buf, g, 1, 1, light);
@@ -267,7 +311,12 @@ pub fn raster_text(spec: &TextSpec) -> (FloatBuf, (f32, f32, f32, f32)) {
         draw_fill(&mut buf);
     }
     if layout.active() {
-        let white = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+        let white = Px {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: 1.0,
+        };
         let mut alpha = FloatBuf::clear(buf.w, buf.h);
         for g in &glyphs {
             draw_mask(&mut alpha, g, 0, 0, white);
@@ -282,14 +331,18 @@ pub fn raster_text(spec: &TextSpec) -> (FloatBuf, (f32, f32, f32, f32)) {
         let eroded = (layout.inner >= 0.5).then(|| {
             super::mask::box_extremum(&flat, buf.w, buf.h, layout.inner.clamp(1.0, 128.0), false)
         });
-        paint_stroke_bands(&mut buf, &flat, grown.as_deref(), eroded.as_deref(), |x, y| {
-            match (&spec.stroke_gradient, stroke_axis) {
+        paint_stroke_bands(
+            &mut buf,
+            &flat,
+            grown.as_deref(),
+            eroded.as_deref(),
+            |x, y| match (&spec.stroke_gradient, stroke_axis) {
                 (Some(grad), Some(axis)) => {
                     Px::from_color(sample_fill_gradient(grad, x + 0.5, y + 0.5, axis))
                 }
                 _ => spec.stroke_col,
-            }
-        });
+            },
+        );
     }
     if layout.fill_over {
         draw_fill(&mut buf);
@@ -394,7 +447,11 @@ fn blit_color_glyph(buf: &mut FloatBuf, x: i32, y: i32, img: &cosmic_text::Swash
             let dst = buf.get(x + img.placement.left + column, y - img.placement.top + row);
             let mut out = dst;
             out.over(p);
-            buf.put(x + img.placement.left + column, y - img.placement.top + row, out);
+            buf.put(
+                x + img.placement.left + column,
+                y - img.placement.top + row,
+                out,
+            );
         }
     }
 }
@@ -409,12 +466,20 @@ pub fn raster_text_on_path(
     path: &Path,
 ) -> (FloatBuf, (f32, f32, f32, f32), (f32, f32)) {
     use cosmic_text::{Align, Attrs, Family, LetterSpacing, Metrics, Shaping, Style, Weight};
-    let content = if spec.all_caps { spec.text.to_uppercase() } else { spec.text.to_string() };
+    let content = if spec.all_caps {
+        spec.text.to_uppercase()
+    } else {
+        spec.text.to_string()
+    };
     if content.is_empty() {
         return (FloatBuf::clear(8, 8), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0));
     }
     let size = spec.size.max(4.0);
-    let leading = if spec.leading > 0.0 { spec.leading } else { size * 1.2 };
+    let leading = if spec.leading > 0.0 {
+        spec.leading
+    } else {
+        size * 1.2
+    };
     let mut fs = font_system();
     let metrics = Metrics::new(size, leading);
     let mut buffer = cosmic_text::Buffer::new(&mut fs, metrics);
@@ -475,7 +540,10 @@ pub fn raster_text_on_path(
                             y: physical.y - img.placement.top,
                             w: img.placement.width,
                             h: img.placement.height,
-                            data: vec![255u8; (img.placement.width * img.placement.height) as usize],
+                            data: vec![
+                                255u8;
+                                (img.placement.width * img.placement.height) as usize
+                            ],
                         },
                         pen,
                     });
@@ -489,8 +557,15 @@ pub fn raster_text_on_path(
     }
     // Output sized to the path bounds + glyph padding, expanded to include
     // the local origin so pixel (0,0) is layer-local (0,0) — no centering.
-    let (pmin, pmax) = path.bounds().unwrap_or((project::Vec2::ZERO, project::Vec2::new(64.0, 64.0)));
-    let layout = StrokeLayout::new(spec.stroke_w, spec.stroke_offset, spec.stroke_pos, spec.stroke_fill_over);
+    let (pmin, pmax) = path
+        .bounds()
+        .unwrap_or((project::Vec2::ZERO, project::Vec2::new(64.0, 64.0)));
+    let layout = StrokeLayout::new(
+        spec.stroke_w,
+        spec.stroke_offset,
+        spec.stroke_pos,
+        spec.stroke_fill_over,
+    );
     let pad = size * 1.5 + 8.0 + layout.extent();
     let (mut ox, mut oy) = (pmin.x - pad, pmin.y - pad);
     let (mut x1, mut y1) = (pmax.x + pad, pmax.y + pad);
@@ -538,18 +613,51 @@ pub fn raster_text_on_path(
         let mut tmp = FloatBuf::clear(gw as u32, gh as u32);
         let gx = spad;
         let gy = spad;
-        let shifted = GlyphMask { x: gx, y: gy, w: p.mask.w, h: p.mask.h, data: p.mask.data.clone() };
+        let shifted = GlyphMask {
+            x: gx,
+            y: gy,
+            w: p.mask.w,
+            h: p.mask.h,
+            data: p.mask.data.clone(),
+        };
         if let Some((strength, _)) = spec.bevel {
             if strength > 0.5 {
                 let k = (strength / 100.0 * 0.8).clamp(0.0, 0.9);
-                draw_mask(&mut tmp, &shifted, -1, -1, Px { r: 0.0, g: 0.0, b: 0.0, a: k * 0.9 });
-                draw_mask(&mut tmp, &shifted, 1, 1, Px { r: k * 0.9, g: k * 0.9, b: k * 0.9, a: k * 0.9 });
+                draw_mask(
+                    &mut tmp,
+                    &shifted,
+                    -1,
+                    -1,
+                    Px {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: k * 0.9,
+                    },
+                );
+                draw_mask(
+                    &mut tmp,
+                    &shifted,
+                    1,
+                    1,
+                    Px {
+                        r: k * 0.9,
+                        g: k * 0.9,
+                        b: k * 0.9,
+                        a: k * 0.9,
+                    },
+                );
             }
         }
         if layout.active() {
             // Dilation outline in the temp buffer (same as straight text:
             // exact width, no gaps or detachment).
-            let white = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            let white = Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            };
             let mut alpha = FloatBuf::clear(tmp.w, tmp.h);
             draw_mask(&mut alpha, &shifted, 0, 0, white);
             if spec.weight >= 700 {
@@ -560,7 +668,13 @@ pub fn raster_text_on_path(
                 super::mask::box_extremum(&flat, tmp.w, tmp.h, layout.outer.clamp(1.0, 128.0), true)
             });
             let eroded = (layout.inner >= 0.5).then(|| {
-                super::mask::box_extremum(&flat, tmp.w, tmp.h, layout.inner.clamp(1.0, 128.0), false)
+                super::mask::box_extremum(
+                    &flat,
+                    tmp.w,
+                    tmp.h,
+                    layout.inner.clamp(1.0, 128.0),
+                    false,
+                )
             });
             if !layout.fill_over {
                 draw_mask(&mut tmp, &shifted, 0, 0, glyph_fill);
@@ -568,7 +682,13 @@ pub fn raster_text_on_path(
                     draw_mask(&mut tmp, &shifted, 1, 0, glyph_fill);
                 }
             }
-            paint_stroke_bands(&mut tmp, &flat, grown.as_deref(), eroded.as_deref(), |_, _| glyph_stroke);
+            paint_stroke_bands(
+                &mut tmp,
+                &flat,
+                grown.as_deref(),
+                eroded.as_deref(),
+                |_, _| glyph_stroke,
+            );
             if layout.fill_over {
                 draw_mask(&mut tmp, &shifted, 0, 0, glyph_fill);
                 if spec.weight >= 700 {
@@ -585,9 +705,30 @@ pub fn raster_text_on_path(
         let (cx, cy) = (gw as f32 * 0.5, gh as f32 * 0.5);
         let rad = angle.to_radians();
         let (sn, cs) = (rad.sin(), rad.cos());
-        let rot = Aff { a: cs, b: sn, c: -sn, d: cs, tx: 0.0, ty: 0.0 };
-        let to_dst = Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: anchor.x - ox, ty: anchor.y - oy };
-        let from_src = Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: -cx, ty: -cy };
+        let rot = Aff {
+            a: cs,
+            b: sn,
+            c: -sn,
+            d: cs,
+            tx: 0.0,
+            ty: 0.0,
+        };
+        let to_dst = Aff {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: anchor.x - ox,
+            ty: anchor.y - oy,
+        };
+        let from_src = Aff {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: -cx,
+            ty: -cy,
+        };
         let map = aff_mul(to_dst, aff_mul(rot, from_src));
         blit_affine(&mut buf, &tmp, map, 1.0, BlendMode::Normal, None, None);
     }
@@ -610,7 +751,11 @@ pub fn raster_text_on_path(
         return (buf, (0.0, 0.0, 0.0, 0.0), (ox, oy));
     }
     // Bounds back in layer-local coords (remove the output offset).
-    (buf, (min_x + ox, min_y + oy, max_x + ox, max_y + oy), (ox, oy))
+    (
+        buf,
+        (min_x + ox, min_y + oy, max_x + ox, max_y + oy),
+        (ox, oy),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -652,15 +797,30 @@ pub fn raster_text_split(
     params: &TextSplitParams,
 ) -> (FloatBuf, (f32, f32, f32, f32)) {
     use cosmic_text::{Align, Attrs, Family, LetterSpacing, Metrics, Shaping, Style, Weight};
-    let content = if spec.all_caps { spec.text.to_uppercase() } else { spec.text.to_string() };
+    let content = if spec.all_caps {
+        spec.text.to_uppercase()
+    } else {
+        spec.text.to_string()
+    };
     if content.is_empty() {
         return (FloatBuf::clear(8, 8), (0.0, 0.0, 0.0, 0.0));
     }
     let size = spec.size.max(4.0);
-    let leading = if spec.leading > 0.0 { spec.leading } else { size * 1.2 };
-    let wrap_w = if spec.box_w > 0.0 { Some(spec.box_w) } else { None };
-    let _scratch_w = wrap_w.unwrap_or((content.chars().count().max(1) as f32 * size * 0.75 + 120.0).max(64.0));
-    let scratch_h = (leading * (content.lines().count().max(1) as f32 + 2.0)).max(leading * 3.0).max(64.0);
+    let leading = if spec.leading > 0.0 {
+        spec.leading
+    } else {
+        size * 1.2
+    };
+    let wrap_w = if spec.box_w > 0.0 {
+        Some(spec.box_w)
+    } else {
+        None
+    };
+    let _scratch_w =
+        wrap_w.unwrap_or((content.chars().count().max(1) as f32 * size * 0.75 + 120.0).max(64.0));
+    let scratch_h = (leading * (content.lines().count().max(1) as f32 + 2.0))
+        .max(leading * 3.0)
+        .max(64.0);
 
     let mut fs = font_system();
     let metrics = Metrics::new(size, leading);
@@ -702,9 +862,11 @@ pub fn raster_text_split(
             use cosmic_text::SwashContent;
             let (mw, mh, data) = match &img.content {
                 SwashContent::Mask => (img.placement.width, img.placement.height, img.data.clone()),
-                SwashContent::Color | SwashContent::SubpixelMask => {
-                    (img.placement.width, img.placement.height, vec![255u8; (img.placement.width * img.placement.height) as usize])
-                }
+                SwashContent::Color | SwashContent::SubpixelMask => (
+                    img.placement.width,
+                    img.placement.height,
+                    vec![255u8; (img.placement.width * img.placement.height) as usize],
+                ),
             };
             raw_glyphs.push(RawGlyph {
                 mask: GlyphMask {
@@ -808,13 +970,21 @@ pub fn raster_text_split(
     match params.order {
         project::TextSplitOrder::FromStart => {
             for i in 0..n {
-                let u = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 };
+                let u = if n > 1 {
+                    i as f32 / (n - 1) as f32
+                } else {
+                    0.0
+                };
                 ranks.push(u);
             }
         }
         project::TextSplitOrder::FromEnd => {
             for i in 0..n {
-                let u = if n > 1 { (n - 1 - i) as f32 / (n - 1) as f32 } else { 0.0 };
+                let u = if n > 1 {
+                    (n - 1 - i) as f32 / (n - 1) as f32
+                } else {
+                    0.0
+                };
                 ranks.push(u);
             }
         }
@@ -823,13 +993,19 @@ pub fn raster_text_split(
             let mut perm: Vec<usize> = (0..n).collect();
             let mut state = (params.random_seed as u64).wrapping_add(1);
             for i in (1..n).rev() {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 let j = (state >> 33) as usize % (i + 1);
                 perm.swap(i, j);
             }
             ranks.resize(n, 0.0);
             for (rank_idx, &orig_idx) in perm.iter().enumerate() {
-                ranks[orig_idx] = if n > 1 { rank_idx as f32 / (n - 1) as f32 } else { 0.0 };
+                ranks[orig_idx] = if n > 1 {
+                    rank_idx as f32 / (n - 1) as f32
+                } else {
+                    0.0
+                };
             }
         }
     }
@@ -849,9 +1025,16 @@ pub fn raster_text_split(
         total_max_y = total_max_y.max(t.bounds.3);
     }
 
-    let layout_split = StrokeLayout::new(spec.stroke_w, spec.stroke_offset, spec.stroke_pos, spec.stroke_fill_over);
-    let pad_w = (params.offset_position.x.abs() + size * 2.0 + 80.0 + layout_split.extent()).max(64.0);
-    let pad_h = (params.offset_position.y.abs() + size * 2.0 + 80.0 + layout_split.extent()).max(64.0);
+    let layout_split = StrokeLayout::new(
+        spec.stroke_w,
+        spec.stroke_offset,
+        spec.stroke_pos,
+        spec.stroke_fill_over,
+    );
+    let pad_w =
+        (params.offset_position.x.abs() + size * 2.0 + 80.0 + layout_split.extent()).max(64.0);
+    let pad_h =
+        (params.offset_position.y.abs() + size * 2.0 + 80.0 + layout_split.extent()).max(64.0);
     let out_ox = total_min_x - pad_w;
     let out_oy = total_min_y - pad_h;
     let out_w = ((total_max_x - total_min_x) + pad_w * 2.0).ceil().max(32.0) as u32;
@@ -859,8 +1042,14 @@ pub fn raster_text_split(
 
     let mut buf = FloatBuf::clear(out_w, out_h);
 
-    let fill_axis = spec.fill_gradient.as_ref().map(|g| gradient_axis(out_w as f32, out_h as f32, g.angle));
-    let stroke_axis = spec.stroke_gradient.as_ref().map(|g| gradient_axis(out_w as f32, out_h as f32, g.angle));
+    let fill_axis = spec
+        .fill_gradient
+        .as_ref()
+        .map(|g| gradient_axis(out_w as f32, out_h as f32, g.angle));
+    let stroke_axis = spec
+        .stroke_gradient
+        .as_ref()
+        .map(|g| gradient_axis(out_w as f32, out_h as f32, g.angle));
 
     for (i, token) in tokens.iter().enumerate() {
         let u = ranks[i];
@@ -908,17 +1097,49 @@ pub fn raster_text_split(
             if let Some((strength, _)) = spec.bevel {
                 if strength > 0.5 {
                     let k = (strength / 100.0 * 0.8).clamp(0.0, 0.9);
-                    draw_mask(&mut tmp, &shifted, -1, -1, Px { r: 0.0, g: 0.0, b: 0.0, a: k * 0.9 });
-                    draw_mask(&mut tmp, &shifted, 1, 1, Px { r: k * 0.9, g: k * 0.9, b: k * 0.9, a: k * 0.9 });
+                    draw_mask(
+                        &mut tmp,
+                        &shifted,
+                        -1,
+                        -1,
+                        Px {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: k * 0.9,
+                        },
+                    );
+                    draw_mask(
+                        &mut tmp,
+                        &shifted,
+                        1,
+                        1,
+                        Px {
+                            r: k * 0.9,
+                            g: k * 0.9,
+                            b: k * 0.9,
+                            a: k * 0.9,
+                        },
+                    );
                 }
             }
 
             if layout_split.active() {
                 let fill_col = match (&spec.fill_gradient, fill_axis) {
-                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(grad, token.center.0 - out_ox, token.center.1 - out_oy, axis)),
+                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(
+                        grad,
+                        token.center.0 - out_ox,
+                        token.center.1 - out_oy,
+                        axis,
+                    )),
                     _ => spec.fill,
                 };
-                let white = Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+                let white = Px {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                };
                 let mut a_buf = FloatBuf::clear(tmp.w, tmp.h);
                 draw_mask(&mut a_buf, &shifted, 0, 0, white);
                 if spec.weight >= 700 {
@@ -926,10 +1147,22 @@ pub fn raster_text_split(
                 }
                 let flat: Vec<f32> = a_buf.px.iter().map(|p| p.a).collect();
                 let grown = (layout_split.outer >= 0.5).then(|| {
-                    super::mask::box_extremum(&flat, tmp.w, tmp.h, layout_split.outer.clamp(1.0, 128.0), true)
+                    super::mask::box_extremum(
+                        &flat,
+                        tmp.w,
+                        tmp.h,
+                        layout_split.outer.clamp(1.0, 128.0),
+                        true,
+                    )
                 });
                 let eroded = (layout_split.inner >= 0.5).then(|| {
-                    super::mask::box_extremum(&flat, tmp.w, tmp.h, layout_split.inner.clamp(1.0, 128.0), false)
+                    super::mask::box_extremum(
+                        &flat,
+                        tmp.w,
+                        tmp.h,
+                        layout_split.inner.clamp(1.0, 128.0),
+                        false,
+                    )
                 });
                 if !layout_split.fill_over {
                     draw_mask(&mut tmp, &shifted, 0, 0, fill_col);
@@ -938,10 +1171,21 @@ pub fn raster_text_split(
                     }
                 }
                 let tcol = match (&spec.stroke_gradient, stroke_axis) {
-                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(grad, token.center.0 - out_ox, token.center.1 - out_oy, axis)),
+                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(
+                        grad,
+                        token.center.0 - out_ox,
+                        token.center.1 - out_oy,
+                        axis,
+                    )),
                     _ => spec.stroke_col,
                 };
-                paint_stroke_bands(&mut tmp, &flat, grown.as_deref(), eroded.as_deref(), |_, _| tcol);
+                paint_stroke_bands(
+                    &mut tmp,
+                    &flat,
+                    grown.as_deref(),
+                    eroded.as_deref(),
+                    |_, _| tcol,
+                );
                 if layout_split.fill_over {
                     draw_mask(&mut tmp, &shifted, 0, 0, fill_col);
                     if spec.weight >= 700 {
@@ -950,7 +1194,12 @@ pub fn raster_text_split(
                 }
             } else {
                 let fill_col = match (&spec.fill_gradient, fill_axis) {
-                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(grad, token.center.0 - out_ox, token.center.1 - out_oy, axis)),
+                    (Some(grad), Some(axis)) => Px::from_color(sample_fill_gradient(
+                        grad,
+                        token.center.0 - out_ox,
+                        token.center.1 - out_oy,
+                        axis,
+                    )),
                     _ => spec.fill,
                 };
                 draw_mask(&mut tmp, &shifted, 0, 0, fill_col);
@@ -969,12 +1218,41 @@ pub fn raster_text_split(
 
         let rad = delta_rot.to_radians();
         let (sn, cs) = (rad.sin(), rad.cos());
-        let rot = Aff { a: cs, b: sn, c: -sn, d: cs, tx: 0.0, ty: 0.0 };
-        let to_dst = Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: dst_pivot_x, ty: dst_pivot_y };
-        let from_src = Aff { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: -src_pivot_x, ty: -src_pivot_y };
+        let rot = Aff {
+            a: cs,
+            b: sn,
+            c: -sn,
+            d: cs,
+            tx: 0.0,
+            ty: 0.0,
+        };
+        let to_dst = Aff {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: dst_pivot_x,
+            ty: dst_pivot_y,
+        };
+        let from_src = Aff {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: -src_pivot_x,
+            ty: -src_pivot_y,
+        };
         let map = aff_mul(to_dst, aff_mul(rot, from_src));
 
-        blit_affine(&mut buf, &tmp, map, alpha_factor, BlendMode::Normal, None, None);
+        blit_affine(
+            &mut buf,
+            &tmp,
+            map,
+            alpha_factor,
+            BlendMode::Normal,
+            None,
+            None,
+        );
     }
 
     // Compute ink bounds
@@ -1024,7 +1302,12 @@ mod tests {
             text: "HELLO WORLD",
             family: "Arial",
             size: 32.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 400,
             italic: false,
@@ -1033,7 +1316,12 @@ mod tests {
             align: TextAlign::Left,
             all_caps: false,
             stroke_w: 0.0,
-            stroke_col: Px { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+            stroke_col: Px {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            },
             stroke_gradient: None,
             stroke_pos: StrokePos::Outside,
             stroke_fill_over: true,
@@ -1066,7 +1354,12 @@ mod tests {
             text: "HELLO WORLD",
             family: "Arial",
             size: 32.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 400,
             italic: false,
@@ -1075,7 +1368,12 @@ mod tests {
             align: TextAlign::Left,
             all_caps: false,
             stroke_w: 0.0,
-            stroke_col: Px { r: 0.0, g: 0.0, b: 0.0, a: 0.0 },
+            stroke_col: Px {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            },
             stroke_gradient: None,
             stroke_pos: StrokePos::Outside,
             stroke_fill_over: true,
@@ -1119,7 +1417,12 @@ mod tests {
             text: "H",
             family: "Arial",
             size: 48.0,
-            fill: Px { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+            fill: Px {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 1.0,
+            },
             fill_gradient: None,
             weight: 400,
             italic: false,
@@ -1128,7 +1431,12 @@ mod tests {
             align: TextAlign::Left,
             all_caps: false,
             stroke_w: 10.0,
-            stroke_col: Px { r: 1.0, g: 0.0, b: 0.0, a: 1.0 },
+            stroke_col: Px {
+                r: 1.0,
+                g: 0.0,
+                b: 0.0,
+                a: 1.0,
+            },
             stroke_gradient: None,
             stroke_pos: pos,
             stroke_fill_over: fill_over,
@@ -1152,16 +1460,28 @@ mod tests {
         let base = ink_width(&plain);
         // Outside grows the ink by the full width on each side.
         let outside = ink_width(&stroke_spec(StrokePos::Outside, true, 0.0));
-        assert!((outside - base - 20.0).abs() < 3.0, "outside grows +10/side: {outside} vs {base}");
+        assert!(
+            (outside - base - 20.0).abs() < 3.0,
+            "outside grows +10/side: {outside} vs {base}"
+        );
         // Center grows half the width per side (grows from the edge).
         let center = ink_width(&stroke_spec(StrokePos::Center, false, 0.0));
-        assert!((center - base - 10.0).abs() < 3.0, "center grows +5/side: {center} vs {base}");
+        assert!(
+            (center - base - 10.0).abs() < 3.0,
+            "center grows +5/side: {center} vs {base}"
+        );
         // Inside never grows past the fill ink.
         let inside = ink_width(&stroke_spec(StrokePos::Inside, false, 0.0));
-        assert!((inside - base).abs() < 2.0, "inside stays inside: {inside} vs {base}");
+        assert!(
+            (inside - base).abs() < 2.0,
+            "inside stays inside: {inside} vs {base}"
+        );
         // Offset pushes the whole band outward.
         let pushed = ink_width(&stroke_spec(StrokePos::Outside, true, 6.0));
-        assert!((pushed - base - 32.0).abs() < 3.0, "offset +6 grows +16/side: {pushed} vs {base}");
+        assert!(
+            (pushed - base - 32.0).abs() < 3.0,
+            "offset +6 grows +16/side: {pushed} vs {base}"
+        );
     }
 
     #[test]
@@ -1184,7 +1504,10 @@ mod tests {
                 }
             }
         }
-        assert!(red_edge > 5, "inside stroke must edge the fill in red, got {red_edge}");
+        assert!(
+            red_edge > 5,
+            "inside stroke must edge the fill in red, got {red_edge}"
+        );
         // Fill-only ink must be at least as wide (no outward spill).
         // (Absolute origins differ by the scratch margin; compare widths.)
         let mut plain = stroke_spec(StrokePos::Outside, true, 0.0);

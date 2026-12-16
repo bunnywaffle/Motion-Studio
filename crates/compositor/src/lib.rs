@@ -7,9 +7,9 @@ pub mod transform;
 
 pub use error::SceneGraphError;
 pub use evaluation::{
-    resolve_nested_time, resolve_property_link_value, EvaluatedEffect, EvaluatedEffectType, EvaluatedLayer, EvaluatedMask,
-    EvaluatedStack, FlattenedRenderLayer, LayerStackEvaluator, NestedCompositionEvaluation,
-    RenderPassDescriptor,
+    resolve_nested_time, resolve_property_link_value, EvaluatedEffect, EvaluatedEffectType,
+    EvaluatedLayer, EvaluatedMask, EvaluatedStack, FlattenedRenderLayer, LayerStackEvaluator,
+    NestedCompositionEvaluation, RenderPassDescriptor,
 };
 pub use graph::SceneGraph;
 pub use node::SceneNode;
@@ -41,8 +41,25 @@ mod tests {
         let tc0 = TimeCode::zero(30.0);
         let tc300 = TimeCode::from_frames(300, 30.0);
 
-        let l1 = Layer::solid("l1", "Background Solid", Color::BLACK, 1920, 1080, tc0, tc300);
-        let l2 = Layer::text("l2", "Title Text", "Hello World", "Inter", 64.0, Color::WHITE, tc0, tc300);
+        let l1 = Layer::solid(
+            "l1",
+            "Background Solid",
+            Color::BLACK,
+            1920,
+            1080,
+            tc0,
+            tc300,
+        );
+        let l2 = Layer::text(
+            "l2",
+            "Title Text",
+            "Hello World",
+            "Inter",
+            64.0,
+            Color::WHITE,
+            tc0,
+            tc300,
+        );
         let l3 = Layer::solid("l3", "Accent Solid", Color::RED, 200, 200, tc0, tc300);
 
         comp.add_layer(l1).unwrap();
@@ -93,7 +110,11 @@ mod tests {
         let graph = SceneGraph::from_composition(&comp).expect("Build scene graph");
 
         // Stacking order
-        let stack: Vec<&str> = graph.layer_stack_order().into_iter().map(|n| n.id.as_str()).collect();
+        let stack: Vec<&str> = graph
+            .layer_stack_order()
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(stack, vec!["child2", "root", "child1"]);
 
         // Evaluation order
@@ -304,11 +325,19 @@ mod tests {
         let graph = SceneGraph::from_composition(&comp).expect("Build graph");
 
         // Layer stack order: top -> mid -> btm
-        let stack: Vec<&str> = graph.layer_stack_order().into_iter().map(|n| n.id.as_str()).collect();
+        let stack: Vec<&str> = graph
+            .layer_stack_order()
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(stack, vec!["top", "mid", "btm"]);
 
         // Painter's composite order: btm -> mid -> top (bottom renders first!)
-        let comp_order: Vec<&str> = graph.composite_order().into_iter().map(|n| n.id.as_str()).collect();
+        let comp_order: Vec<&str> = graph
+            .composite_order()
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(comp_order, vec!["btm", "mid", "top"]);
     }
 
@@ -317,13 +346,37 @@ mod tests {
         let mut comp = Composition::hd_1080p_30fps("comp_timed", "Timing Filter", 10.0);
 
         // Layer 1: frames 0..60, visible
-        let l1 = Layer::solid("l1", "L1", Color::RED, 100, 100, TimeCode::from_frames(0, 30.0), TimeCode::from_frames(60, 30.0));
+        let l1 = Layer::solid(
+            "l1",
+            "L1",
+            Color::RED,
+            100,
+            100,
+            TimeCode::from_frames(0, 30.0),
+            TimeCode::from_frames(60, 30.0),
+        );
 
         // Layer 2: frames 30..90, visible
-        let l2 = Layer::solid("l2", "L2", Color::GREEN, 100, 100, TimeCode::from_frames(30, 30.0), TimeCode::from_frames(90, 30.0));
+        let l2 = Layer::solid(
+            "l2",
+            "L2",
+            Color::GREEN,
+            100,
+            100,
+            TimeCode::from_frames(30, 30.0),
+            TimeCode::from_frames(90, 30.0),
+        );
 
         // Layer 3: frames 30..90, HIDDEN (visible = false)
-        let mut l3 = Layer::solid("l3", "L3", Color::BLUE, 100, 100, TimeCode::from_frames(30, 30.0), TimeCode::from_frames(90, 30.0));
+        let mut l3 = Layer::solid(
+            "l3",
+            "L3",
+            Color::BLUE,
+            100,
+            100,
+            TimeCode::from_frames(30, 30.0),
+            TimeCode::from_frames(90, 30.0),
+        );
         l3.visible = false;
 
         comp.add_layer(l1).unwrap();
@@ -343,16 +396,28 @@ mod tests {
 
         // At frame 45: l1, l2, l3 are active; but only l1, l2 are visible
         let t45 = TimeCode::from_frames(45, 30.0);
-        let active_45: Vec<&str> = graph.active_nodes_at(&t45).into_iter().map(|n| n.id.as_str()).collect();
+        let active_45: Vec<&str> = graph
+            .active_nodes_at(&t45)
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(active_45, vec!["l1", "l2", "l3"]);
 
         // Render order (composite order) at frame 45: l2 -> l1 (since l3 is hidden, and composite order is bottom-up)
-        let render_45: Vec<&str> = graph.render_order_at(&t45).into_iter().map(|n| n.id.as_str()).collect();
+        let render_45: Vec<&str> = graph
+            .render_order_at(&t45)
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(render_45, vec!["l2", "l1"]);
 
         // At frame 75: l2 and l3 active; only l2 visible
         let t75 = TimeCode::from_frames(75, 30.0);
-        let render_75: Vec<&str> = graph.render_order_at(&t75).into_iter().map(|n| n.id.as_str()).collect();
+        let render_75: Vec<&str> = graph
+            .render_order_at(&t75)
+            .into_iter()
+            .map(|n| n.id.as_str())
+            .collect();
         assert_eq!(render_75, vec!["l2"]);
 
         // At frame 120: nothing active
@@ -371,7 +436,9 @@ mod tests {
         assert_eq!(graph.composition_id, "c1");
 
         let err = SceneGraph::from_project(&project, "missing_comp");
-        assert!(matches!(err, Err(SceneGraphError::CompositionNotFound(ref id)) if id == "missing_comp"));
+        assert!(
+            matches!(err, Err(SceneGraphError::CompositionNotFound(ref id)) if id == "missing_comp")
+        );
     }
 
     #[test]
@@ -507,8 +574,24 @@ mod tests {
         // [Index 0] Matte Source (e.g. circle shape)
         // [Index 1] Video/Texture Layer (masked by Matte Source)
         // [Index 2] Background Layer
-        let matte_layer = Layer::solid("matte_src", "Matte Shape", Color::WHITE, 200, 200, tc0, tc150);
-        let mut masked_layer = Layer::solid("masked_clip", "Video Texture", Color::RED, 1920, 1080, tc0, tc150);
+        let matte_layer = Layer::solid(
+            "matte_src",
+            "Matte Shape",
+            Color::WHITE,
+            200,
+            200,
+            tc0,
+            tc150,
+        );
+        let mut masked_layer = Layer::solid(
+            "masked_clip",
+            "Video Texture",
+            Color::RED,
+            1920,
+            1080,
+            tc0,
+            tc150,
+        );
         // Adjacent track matte: masked_clip uses matte_src (the layer above it)
         masked_layer.set_matte(TrackMatteMode::Alpha, None::<String>);
 
@@ -539,7 +622,10 @@ mod tests {
         let mut non_consuming_evaluator = LayerStackEvaluator::new();
         non_consuming_evaluator.consume_matte_sources = false;
         let stack_all = non_consuming_evaluator.evaluate(&graph, &TimeCode::from_frames(10, 30.0));
-        assert_eq!(stack_all.render_list, vec!["bg", "masked_clip", "matte_src"]);
+        assert_eq!(
+            stack_all.render_list,
+            vec!["bg", "masked_clip", "matte_src"]
+        );
     }
 
     #[test]
@@ -613,13 +699,22 @@ mod tests {
         // 1. Translation
         let t = AffineTransform2D::from_translation(Vec2::new(250.0, -150.0));
         assert_eq!(t.transform_point(Vec2::ZERO), Vec2::new(250.0, -150.0));
-        assert_eq!(t.transform_point(Vec2::new(10.0, 20.0)), Vec2::new(260.0, -130.0));
+        assert_eq!(
+            t.transform_point(Vec2::new(10.0, 20.0)),
+            Vec2::new(260.0, -130.0)
+        );
         // Vector transformation ignores translation
-        assert_eq!(t.transform_vector(Vec2::new(10.0, 20.0)), Vec2::new(10.0, 20.0));
+        assert_eq!(
+            t.transform_vector(Vec2::new(10.0, 20.0)),
+            Vec2::new(10.0, 20.0)
+        );
 
         // 2. Scale
         let s = AffineTransform2D::from_scale(Vec2::new(2.5, 0.5));
-        assert_eq!(s.transform_point(Vec2::new(100.0, 100.0)), Vec2::new(250.0, 50.0));
+        assert_eq!(
+            s.transform_point(Vec2::new(100.0, 100.0)),
+            Vec2::new(250.0, 50.0)
+        );
         assert_eq!(s.determinant(), 1.25);
 
         // 3. Rotation (90, 180, 270, 360 degrees)
@@ -646,9 +741,15 @@ mod tests {
             0.0,
             Vec2::new(50.0, 50.0),
         );
-        assert_eq!(comp_trans.transform_point(Vec2::new(50.0, 50.0)), Vec2::new(300.0, 200.0));
+        assert_eq!(
+            comp_trans.transform_point(Vec2::new(50.0, 50.0)),
+            Vec2::new(300.0, 200.0)
+        );
         // Local top-left (0, 0) should be at (300 - 50, 200 - 50) = (250, 150)
-        assert_eq!(comp_trans.transform_point(Vec2::ZERO), Vec2::new(250.0, 150.0));
+        assert_eq!(
+            comp_trans.transform_point(Vec2::ZERO),
+            Vec2::new(250.0, 150.0)
+        );
     }
 
     #[test]
@@ -760,7 +861,10 @@ mod tests {
 
         // Parent Layer: placed at (1000, 500), rotated 90 degrees clockwise, anchor (0, 0)
         let mut parent = Layer::solid("parent", "Parent Layer", Color::RED, 200, 200, tc0, tc150);
-        parent.transform.position.set_value(Vec2::new(1000.0, 500.0));
+        parent
+            .transform
+            .position
+            .set_value(Vec2::new(1000.0, 500.0));
         parent.transform.rotation.set_value(90.0);
         parent.transform.anchor_point.set_value(Vec2::ZERO);
 
@@ -870,7 +974,9 @@ mod tests {
 
         let t3 = rot_transforms.get("rot_3").unwrap();
         // 4 * 90 = 360 degrees accumulated rotation = Identity!
-        assert!(t3.world_matrix.approx_eq(&AffineTransform2D::IDENTITY, 1e-4));
+        assert!(t3
+            .world_matrix
+            .approx_eq(&AffineTransform2D::IDENTITY, 1e-4));
     }
 
     #[test]
@@ -884,7 +990,10 @@ mod tests {
         // Layer with non-trivial values
         let mut layer = Layer::solid("l_complex", "Complex", Color::GREEN, 200, 200, tc0, tc150);
         layer.transform.position.set_value(Vec2::new(743.2, 381.9));
-        layer.transform.anchor_point.set_value(Vec2::new(45.0, 92.5));
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(45.0, 92.5));
         layer.transform.scale.set_value(Vec2::new(140.0, 75.0));
         layer.transform.rotation.set_value(37.5);
         comp.add_layer(layer).unwrap();
@@ -926,7 +1035,9 @@ mod tests {
         assert!(!non_invertible.is_invertible());
         assert_eq!(non_invertible.determinant(), 0.0);
         assert!(non_invertible.inverse().is_none());
-        assert!(non_invertible.transform_point_inverse(Vec2::new(50.0, 50.0)).is_none());
+        assert!(non_invertible
+            .transform_point_inverse(Vec2::new(50.0, 50.0))
+            .is_none());
     }
 
     #[test]
@@ -1043,7 +1154,10 @@ mod tests {
         // Parent with all 4 components non-trivial:
         let mut parent = Layer::solid("p", "Parent", Color::RED, 300, 200, tc0, tc150);
         parent.transform.position.set_value(Vec2::new(400.0, 300.0));
-        parent.transform.anchor_point.set_value(Vec2::new(50.0, 40.0));
+        parent
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(50.0, 40.0));
         parent.transform.scale.set_value(Vec2::new(150.0, 80.0));
         parent.transform.rotation.set_value(35.0);
 
@@ -1051,7 +1165,10 @@ mod tests {
         let mut child = Layer::solid("c", "Child", Color::BLUE, 100, 80, tc0, tc150);
         child.set_parent(Some("p"));
         child.transform.position.set_value(Vec2::new(120.0, -45.0));
-        child.transform.anchor_point.set_value(Vec2::new(25.0, 20.0));
+        child
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(25.0, 20.0));
         child.transform.scale.set_value(Vec2::new(80.0, 120.0));
         child.transform.rotation.set_value(-20.0);
 
@@ -1081,12 +1198,16 @@ mod tests {
             assert!(
                 (direct_world.x - step_by_step_world.x).abs() < 1e-4,
                 "X mismatch for point {:?}: direct={}, step={}",
-                pt, direct_world.x, step_by_step_world.x
+                pt,
+                direct_world.x,
+                step_by_step_world.x
             );
             assert!(
                 (direct_world.y - step_by_step_world.y).abs() < 1e-4,
                 "Y mismatch for point {:?}: direct={}, step={}",
-                pt, direct_world.y, step_by_step_world.y
+                pt,
+                direct_world.y,
+                step_by_step_world.y
             );
 
             // Invertibility roundtrip
@@ -1227,7 +1348,9 @@ mod tests {
         let mut layer = Layer::solid("fade_layer", "Fader", Color::WHITE, 1920, 1080, tc0, tc60);
         // Keyframe opacity: 0% at frame 0 -> 100% at frame 30 (1 second fade-in)
         layer.opacity.add_keyframe(Keyframe::linear(tc0, 0.0f32));
-        layer.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(30, fps), 100.0f32));
+        layer
+            .opacity
+            .add_keyframe(Keyframe::linear(TimeCode::from_frames(30, fps), 100.0f32));
 
         comp.add_layer(layer).unwrap();
 
@@ -1292,12 +1415,24 @@ mod tests {
         ));
 
         // Rotation: rotates from 0 to 90 degrees linearly over frames 0..30
-        layer.transform.rotation.add_keyframe(Keyframe::linear(tc0, 0.0));
-        layer.transform.rotation.add_keyframe(Keyframe::linear(tc30, 90.0));
+        layer
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc0, 0.0));
+        layer
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc30, 90.0));
 
         // Scale: scales from 100% to 200% over frames 0..30
-        layer.transform.scale.add_keyframe(Keyframe::linear(tc0, Vec2::SCALE_100));
-        layer.transform.scale.add_keyframe(Keyframe::linear(tc30, Vec2::new(200.0, 200.0)));
+        layer
+            .transform
+            .scale
+            .add_keyframe(Keyframe::linear(tc0, Vec2::SCALE_100));
+        layer
+            .transform
+            .scale
+            .add_keyframe(Keyframe::linear(tc30, Vec2::new(200.0, 200.0)));
 
         comp.add_layer(layer).unwrap();
 
@@ -1310,7 +1445,10 @@ mod tests {
         assert_eq!(t_0.position, Vec2::new(100.0, 100.0));
         assert_eq!(t_0.rotation, 0.0);
         assert_eq!(t_0.scale, Vec2::SCALE_100);
-        assert_eq!(t_0.local_to_world_point(Vec2::ZERO), Vec2::new(100.0, 100.0));
+        assert_eq!(
+            t_0.local_to_world_point(Vec2::ZERO),
+            Vec2::new(100.0, 100.0)
+        );
         let bounds_0 = t_0.world_bounds(100.0, 100.0);
         assert_eq!(bounds_0.min, Vec2::new(100.0, 100.0));
         assert_eq!(bounds_0.max, Vec2::new(200.0, 200.0));
@@ -1331,7 +1469,10 @@ mod tests {
         assert_eq!(t_30.scale, Vec2::new(200.0, 200.0));
 
         // Local origin (0, 0) maps to (500, 500)
-        assert_eq!(t_30.local_to_world_point(Vec2::ZERO), Vec2::new(500.0, 500.0));
+        assert_eq!(
+            t_30.local_to_world_point(Vec2::ZERO),
+            Vec2::new(500.0, 500.0)
+        );
 
         // Point (100, 0) in local space: scaled to (200, 0), rotated 90 deg clockwise -> (0, 200), translated by (500, 500) -> (500, 700)
         let p_transformed = t_30.local_to_world_point(Vec2::new(100.0, 0.0));
@@ -1351,16 +1492,28 @@ mod tests {
         // Parent Layer: moves horizontally from (0, 100) to (600, 100) over 60 frames (2.0s)
         let mut parent = Layer::solid("parent_node", "Parent", Color::RED, 200, 200, tc0, tc60);
         parent.transform.anchor_point.set_value(Vec2::ZERO);
-        parent.transform.position.add_keyframe(Keyframe::linear(tc0, Vec2::new(0.0, 100.0)));
-        parent.transform.position.add_keyframe(Keyframe::linear(tc60, Vec2::new(600.0, 100.0)));
+        parent
+            .transform
+            .position
+            .add_keyframe(Keyframe::linear(tc0, Vec2::new(0.0, 100.0)));
+        parent
+            .transform
+            .position
+            .add_keyframe(Keyframe::linear(tc60, Vec2::new(600.0, 100.0)));
 
         // Child Layer: parented to parent, positioned locally at (50, 0), rotates 0 -> 360 deg over 60 frames
         let mut child = Layer::solid("child_node", "Child", Color::BLUE, 50, 50, tc0, tc60);
         child.set_parent(Some("parent_node"));
         child.transform.anchor_point.set_value(Vec2::ZERO);
         child.transform.position.set_value(Vec2::new(50.0, 0.0));
-        child.transform.rotation.add_keyframe(Keyframe::linear(tc0, 0.0));
-        child.transform.rotation.add_keyframe(Keyframe::linear(tc60, 360.0));
+        child
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc0, 0.0));
+        child
+            .transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc60, 360.0));
 
         comp.add_layer(parent).unwrap();
         comp.add_layer(child).unwrap();
@@ -1371,7 +1524,10 @@ mod tests {
         // 1. Frame 0: Parent at (0, 100), Child local (50, 0) -> Child world (50, 100)
         let stack_0 = evaluator.evaluate(&graph, &tc0);
         let child_t0 = stack_0.get_transform("child_node").unwrap();
-        assert_eq!(child_t0.local_to_world_point(Vec2::ZERO), Vec2::new(50.0, 100.0));
+        assert_eq!(
+            child_t0.local_to_world_point(Vec2::ZERO),
+            Vec2::new(50.0, 100.0)
+        );
 
         // 2. Frame 30 (Midpoint, 1.0s):
         // Parent has moved to (300, 100)
@@ -1383,7 +1539,10 @@ mod tests {
         let child_t30 = stack_30.get_transform("child_node").unwrap();
         assert_eq!(parent_t30.position, Vec2::new(300.0, 100.0));
         assert!((child_t30.rotation - 180.0).abs() < 1e-4);
-        assert_eq!(child_t30.local_to_world_point(Vec2::ZERO), Vec2::new(350.0, 100.0));
+        assert_eq!(
+            child_t30.local_to_world_point(Vec2::ZERO),
+            Vec2::new(350.0, 100.0)
+        );
 
         // Point (10, 0) in child space: rotated 180 deg in child -> (-10, 0) relative to child pos (50, 0) -> (40, 0) in parent space
         // Translated by parent pos (300, 100) -> (340, 100)
@@ -1521,8 +1680,20 @@ mod tests {
             .unwrap();
         assert_eq!(nested_eval_30.resolved_time.frames(), 10);
         // At frame 10: b_l1 is active [0, 60), b_l2 is inactive [60, 120)
-        assert!(nested_eval_30.inner_stack.get_layer("b_l1").unwrap().is_active);
-        assert!(!nested_eval_30.inner_stack.get_layer("b_l2").unwrap().is_active);
+        assert!(
+            nested_eval_30
+                .inner_stack
+                .get_layer("b_l1")
+                .unwrap()
+                .is_active
+        );
+        assert!(
+            !nested_eval_30
+                .inner_stack
+                .get_layer("b_l2")
+                .unwrap()
+                .is_active
+        );
 
         // 3. Parent Frame 90:
         // t_nested = 90 - 30 + 10 = 70 frames
@@ -1536,8 +1707,20 @@ mod tests {
             .unwrap();
         assert_eq!(nested_eval_90.resolved_time.frames(), 70);
         // At frame 70: b_l1 is inactive, b_l2 is active [60, 120)
-        assert!(!nested_eval_90.inner_stack.get_layer("b_l1").unwrap().is_active);
-        assert!(nested_eval_90.inner_stack.get_layer("b_l2").unwrap().is_active);
+        assert!(
+            !nested_eval_90
+                .inner_stack
+                .get_layer("b_l1")
+                .unwrap()
+                .is_active
+        );
+        assert!(
+            nested_eval_90
+                .inner_stack
+                .get_layer("b_l2")
+                .unwrap()
+                .is_active
+        );
     }
 
     #[test]
@@ -1550,7 +1733,15 @@ mod tests {
         let mut comp_child = Composition::new("comp_child", "Child", 1920, 1080, fps, tc300);
 
         comp_child
-            .add_layer(Layer::solid("c_solid", "Solid", Color::WHITE, 100, 100, tc0, tc300))
+            .add_layer(Layer::solid(
+                "c_solid",
+                "Solid",
+                Color::WHITE,
+                100,
+                100,
+                tc0,
+                tc300,
+            ))
             .unwrap();
 
         // 1. Slow-motion: 50% speed (time_stretch = 0.5)
@@ -1677,7 +1868,10 @@ mod tests {
         let mut inner_layer =
             Layer::solid("inner_rect", "Inner Rect", Color::RED, 100, 100, tc0, tc150);
         inner_layer.transform.anchor_point.set_value(Vec2::ZERO);
-        inner_layer.transform.position.set_value(Vec2::new(50.0, 50.0));
+        inner_layer
+            .transform
+            .position
+            .set_value(Vec2::new(50.0, 50.0));
         comp_b.add_layer(inner_layer).unwrap();
 
         // Parent Comp A: 1920x1080
@@ -1690,9 +1884,15 @@ mod tests {
         let mut nesting_layer =
             Layer::nested_composition("nesting_b", "Precomp B", "comp_b", tc0, tc150);
         nesting_layer.transform.anchor_point.set_value(Vec2::ZERO);
-        nesting_layer.transform.position.set_value(Vec2::new(500.0, 400.0));
+        nesting_layer
+            .transform
+            .position
+            .set_value(Vec2::new(500.0, 400.0));
         nesting_layer.transform.rotation.set_value(90.0);
-        nesting_layer.transform.scale.set_value(Vec2::new(200.0, 200.0));
+        nesting_layer
+            .transform
+            .scale
+            .set_value(Vec2::new(200.0, 200.0));
         comp_a.add_layer(nesting_layer).unwrap();
 
         project.add_composition(comp_a).unwrap();
@@ -1773,7 +1973,10 @@ mod tests {
         let mut comp_a = Composition::hd_1080p_30fps("comp_a", "Comp A", 5.0);
         let mut layer_b = Layer::nested_composition("nest_b", "Nested B", "comp_b", tc0, tc150);
         layer_b.transform.anchor_point.set_value(Vec2::ZERO);
-        layer_b.transform.position.set_value(Vec2::new(100.0, 200.0));
+        layer_b
+            .transform
+            .position
+            .set_value(Vec2::new(100.0, 200.0));
         comp_a.add_layer(layer_b).unwrap();
 
         project.add_composition(comp_a).unwrap();
@@ -1974,7 +2177,15 @@ mod tests {
 
         let mut comp_child = Composition::new("comp_child", "Child", 1920, 1080, fps, tc300);
         comp_child
-            .add_layer(Layer::solid("c_solid", "Solid", Color::RED, 100, 100, tc0, tc90))
+            .add_layer(Layer::solid(
+                "c_solid",
+                "Solid",
+                Color::RED,
+                100,
+                100,
+                tc0,
+                tc90,
+            ))
             .unwrap();
 
         // Parent Comp:
@@ -2067,21 +2278,27 @@ mod tests {
         // Child comp has duration of 60 frames (2.0s)
         let mut comp_child = Composition::new("comp_child", "Child", 1920, 1080, fps, tc60);
         comp_child
-            .add_layer(Layer::solid("c_solid", "Solid", Color::RED, 100, 100, tc0, tc60))
+            .add_layer(Layer::solid(
+                "c_solid",
+                "Solid",
+                Color::RED,
+                100,
+                100,
+                tc0,
+                tc60,
+            ))
             .unwrap();
 
         // 1. LoopMode::Once (clamping to duration 60)
         let mut comp_once = Composition::hd_1080p_30fps("comp_once", "Once", 10.0);
-        let layer_once =
-            Layer::nested_composition("nest_once", "Once", "comp_child", tc0, tc300)
-                .with_loop_mode(LoopMode::Once);
+        let layer_once = Layer::nested_composition("nest_once", "Once", "comp_child", tc0, tc300)
+            .with_loop_mode(LoopMode::Once);
         comp_once.add_layer(layer_once).unwrap();
 
         // 2. LoopMode::Loop (wraps around modulo 60)
         let mut comp_loop = Composition::hd_1080p_30fps("comp_loop", "Loop", 10.0);
-        let layer_loop =
-            Layer::nested_composition("nest_loop", "Loop", "comp_child", tc0, tc300)
-                .with_loop_mode(LoopMode::Loop);
+        let layer_loop = Layer::nested_composition("nest_loop", "Loop", "comp_child", tc0, tc300)
+            .with_loop_mode(LoopMode::Loop);
         comp_loop.add_layer(layer_loop).unwrap();
 
         // 3. LoopMode::PingPong (bounces between 0 and 60 with period 120)
@@ -2179,10 +2396,20 @@ mod tests {
         // Child Comp B (400x400):
         // Inner layer is a 100x100 solid positioned at (150, 150) rotated 45 degrees.
         let mut comp_b = Composition::new("comp_b", "Comp B", 400, 400, 30.0, tc150);
-        let mut inner_layer =
-            Layer::solid("inner_rect", "Rotated Inner", Color::RED, 100, 100, tc0, tc150);
+        let mut inner_layer = Layer::solid(
+            "inner_rect",
+            "Rotated Inner",
+            Color::RED,
+            100,
+            100,
+            tc0,
+            tc150,
+        );
         inner_layer.transform.anchor_point.set_value(Vec2::ZERO);
-        inner_layer.transform.position.set_value(Vec2::new(150.0, 150.0));
+        inner_layer
+            .transform
+            .position
+            .set_value(Vec2::new(150.0, 150.0));
         inner_layer.transform.rotation.set_value(45.0);
         comp_b.add_layer(inner_layer).unwrap();
 
@@ -2193,7 +2420,10 @@ mod tests {
         let mut nesting_layer =
             Layer::nested_composition("nest_b", "Precomp B", "comp_b", tc0, tc150);
         nesting_layer.transform.anchor_point.set_value(Vec2::ZERO);
-        nesting_layer.transform.position.set_value(Vec2::new(200.0, 200.0));
+        nesting_layer
+            .transform
+            .position
+            .set_value(Vec2::new(200.0, 200.0));
         nesting_layer.transform.rotation.set_value(-45.0);
         comp_a.add_layer(nesting_layer).unwrap();
 
@@ -2242,9 +2472,17 @@ mod tests {
         // Layer 0: "b_matte" (pre-comp of comp_b)
         // Layer 1: "video_clip" (uses "b_matte" as alpha track matte)
         let mut comp_a = Composition::hd_1080p_30fps("comp_a", "Parent Comp", 5.0);
-        let matte_layer = Layer::nested_composition("b_matte", "Matte Precomp", "comp_b", tc0, tc150);
-        let mut video_layer =
-            Layer::solid("video_clip", "Video Clip", Color::RED, 1920, 1080, tc0, tc150);
+        let matte_layer =
+            Layer::nested_composition("b_matte", "Matte Precomp", "comp_b", tc0, tc150);
+        let mut video_layer = Layer::solid(
+            "video_clip",
+            "Video Clip",
+            Color::RED,
+            1920,
+            1080,
+            tc0,
+            tc150,
+        );
         video_layer.set_matte(TrackMatteMode::Alpha, Some("b_matte"));
 
         comp_a.add_layer(matte_layer).unwrap();
@@ -2346,7 +2584,10 @@ mod tests {
         assert!((origin.y - 265.0).abs() < 1e-4);
 
         let flat_leaf = stack_a.get_flattened_layer("b_leaf").unwrap();
-        assert_eq!(flat_leaf.local_to_root_point(Vec2::ZERO), Vec2::new(145.0, 265.0));
+        assert_eq!(
+            flat_leaf.local_to_root_point(Vec2::ZERO),
+            Vec2::new(145.0, 265.0)
+        );
     }
 
     #[test]
@@ -2360,7 +2601,8 @@ mod tests {
         // Comp B has internal track matte pairing
         let mut comp_b = Composition::new("comp_b", "Comp B", 500, 500, 30.0, tc150);
         let inner_matte = Layer::solid("m_src", "Matte Src", Color::WHITE, 50, 50, tc0, tc150);
-        let mut inner_target = Layer::solid("m_tgt", "Matte Target", Color::RED, 50, 50, tc0, tc150);
+        let mut inner_target =
+            Layer::solid("m_tgt", "Matte Target", Color::RED, 50, 50, tc0, tc150);
         inner_target.set_matte(TrackMatteMode::Alpha, Some("m_src"));
 
         comp_b.add_layer(inner_matte).unwrap();
@@ -2484,7 +2726,11 @@ mod tests {
         }
 
         // 4. Enable invert and verify both effects are evaluated
-        comp.get_layer_mut("layer_fx").unwrap().get_effect_mut("fx_inv").unwrap().enabled = true;
+        comp.get_layer_mut("layer_fx")
+            .unwrap()
+            .get_effect_mut("fx_inv")
+            .unwrap()
+            .enabled = true;
         let graph2 = SceneGraph::from_composition(&comp).unwrap();
         let eval_enabled = evaluator.evaluate(&graph2, &TimeCode::from_frames(50, 30.0));
         let l_both = eval_enabled.get_layer("layer_fx").unwrap();
@@ -2524,7 +2770,15 @@ mod tests {
         let mg_pos_x = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("f", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("lerp", 100.0, 0.0, NodeKind::Lerp { default_a: 100.0, default_b: 500.0 }),
+                ModifierNode::new(
+                    "lerp",
+                    100.0,
+                    0.0,
+                    NodeKind::Lerp {
+                        default_a: 100.0,
+                        default_b: 500.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2538,8 +2792,27 @@ mod tests {
         let mg_opacity = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("f", 0.0, 0.0, NodeKind::GetLayerFactor),
-                ModifierNode::new("c", 0.0, 50.0, NodeKind::Constant { mode: ConstantMode::Float, value: 100.0, g: 0.0, b: 0.0, a: 1.0 }),
-                ModifierNode::new("mul", 100.0, 20.0, NodeKind::Math { op: project::MathOp::Multiply, default_b: 1.0 }),
+                ModifierNode::new(
+                    "c",
+                    0.0,
+                    50.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 100.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "mul",
+                    100.0,
+                    20.0,
+                    NodeKind::Math {
+                        op: project::MathOp::Multiply,
+                        default_b: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 20.0, NodeKind::Output),
             ],
             connections: vec![
@@ -2593,7 +2866,18 @@ mod tests {
         // Modifier graph on the blur radius: Constant 42 -> output.
         let mg = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("c", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: 42.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "c",
+                    0.0,
+                    0.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 42.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("c", "value", "out", "result")],
@@ -2630,7 +2914,18 @@ mod tests {
 
         let make_const_graph = |val: f32| ModifierGraph {
             nodes: vec![
-                ModifierNode::new("c", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: val, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "c",
+                    0.0,
+                    0.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: val,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("c", "value", "out", "result")],
@@ -2691,17 +2986,16 @@ mod tests {
         driver_layer.transform.rotation.set_value(45.0);
         driver_layer.opacity.set_value(80.0);
 
-        let mut follower_layer = Layer::solid("follower", "Follower", Color::RED, 100, 100, tc0, tc150);
+        let mut follower_layer =
+            Layer::solid("follower", "Follower", Color::RED, 100, 100, tc0, tc150);
         // Link follower rotation to driver rotation
         follower_layer.set_property_link(
             "transform.rotation",
             project::PropertyLink::new("driver", "transform.rotation"),
         );
         // Link follower opacity to driver opacity
-        follower_layer.set_property_link(
-            "opacity",
-            project::PropertyLink::new("driver", "opacity"),
-        );
+        follower_layer
+            .set_property_link("opacity", project::PropertyLink::new("driver", "opacity"));
 
         comp.add_layer(driver_layer).unwrap();
         comp.add_layer(follower_layer).unwrap();
@@ -2717,11 +3011,18 @@ mod tests {
         // Now test when driver layer has animated keyframes:
         let mut comp2 = Composition::hd_1080p_30fps("comp_link2", "Links Test 2", 5.0);
         let mut driver_anim = Layer::solid("driver", "Driver", Color::WHITE, 100, 100, tc0, tc150);
-        driver_anim.transform.rotation.add_keyframe(project::Keyframe::linear(tc0, 0.0));
+        driver_anim
+            .transform
+            .rotation
+            .add_keyframe(project::Keyframe::linear(tc0, 0.0));
         let tc60 = TimeCode::from_frames(60, 30.0);
-        driver_anim.transform.rotation.add_keyframe(project::Keyframe::linear(tc60, 120.0));
+        driver_anim
+            .transform
+            .rotation
+            .add_keyframe(project::Keyframe::linear(tc60, 120.0));
 
-        let mut follower_anim = Layer::solid("follower", "Follower", Color::RED, 100, 100, tc0, tc150);
+        let mut follower_anim =
+            Layer::solid("follower", "Follower", Color::RED, 100, 100, tc0, tc150);
         follower_anim.set_property_link(
             "transform.rotation",
             project::PropertyLink::new("driver", "transform.rotation"),
@@ -2739,8 +3040,8 @@ mod tests {
 
     #[test]
     fn test_modifier_graph_color_and_2d_channel_fans() {
-        use project::{Effect, LayerSource, ModifierGraph, ModifierNode, NodeConnection, NodeKind};
         use crate::evaluation::EvaluatedEffectType as EV;
+        use project::{Effect, LayerSource, ModifierGraph, ModifierNode, NodeConnection, NodeKind};
 
         let mut comp = Composition::hd_1080p_30fps("comp_mgdim", "MG Dim Test", 10.0);
         let tc0 = TimeCode::zero(30.0);
@@ -2753,7 +3054,15 @@ mod tests {
         // clamped 0..1 per channel). RED (1,0,0,1) -> (1, .25, .25, 1).
         let mg_color = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("add", 0.0, 0.0, NodeKind::Math { op: project::MathOp::Add, default_b: 0.25 }),
+                ModifierNode::new(
+                    "add",
+                    0.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: project::MathOp::Add,
+                        default_b: 0.25,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("add", "result", "out", "result")],
@@ -2763,19 +3072,48 @@ mod tests {
         // Effect color (3D/4D): same engine fans DropShadow's slots.
         let mg_fx_color = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("c", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: 0.5, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "c",
+                    0.0,
+                    0.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.5,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 30.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("c", "value", "out", "result")],
         };
         layer.set_modifier_graph("effect:fx_ds:color", mg_fx_color);
-        layer.add_effect(Effect::drop_shadow("fx_ds", 8.0, 45.0, 10.0, 75.0, Color::BLACK));
+        layer.add_effect(Effect::drop_shadow(
+            "fx_ds",
+            8.0,
+            45.0,
+            10.0,
+            75.0,
+            Color::BLACK,
+        ));
 
-        layer.transform.position.set_value(project::Vec2::new(100.0, 200.0));
+        layer
+            .transform
+            .position
+            .set_value(project::Vec2::new(100.0, 200.0));
         // 2D vector: whole-path graph fanned per axis (Add +25).
         let mg_pos = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("add", 0.0, 0.0, NodeKind::Math { op: project::MathOp::Add, default_b: 25.0 }),
+                ModifierNode::new(
+                    "add",
+                    0.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: project::MathOp::Add,
+                        default_b: 25.0,
+                    },
+                ),
                 ModifierNode::new("out", 200.0, 60.0, NodeKind::Output),
             ],
             connections: vec![NodeConnection::new("add", "result", "out", "result")],
@@ -2806,7 +3144,12 @@ mod tests {
         // Effect color slots fanned through the graph.
         match &l.effects[0].effect_type {
             EV::DropShadow { color, .. } => {
-                assert!((color.r - 0.5).abs() < 1e-5 && (color.g - 0.5).abs() < 1e-5 && (color.b - 0.5).abs() < 1e-5, "constant graph drives every color channel");
+                assert!(
+                    (color.r - 0.5).abs() < 1e-5
+                        && (color.g - 0.5).abs() < 1e-5
+                        && (color.b - 0.5).abs() < 1e-5,
+                    "constant graph drives every color channel"
+                );
                 assert!((color.a - 0.5).abs() < 1e-5, "alpha also fanned (4D)");
             }
             _ => panic!("expected DropShadow"),
@@ -2817,12 +3160,13 @@ mod tests {
     /// (position x/y split: +25x, -10y; solid fill split per color channel).
     #[test]
     fn test_modifier_graph_make_break_channels() {
+        use crate::evaluation::EvaluatedEffectType as EV;
         use project::{
             Effect, LayerSource, MathOp, ModifierGraph, ModifierNode, NodeConnection, NodeKind,
         };
-        use crate::evaluation::EvaluatedEffectType as EV;
 
-        let mut comp = Composition::hd_1080p_30fps("comp_mkmix", "MG MakeMix", 10.0);        let tc0 = TimeCode::zero(30.0);
+        let mut comp = Composition::hd_1080p_30fps("comp_mkmix", "MG MakeMix", 10.0);
+        let tc0 = TimeCode::zero(30.0);
         let tc299 = TimeCode::from_frames(299, 30.0);
         let tc300 = TimeCode::from_frames(300, 30.0);
 
@@ -2832,10 +3176,48 @@ mod tests {
         let mg_pos = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
-                ModifierNode::new("addx", 40.0, 0.0, NodeKind::Math { op: MathOp::Add, default_b: 0.0 }),
-                ModifierNode::new("c25", 40.0, 60.0, NodeKind::Constant { mode: ConstantMode::Float, value: 25.0, g: 0.0, b: 0.0, a: 1.0 }),
-                ModifierNode::new("suby", 40.0, 120.0, NodeKind::Math { op: MathOp::Subtract, default_b: 0.0 }),
-                ModifierNode::new("c10", 40.0, 180.0, NodeKind::Constant { mode: ConstantMode::Float, value: 10.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "addx",
+                    40.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Add,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "c25",
+                    40.0,
+                    60.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 25.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "suby",
+                    40.0,
+                    120.0,
+                    NodeKind::Math {
+                        op: MathOp::Subtract,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "c10",
+                    40.0,
+                    180.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 10.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mk", 160.0, 60.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 300.0, 60.0, NodeKind::Output),
             ],
@@ -2855,7 +3237,18 @@ mod tests {
         // "black to red" via channel gather).
         let mg_color = ModifierGraph {
             nodes: vec![
-                ModifierNode::new("c1", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: 1.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "c1",
+                    0.0,
+                    0.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 1.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mkc", 100.0, 0.0, NodeKind::MakeColor),
                 ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
             ],
@@ -2871,8 +3264,27 @@ mod tests {
             nodes: vec![
                 ModifierNode::new("lin", 0.0, 0.0, NodeKind::BaseValueIn),
                 ModifierNode::new("brk", 100.0, 0.0, NodeKind::BreakVector { dims: 2 }),
-                ModifierNode::new("mulx", 200.0, 0.0, NodeKind::Math { op: MathOp::Multiply, default_b: 0.0 }),
-                ModifierNode::new("c2", 200.0, 60.0, NodeKind::Constant { mode: ConstantMode::Float, value: 2.0, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "mulx",
+                    200.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "c2",
+                    200.0,
+                    60.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 2.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mkp", 300.0, 0.0, NodeKind::MakeVector { dims: 2 }),
                 ModifierNode::new("out", 420.0, 0.0, NodeKind::Output),
             ],
@@ -2894,13 +3306,33 @@ mod tests {
         let eval = evaluator.evaluate(&graph, &tc299);
         let l = eval.get_layer("l_mkmix").unwrap();
 
-        assert!((l.transform.position.x - 25.0).abs() < 1e-4, "x 0+25, got {}", l.transform.position.x);
-        assert!((l.transform.position.y + 10.0).abs() < 1e-4, "y 0-10, got {}", l.transform.position.y);
-        assert!((l.transform.scale.x - 200.0).abs() < 1e-4, "scale.x 100*2, got {}", l.transform.scale.x);
-        assert!((l.transform.scale.y - 100.0).abs() < 1e-4, "scale.y passthrough, got {}", l.transform.scale.y);
+        assert!(
+            (l.transform.position.x - 25.0).abs() < 1e-4,
+            "x 0+25, got {}",
+            l.transform.position.x
+        );
+        assert!(
+            (l.transform.position.y + 10.0).abs() < 1e-4,
+            "y 0-10, got {}",
+            l.transform.position.y
+        );
+        assert!(
+            (l.transform.scale.x - 200.0).abs() < 1e-4,
+            "scale.x 100*2, got {}",
+            l.transform.scale.x
+        );
+        assert!(
+            (l.transform.scale.y - 100.0).abs() < 1e-4,
+            "scale.y passthrough, got {}",
+            l.transform.scale.y
+        );
 
         if let LayerSource::Solid { color, .. } = &l.source {
-            assert!((color.value.r - 1.0).abs() < 1e-5, "R wired to 1, got {}", color.value.r);
+            assert!(
+                (color.value.r - 1.0).abs() < 1e-5,
+                "R wired to 1, got {}",
+                color.value.r
+            );
             assert!((color.value.g - 0.0).abs() < 1e-5, "G falls back to base 0");
             assert!((color.value.b - 0.0).abs() < 1e-5, "B falls back to base 0");
             assert!((color.value.a - 1.0).abs() < 1e-5, "A falls back to base 1");
@@ -2909,13 +3341,40 @@ mod tests {
         }
 
         // Break Color network: stdout channels distinct (has_channel path).
-        let mut layer2 = Layer::solid("l_mkmix_color", "MG MakeMix2", Color::BLACK, 100, 100, tc0, tc300);
+        let mut layer2 = Layer::solid(
+            "l_mkmix_color",
+            "MG MakeMix2",
+            Color::BLACK,
+            100,
+            100,
+            tc0,
+            tc300,
+        );
         let mg_fx = ModifierGraph {
             nodes: vec![
                 ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
                 ModifierNode::new("brc", 100.0, 0.0, NodeKind::BreakColor),
-                ModifierNode::new("half", 200.0, 0.0, NodeKind::Math { op: MathOp::Multiply, default_b: 0.0 }),
-                ModifierNode::new("ch", 200.0, 60.0, NodeKind::Constant { mode: ConstantMode::Float, value: 0.5, g: 0.0, b: 0.0, a: 1.0 }),
+                ModifierNode::new(
+                    "half",
+                    200.0,
+                    0.0,
+                    NodeKind::Math {
+                        op: MathOp::Multiply,
+                        default_b: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "ch",
+                    200.0,
+                    60.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.5,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
                 ModifierNode::new("mkc2", 300.0, 0.0, NodeKind::MakeColor),
                 ModifierNode::new("out", 420.0, 0.0, NodeKind::Output),
             ],
@@ -2928,20 +3387,37 @@ mod tests {
             ],
         };
         layer2.set_modifier_graph("effect:fx_ds:color", mg_fx);
-        layer2.add_effect(Effect::drop_shadow("fx_ds", 8.0, 45.0, 10.0, 75.0, Color::rgba(0.8, 0.4, 0.2, 1.0)));
+        layer2.add_effect(Effect::drop_shadow(
+            "fx_ds",
+            8.0,
+            45.0,
+            10.0,
+            75.0,
+            Color::rgba(0.8, 0.4, 0.2, 1.0),
+        ));
         comp.add_layer(layer2).unwrap();
         let graph2 = SceneGraph::from_composition(&comp).unwrap();
         let eval2 = evaluator.evaluate(&graph2, &tc299);
         let l2 = eval2.get_layer("l_mkmix_color").unwrap();
         match &l2.effects[0].effect_type {
             EV::DropShadow { color, .. } => {
-                assert!((color.r - 0.8).abs() < 1e-5, "break r passthrough 0.8, got {}", color.r);
-                assert!((color.g - 0.2).abs() < 1e-5, "break g 0.4*0.5, got {}", color.g);
-                assert!((color.a - 1.0).abs() < 1e-5, "break channels unwired fan: a=1, got {}", color.a);
+                assert!(
+                    (color.r - 0.8).abs() < 1e-5,
+                    "break r passthrough 0.8, got {}",
+                    color.r
+                );
+                assert!(
+                    (color.g - 0.2).abs() < 1e-5,
+                    "break g 0.4*0.5, got {}",
+                    color.g
+                );
+                assert!(
+                    (color.a - 1.0).abs() < 1e-5,
+                    "break channels unwired fan: a=1, got {}",
+                    color.a
+                );
             }
             _ => panic!("expected DropShadow"),
         }
     }
 }
-
-

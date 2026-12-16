@@ -1,9 +1,9 @@
 use compositor::{LayerStackEvaluator, SceneGraph, SceneGraphError};
+use project::modifier::{ConstantMode, ModifierGraph, ModifierNode, NodeConnection, NodeKind};
 use project::{
     Color, Composition, Keyframe, KeyframeTangent, LoopMode, Project, Property, ShapeType,
     TimeCode, TrackMatteMode, Vec2,
 };
-use project::modifier::{ConstantMode, ModifierGraph, ModifierNode, NodeConnection, NodeKind};
 use std::time::Instant;
 
 // 1. Multi-layer composite with mixed layer sources (Solids, Text, Shape, NestedCompositions)
@@ -15,8 +15,17 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     let tc300 = TimeCode::from_frames(300, fps); // 5 seconds at 60fps
 
     // Child Comp: Lower Third Graphic (1920x200, 5 seconds)
-    let mut lower_third = Composition::new("comp_lower_third", "Lower Third", 1920, 200, fps, tc300);
-    let lt_bg = project::Layer::solid("lt_bg", "LT Background", Color::rgba(0.1, 0.1, 0.2, 0.8), 1920, 200, tc0, tc300);
+    let mut lower_third =
+        Composition::new("comp_lower_third", "Lower Third", 1920, 200, fps, tc300);
+    let lt_bg = project::Layer::solid(
+        "lt_bg",
+        "LT Background",
+        Color::rgba(0.1, 0.1, 0.2, 0.8),
+        1920,
+        200,
+        tc0,
+        tc300,
+    );
     let lt_text = project::Layer::text(
         "lt_name",
         "Speaker Name",
@@ -34,7 +43,15 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     let mut root_comp = Composition::new("comp_root", "Root Composition", 1920, 1080, fps, tc300);
 
     // Layer 0: Background Solid
-    let bg_solid = project::Layer::solid("bg_solid", "Background", Color::BLACK, 1920, 1080, tc0, tc300);
+    let bg_solid = project::Layer::solid(
+        "bg_solid",
+        "Background",
+        Color::BLACK,
+        1920,
+        1080,
+        tc0,
+        tc300,
+    );
 
     // Layer 1: Vector Shape - Rectangle
     let rect_shape = project::Layer::shape(
@@ -45,7 +62,7 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
             height: Property::new("Height", 10.0),
             corner_radius: Property::new("Corner Radius", 5.0),
             fill: Property::new("Fill", Color::WHITE),
-        fill_gradient: None,
+            fill_gradient: None,
             stroke: Property::new("Stroke", Color::TRANSPARENT),
             stroke_width: Property::new("Stroke Width", 0.0),
             size_linked: true,
@@ -69,7 +86,7 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
             radius_x: Property::new("Radius X", 80.0),
             radius_y: Property::new("Radius Y", 80.0),
             fill: Property::new("Fill", Color::WHITE),
-        fill_gradient: None,
+            fill_gradient: None,
             stroke: Property::new("Stroke", Color::TRANSPARENT),
             stroke_width: Property::new("Stroke Width", 0.0),
             size_linked: true,
@@ -92,7 +109,7 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
         ShapeType::Path {
             path_data: "M 0 0 L 40 20 L 0 40 Z".to_string(),
             fill: Property::new("Fill", Color::WHITE),
-        fill_gradient: None,
+            fill_gradient: None,
             stroke: Property::new("Stroke", Color::TRANSPARENT),
             stroke_width: Property::new("Stroke Width", 2.0),
             line_cap: "round".to_string(),
@@ -124,7 +141,7 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
         "nest_lower_third",
         "Lower Third Overlay",
         "comp_lower_third",
-        TimeCode::from_frames(60, fps), // starts at 1.0s
+        TimeCode::from_frames(60, fps),  // starts at 1.0s
         TimeCode::from_frames(240, fps), // ends at 4.0s
     );
     lt_nest.transform.position.set_value(Vec2::new(0.0, 880.0));
@@ -165,13 +182,50 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     assert!(lt_eval_30.nested_composition.is_none());
 
     // Check layer source types
-    assert_eq!(stack_30.get_layer("bg_solid").unwrap().source.type_name(), "Solid");
-    assert_eq!(stack_30.get_layer("rect_accent").unwrap().source.type_name(), "Shape");
-    assert_eq!(stack_30.get_layer("ellipse_glow").unwrap().source.type_name(), "Shape");
-    assert_eq!(stack_30.get_layer("path_triangle").unwrap().source.type_name(), "Shape");
-    assert_eq!(stack_30.get_layer("title_text").unwrap().source.type_name(), "Text");
-    assert_eq!(stack_30.get_layer("nest_lower_third").unwrap().source.type_name(), "NestedComposition");
-    assert_eq!(stack_30.get_layer("proc_noise").unwrap().source.type_name(), "Procedural");
+    assert_eq!(
+        stack_30.get_layer("bg_solid").unwrap().source.type_name(),
+        "Solid"
+    );
+    assert_eq!(
+        stack_30
+            .get_layer("rect_accent")
+            .unwrap()
+            .source
+            .type_name(),
+        "Shape"
+    );
+    assert_eq!(
+        stack_30
+            .get_layer("ellipse_glow")
+            .unwrap()
+            .source
+            .type_name(),
+        "Shape"
+    );
+    assert_eq!(
+        stack_30
+            .get_layer("path_triangle")
+            .unwrap()
+            .source
+            .type_name(),
+        "Shape"
+    );
+    assert_eq!(
+        stack_30.get_layer("title_text").unwrap().source.type_name(),
+        "Text"
+    );
+    assert_eq!(
+        stack_30
+            .get_layer("nest_lower_third")
+            .unwrap()
+            .source
+            .type_name(),
+        "NestedComposition"
+    );
+    assert_eq!(
+        stack_30.get_layer("proc_noise").unwrap().source.type_name(),
+        "Procedural"
+    );
 
     // Evaluate at Frame 120 (2.0s): Lower third pre-comp is active
     let stack_120 = evaluator
@@ -182,7 +236,9 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     let lt_eval_120 = stack_120.get_layer("nest_lower_third").unwrap();
     assert!(lt_eval_120.is_active);
     assert!(lt_eval_120.is_visible);
-    let nested_inner = lt_eval_120.nested_evaluation().expect("Has nested evaluation");
+    let nested_inner = lt_eval_120
+        .nested_evaluation()
+        .expect("Has nested evaluation");
     assert_eq!(nested_inner.composition_id, "comp_lower_third");
     assert_eq!(nested_inner.width, 1920);
     assert_eq!(nested_inner.height, 200);
@@ -323,8 +379,14 @@ fn test_deep_parenting_hierarchy_with_bezier_transform_curves() {
             }
             4 => {
                 // Node 4: Position animated along Y (0, 0) -> (0, 100)
-                layer.transform.position.add_keyframe(Keyframe::linear(tc0, Vec2::ZERO));
-                layer.transform.position.add_keyframe(Keyframe::linear(tc30, Vec2::new(0.0, 100.0)));
+                layer
+                    .transform
+                    .position
+                    .add_keyframe(Keyframe::linear(tc0, Vec2::ZERO));
+                layer
+                    .transform
+                    .position
+                    .add_keyframe(Keyframe::linear(tc30, Vec2::new(0.0, 100.0)));
             }
             5 => {
                 // Leaf Node 5: Static offset
@@ -342,7 +404,10 @@ fn test_deep_parenting_hierarchy_with_bezier_transform_curves() {
     // Verify topological order
     let topo = graph.evaluation_order().unwrap();
     let topo_ids: Vec<&str> = topo.iter().map(|n| n.id.as_str()).collect();
-    assert_eq!(topo_ids, vec!["node_0", "node_1", "node_2", "node_3", "node_4", "node_5"]);
+    assert_eq!(
+        topo_ids,
+        vec!["node_0", "node_1", "node_2", "node_3", "node_4", "node_5"]
+    );
 
     // Test evaluation at Frame 0, 15 (midpoint), 30 (end), 45
     for frame_idx in [0, 15, 30, 45] {
@@ -417,21 +482,93 @@ fn test_track_matte_masking_all_modes_and_soloing() {
     // [8] layer_lumainv   (Target: LumaInverted Matte using explicit matte_layer_id = "matte_lumainv_src")
     // [9] background_solid
 
-    let m_alpha_adj = project::Layer::solid("m_alpha_adj", "Alpha Mask", Color::WHITE, 200, 200, tc0, tc150);
-    let mut l_alpha = project::Layer::solid("l_alpha", "Alpha Target", Color::RED, 1920, 1080, tc0, tc150);
+    let m_alpha_adj = project::Layer::solid(
+        "m_alpha_adj",
+        "Alpha Mask",
+        Color::WHITE,
+        200,
+        200,
+        tc0,
+        tc150,
+    );
+    let mut l_alpha = project::Layer::solid(
+        "l_alpha",
+        "Alpha Target",
+        Color::RED,
+        1920,
+        1080,
+        tc0,
+        tc150,
+    );
     l_alpha.set_matte(TrackMatteMode::Alpha, None::<String>); // adjacent
 
-    let m_alphainv_adj = project::Layer::solid("m_alphainv_adj", "AlphaInv Mask", Color::WHITE, 200, 200, tc0, tc150);
-    let mut l_alphainv = project::Layer::solid("l_alphainv", "AlphaInv Target", Color::BLUE, 1920, 1080, tc0, tc150);
+    let m_alphainv_adj = project::Layer::solid(
+        "m_alphainv_adj",
+        "AlphaInv Mask",
+        Color::WHITE,
+        200,
+        200,
+        tc0,
+        tc150,
+    );
+    let mut l_alphainv = project::Layer::solid(
+        "l_alphainv",
+        "AlphaInv Target",
+        Color::BLUE,
+        1920,
+        1080,
+        tc0,
+        tc150,
+    );
     l_alphainv.set_matte(TrackMatteMode::AlphaInverted, None::<String>); // adjacent
 
-    let m_luma_src = project::Layer::solid("m_luma_src", "Luma Mask", Color::WHITE, 200, 200, tc0, tc150);
-    let unrelated = project::Layer::solid("unrelated", "Spacer", Color::rgba(0.5, 0.5, 0.5, 1.0), 100, 100, tc0, tc150);
-    let mut l_luma = project::Layer::solid("l_luma", "Luma Target", Color::GREEN, 1920, 1080, tc0, tc150);
+    let m_luma_src = project::Layer::solid(
+        "m_luma_src",
+        "Luma Mask",
+        Color::WHITE,
+        200,
+        200,
+        tc0,
+        tc150,
+    );
+    let unrelated = project::Layer::solid(
+        "unrelated",
+        "Spacer",
+        Color::rgba(0.5, 0.5, 0.5, 1.0),
+        100,
+        100,
+        tc0,
+        tc150,
+    );
+    let mut l_luma = project::Layer::solid(
+        "l_luma",
+        "Luma Target",
+        Color::GREEN,
+        1920,
+        1080,
+        tc0,
+        tc150,
+    );
     l_luma.set_matte(TrackMatteMode::Luma, Some("m_luma_src")); // explicit
 
-    let m_lumainv_src = project::Layer::solid("m_lumainv_src", "LumaInv Mask", Color::WHITE, 200, 200, tc0, tc150);
-    let mut l_lumainv = project::Layer::solid("l_lumainv", "LumaInv Target", Color::rgba(1.0, 1.0, 0.0, 1.0), 1920, 1080, tc0, tc150);
+    let m_lumainv_src = project::Layer::solid(
+        "m_lumainv_src",
+        "LumaInv Mask",
+        Color::WHITE,
+        200,
+        200,
+        tc0,
+        tc150,
+    );
+    let mut l_lumainv = project::Layer::solid(
+        "l_lumainv",
+        "LumaInv Target",
+        Color::rgba(1.0, 1.0, 0.0, 1.0),
+        1920,
+        1080,
+        tc0,
+        tc150,
+    );
     l_lumainv.set_matte(TrackMatteMode::LumaInverted, Some("m_lumainv_src")); // explicit
 
     let bg = project::Layer::solid("bg", "Background", Color::BLACK, 1920, 1080, tc0, tc150);
@@ -461,7 +598,10 @@ fn test_track_matte_masking_all_modes_and_soloing() {
 
     let el_alphainv = stack.get_layer("l_alphainv").unwrap();
     assert_eq!(el_alphainv.matte_mode, TrackMatteMode::AlphaInverted);
-    assert_eq!(el_alphainv.matte_source_id.as_deref(), Some("m_alphainv_adj"));
+    assert_eq!(
+        el_alphainv.matte_source_id.as_deref(),
+        Some("m_alphainv_adj")
+    );
     assert!(stack.get_layer("m_alphainv_adj").unwrap().is_matte_source);
 
     let el_luma = stack.get_layer("l_luma").unwrap();
@@ -483,7 +623,14 @@ fn test_track_matte_masking_all_modes_and_soloing() {
     // But targets, spacer, and background ARE in render_list (in painter's bottom-up order)
     assert_eq!(
         stack.render_list,
-        vec!["bg", "l_lumainv", "l_luma", "unrelated", "l_alphainv", "l_alpha"]
+        vec![
+            "bg",
+            "l_lumainv",
+            "l_luma",
+            "unrelated",
+            "l_alphainv",
+            "l_alpha"
+        ]
     );
 
     // 2. Evaluation with consume_matte_sources = false
@@ -495,7 +642,10 @@ fn test_track_matte_masking_all_modes_and_soloing() {
     // 3. Soloing behavior:
     // Case A: Soloing masked layer "l_luma" MUST preserve "m_luma_src" as eligible matte source
     let mut comp_solo_target = comp.clone();
-    comp_solo_target.get_layer_mut("l_luma").unwrap().set_solo(true);
+    comp_solo_target
+        .get_layer_mut("l_luma")
+        .unwrap()
+        .set_solo(true);
     let graph_solo = SceneGraph::from_composition(&comp_solo_target).unwrap();
     let stack_solo = evaluator.evaluate(&graph_solo, &tc0);
 
@@ -514,7 +664,10 @@ fn test_track_matte_masking_all_modes_and_soloing() {
 
     // Case B: Soloing "unrelated" suppresses both l_luma and m_luma_src
     let mut comp_solo_other = comp.clone();
-    comp_solo_other.get_layer_mut("unrelated").unwrap().set_solo(true);
+    comp_solo_other
+        .get_layer_mut("unrelated")
+        .unwrap()
+        .set_solo(true);
     let graph_other = SceneGraph::from_composition(&comp_solo_other).unwrap();
     let stack_other = evaluator.evaluate(&graph_other, &tc0);
 
@@ -536,7 +689,15 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
 
     // PreComp2 (innermost leaf comp, duration 60 frames = 2.0s)
     let mut comp_leaf = Composition::new("comp_leaf", "Innermost Leaf", 400, 400, fps, tc60);
-    let leaf_solid = project::Layer::solid("leaf_solid", "Leaf Solid", Color::WHITE, 200, 200, tc0, tc60);
+    let leaf_solid = project::Layer::solid(
+        "leaf_solid",
+        "Leaf Solid",
+        Color::WHITE,
+        200,
+        200,
+        tc0,
+        tc60,
+    );
     comp_leaf.add_layer(leaf_solid).unwrap();
 
     // PreComp1 (middle comp):
@@ -545,10 +706,11 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
     // - start_offset = 10 frames
     // - LoopMode::PingPong
     let mut comp_mid = Composition::new("comp_mid", "Middle Comp", 800, 800, fps, tc120);
-    let mid_nest = project::Layer::nested_composition("nest_leaf", "Leaf Precomp", "comp_leaf", tc0, tc120)
-        .with_time_stretch(0.5)
-        .with_start_offset(TimeCode::from_frames(10, fps))
-        .with_loop_mode(LoopMode::PingPong);
+    let mid_nest =
+        project::Layer::nested_composition("nest_leaf", "Leaf Precomp", "comp_leaf", tc0, tc120)
+            .with_time_stretch(0.5)
+            .with_start_offset(TimeCode::from_frames(10, fps))
+            .with_loop_mode(LoopMode::PingPong);
     comp_mid.add_layer(mid_nest).unwrap();
 
     // Root Comp:
@@ -562,18 +724,21 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
     remap_prop.add_keyframe(Keyframe::linear(TimeCode::from_frames(60, fps), 1.0));
 
     let mut root_comp = Composition::hd_1080p_30fps("comp_root", "Root Comp", 10.0);
-    let root_nest_mid = project::Layer::nested_composition("nest_mid", "Mid Precomp", "comp_mid", tc0, tc300)
-        .with_time_remapping(remap_prop);
+    let root_nest_mid =
+        project::Layer::nested_composition("nest_mid", "Mid Precomp", "comp_mid", tc0, tc300)
+            .with_time_remapping(remap_prop);
 
     // 2. Layer 2 nests comp_leaf directly with 200% double speed and LoopMode::Once
-    let root_nest_fast = project::Layer::nested_composition("nest_fast", "Fast Precomp", "comp_leaf", tc0, tc300)
-        .with_time_stretch(2.0)
-        .with_loop_mode(LoopMode::Once);
+    let root_nest_fast =
+        project::Layer::nested_composition("nest_fast", "Fast Precomp", "comp_leaf", tc0, tc300)
+            .with_time_stretch(2.0)
+            .with_loop_mode(LoopMode::Once);
 
     // 3. Layer 3 nests comp_leaf directly with reverse playback (-1.0x) and offset 50 frames
-    let root_nest_rev = project::Layer::nested_composition("nest_rev", "Reverse Precomp", "comp_leaf", tc0, tc300)
-        .with_time_stretch(-1.0)
-        .with_start_offset(TimeCode::from_frames(50, fps));
+    let root_nest_rev =
+        project::Layer::nested_composition("nest_rev", "Reverse Precomp", "comp_leaf", tc0, tc300)
+            .with_time_stretch(-1.0)
+            .with_start_offset(TimeCode::from_frames(50, fps));
 
     root_comp.add_layer(root_nest_mid).unwrap();
     root_comp.add_layer(root_nest_fast).unwrap();
@@ -594,7 +759,11 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
         .evaluate_composition(&project, "comp_root", &tc0)
         .expect("Evaluate frame 0");
 
-    let mid_eval_0 = s0.get_layer("nest_mid").unwrap().nested_evaluation().unwrap();
+    let mid_eval_0 = s0
+        .get_layer("nest_mid")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(mid_eval_0.resolved_time.frames(), 0);
 
     let leaf_eval_0 = mid_eval_0
@@ -605,10 +774,18 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
         .unwrap();
     assert_eq!(leaf_eval_0.resolved_time.frames(), 10);
 
-    let fast_eval_0 = s0.get_layer("nest_fast").unwrap().nested_evaluation().unwrap();
+    let fast_eval_0 = s0
+        .get_layer("nest_fast")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(fast_eval_0.resolved_time.frames(), 0);
 
-    let rev_eval_0 = s0.get_layer("nest_rev").unwrap().nested_evaluation().unwrap();
+    let rev_eval_0 = s0
+        .get_layer("nest_rev")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(rev_eval_0.resolved_time.frames(), 50);
 
     // 2. Root Frame 30:
@@ -620,7 +797,11 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
         .evaluate_composition(&project, "comp_root", &TimeCode::from_frames(30, fps))
         .expect("Evaluate frame 30");
 
-    let mid_eval_30 = s30.get_layer("nest_mid").unwrap().nested_evaluation().unwrap();
+    let mid_eval_30 = s30
+        .get_layer("nest_mid")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(mid_eval_30.resolved_time.frames(), 60);
 
     let leaf_eval_30 = mid_eval_30
@@ -631,10 +812,18 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
         .unwrap();
     assert_eq!(leaf_eval_30.resolved_time.frames(), 40);
 
-    let fast_eval_30 = s30.get_layer("nest_fast").unwrap().nested_evaluation().unwrap();
+    let fast_eval_30 = s30
+        .get_layer("nest_fast")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(fast_eval_30.resolved_time.frames(), 60);
 
-    let rev_eval_30 = s30.get_layer("nest_rev").unwrap().nested_evaluation().unwrap();
+    let rev_eval_30 = s30
+        .get_layer("nest_rev")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(rev_eval_30.resolved_time.frames(), 20);
 
     // 3. Root Frame 60:
@@ -644,7 +833,11 @@ fn test_multi_level_nested_precomps_time_stretch_and_remapping() {
         .evaluate_composition(&project, "comp_root", &TimeCode::from_frames(60, fps))
         .expect("Evaluate frame 60");
 
-    let mid_eval_60 = s60.get_layer("nest_mid").unwrap().nested_evaluation().unwrap();
+    let mid_eval_60 = s60
+        .get_layer("nest_mid")
+        .unwrap()
+        .nested_evaluation()
+        .unwrap();
     assert_eq!(mid_eval_60.resolved_time.frames(), 30);
 
     let leaf_eval_60 = mid_eval_60
@@ -700,10 +893,18 @@ fn test_timecode_evaluation_over_full_timeline_span() {
         TimeCode::from_frames(60, fps),
         TimeCode::from_frames(240, fps),
     );
-    feature.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(60, fps), 0.0));
-    feature.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(90, fps), 100.0));
-    feature.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(210, fps), 100.0));
-    feature.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(240, fps), 0.0));
+    feature
+        .opacity
+        .add_keyframe(Keyframe::linear(TimeCode::from_frames(60, fps), 0.0));
+    feature
+        .opacity
+        .add_keyframe(Keyframe::linear(TimeCode::from_frames(90, fps), 100.0));
+    feature
+        .opacity
+        .add_keyframe(Keyframe::linear(TimeCode::from_frames(210, fps), 100.0));
+    feature
+        .opacity
+        .add_keyframe(Keyframe::linear(TimeCode::from_frames(240, fps), 0.0));
 
     // Layer 3: Outro title spanning [210, 300)
     let outro = project::Layer::text(
@@ -814,7 +1015,8 @@ fn test_full_tree_point_and_bounds_mapping() {
     // Contains "c_parent" with keyframed transform animations (Position, Rotation, Scale, Anchor Point)
     // Contains "c_leaf" parented to "c_parent" with keyframed transform animations
     let mut comp_c = Composition::new("comp_c", "Comp C", 500, 500, fps, tc150);
-    let mut c_parent = project::Layer::solid("c_parent", "C Parent", Color::BLUE, 100, 100, tc0, tc150);
+    let mut c_parent =
+        project::Layer::solid("c_parent", "C Parent", Color::BLUE, 100, 100, tc0, tc150);
     c_parent.transform.position.add_keyframe(Keyframe::bezier(
         tc0,
         Vec2::new(60.0, 40.0),
@@ -827,17 +1029,38 @@ fn test_full_tree_point_and_bounds_mapping() {
         Some(KeyframeTangent::ease_in_out_in()),
         None,
     ));
-    c_parent.transform.rotation.add_keyframe(Keyframe::linear(tc0, 30.0));
-    c_parent.transform.rotation.add_keyframe(Keyframe::linear(tc120, 120.0));
+    c_parent
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc0, 30.0));
+    c_parent
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc120, 120.0));
     c_parent.transform.scale.set_value(Vec2::new(120.0, 120.0));
-    c_parent.transform.anchor_point.set_value(Vec2::new(10.0, 10.0));
+    c_parent
+        .transform
+        .anchor_point
+        .set_value(Vec2::new(10.0, 10.0));
 
     let mut c_leaf = project::Layer::solid("c_leaf", "C Leaf", Color::GREEN, 50, 50, tc0, tc150);
     c_leaf.set_parent(Some("c_parent"));
-    c_leaf.transform.position.add_keyframe(Keyframe::linear(tc0, Vec2::new(25.0, -15.0)));
-    c_leaf.transform.position.add_keyframe(Keyframe::linear(tc120, Vec2::new(50.0, 20.0)));
-    c_leaf.transform.rotation.add_keyframe(Keyframe::linear(tc0, -15.0));
-    c_leaf.transform.rotation.add_keyframe(Keyframe::linear(tc120, 45.0));
+    c_leaf
+        .transform
+        .position
+        .add_keyframe(Keyframe::linear(tc0, Vec2::new(25.0, -15.0)));
+    c_leaf
+        .transform
+        .position
+        .add_keyframe(Keyframe::linear(tc120, Vec2::new(50.0, 20.0)));
+    c_leaf
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc0, -15.0));
+    c_leaf
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc120, 45.0));
     c_leaf.transform.scale.set_value(Vec2::new(80.0, 150.0));
     c_leaf.transform.anchor_point.set_value(Vec2::new(5.0, 5.0));
 
@@ -847,19 +1070,36 @@ fn test_full_tree_point_and_bounds_mapping() {
     // Comp B (Middle, 800x800):
     // Nests comp_c with animated position, rotation, and scale
     let mut comp_b = Composition::new("comp_b", "Comp B", 800, 800, fps, tc150);
-    let mut b_nest = project::Layer::nested_composition("b_nest_c", "Nested C", "comp_c", tc0, tc150);
-    b_nest.transform.position.add_keyframe(Keyframe::linear(tc0, Vec2::new(150.0, 200.0)));
-    b_nest.transform.position.add_keyframe(Keyframe::linear(tc120, Vec2::new(220.0, 180.0)));
-    b_nest.transform.rotation.add_keyframe(Keyframe::linear(tc0, 45.0));
-    b_nest.transform.rotation.add_keyframe(Keyframe::linear(tc120, 90.0));
+    let mut b_nest =
+        project::Layer::nested_composition("b_nest_c", "Nested C", "comp_c", tc0, tc150);
+    b_nest
+        .transform
+        .position
+        .add_keyframe(Keyframe::linear(tc0, Vec2::new(150.0, 200.0)));
+    b_nest
+        .transform
+        .position
+        .add_keyframe(Keyframe::linear(tc120, Vec2::new(220.0, 180.0)));
+    b_nest
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc0, 45.0));
+    b_nest
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc120, 90.0));
     b_nest.transform.scale.set_value(Vec2::new(150.0, 100.0));
-    b_nest.transform.anchor_point.set_value(Vec2::new(50.0, 50.0));
+    b_nest
+        .transform
+        .anchor_point
+        .set_value(Vec2::new(50.0, 50.0));
     comp_b.add_layer(b_nest).unwrap();
 
     // Comp A (Root, 1920x1080):
     // Nests comp_b with animated position, rotation, and scale
     let mut comp_a = Composition::hd_1080p_30fps("comp_a", "Comp A", 5.0);
-    let mut a_nest = project::Layer::nested_composition("a_nest_b", "Nested B", "comp_b", tc0, tc150);
+    let mut a_nest =
+        project::Layer::nested_composition("a_nest_b", "Nested B", "comp_b", tc0, tc150);
     a_nest.transform.position.add_keyframe(Keyframe::bezier(
         tc0,
         Vec2::new(300.0, 150.0),
@@ -872,10 +1112,19 @@ fn test_full_tree_point_and_bounds_mapping() {
         Some(KeyframeTangent::ease_in_out_in()),
         None,
     ));
-    a_nest.transform.rotation.add_keyframe(Keyframe::linear(tc0, -20.0));
-    a_nest.transform.rotation.add_keyframe(Keyframe::linear(tc120, 40.0));
+    a_nest
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc0, -20.0));
+    a_nest
+        .transform
+        .rotation
+        .add_keyframe(Keyframe::linear(tc120, 40.0));
     a_nest.transform.scale.set_value(Vec2::new(110.0, 90.0));
-    a_nest.transform.anchor_point.set_value(Vec2::new(100.0, 100.0));
+    a_nest
+        .transform
+        .anchor_point
+        .set_value(Vec2::new(100.0, 100.0));
     comp_a.add_layer(a_nest).unwrap();
 
     project.add_composition(comp_a).unwrap();
@@ -933,7 +1182,9 @@ fn test_full_tree_point_and_bounds_mapping() {
             * c_leaf_eval.local_matrix();
 
         assert!(
-            flat_leaf.root_world_matrix.approx_eq(&expected_concatenated, 1e-3),
+            flat_leaf
+                .root_world_matrix
+                .approx_eq(&expected_concatenated, 1e-3),
             "Concatenation mismatch at frame {frame_idx}"
         );
 
@@ -1042,16 +1293,28 @@ fn test_robust_error_handling_and_boundary_conditions() {
     // 4. Missing layer/node reference in SceneGraph queries
     let mut comp_valid = Composition::hd_1080p_30fps("valid", "Valid", 5.0);
     comp_valid
-        .add_layer(project::Layer::solid("s", "S", Color::RED, 100, 100, tc0, tc150))
+        .add_layer(project::Layer::solid(
+            "s",
+            "S",
+            Color::RED,
+            100,
+            100,
+            tc0,
+            tc150,
+        ))
         .unwrap();
     let graph_valid = SceneGraph::from_composition(&comp_valid).unwrap();
 
-    let err_missing_node = graph_valid.get_evaluated_transform("ghost_node").unwrap_err();
+    let err_missing_node = graph_valid
+        .get_evaluated_transform("ghost_node")
+        .unwrap_err();
     assert!(matches!(
         err_missing_node,
         SceneGraphError::NodeNotFound(ref id) if id == "ghost_node"
     ));
-    let err_missing_at = graph_valid.get_evaluated_transform_at("ghost_node", &tc0).unwrap_err();
+    let err_missing_at = graph_valid
+        .get_evaluated_transform_at("ghost_node", &tc0)
+        .unwrap_err();
     assert!(matches!(
         err_missing_at,
         SceneGraphError::NodeNotFound(ref id) if id == "ghost_node"
@@ -1063,9 +1326,18 @@ fn test_robust_error_handling_and_boundary_conditions() {
     let mut c2 = Composition::hd_1080p_30fps("c2", "Comp 2", 5.0);
     let mut c3 = Composition::hd_1080p_30fps("c3", "Comp 3", 5.0);
 
-    c1.add_layer(project::Layer::nested_composition("n2", "Nests C2", "c2", tc0, tc150)).unwrap();
-    c2.add_layer(project::Layer::nested_composition("n3", "Nests C3", "c3", tc0, tc150)).unwrap();
-    c3.add_layer(project::Layer::nested_composition("n1", "Nests C1", "c1", tc0, tc150)).unwrap();
+    c1.add_layer(project::Layer::nested_composition(
+        "n2", "Nests C2", "c2", tc0, tc150,
+    ))
+    .unwrap();
+    c2.add_layer(project::Layer::nested_composition(
+        "n3", "Nests C3", "c3", tc0, tc150,
+    ))
+    .unwrap();
+    c3.add_layer(project::Layer::nested_composition(
+        "n1", "Nests C1", "c1", tc0, tc150,
+    ))
+    .unwrap();
 
     project_nested_cycle.add_composition(c1).unwrap();
     project_nested_cycle.add_composition(c2).unwrap();
@@ -1084,7 +1356,13 @@ fn test_robust_error_handling_and_boundary_conditions() {
     let mut project_missing = Project::with_defaults("Missing Comp Proj");
     let mut c_root = Composition::hd_1080p_30fps("c_root", "Root", 5.0);
     c_root
-        .add_layer(project::Layer::nested_composition("n_ghost", "Ghost", "ghost_comp", tc0, tc150))
+        .add_layer(project::Layer::nested_composition(
+            "n_ghost",
+            "Ghost",
+            "ghost_comp",
+            tc0,
+            tc150,
+        ))
         .unwrap();
     project_missing.add_composition(c_root).unwrap();
 
@@ -1100,28 +1378,52 @@ fn test_robust_error_handling_and_boundary_conditions() {
     let strict_eval = LayerStackEvaluator::new().with_max_nesting_depth(2);
     let mut proj_deep = Project::with_defaults("Deep Limit Proj");
     let mut d4 = Composition::hd_1080p_30fps("d4", "D4", 5.0);
-    d4.add_layer(project::Layer::solid("d_leaf", "Leaf", Color::WHITE, 10, 10, tc0, tc150)).unwrap();
+    d4.add_layer(project::Layer::solid(
+        "d_leaf",
+        "Leaf",
+        Color::WHITE,
+        10,
+        10,
+        tc0,
+        tc150,
+    ))
+    .unwrap();
     let mut d3 = Composition::hd_1080p_30fps("d3", "D3", 5.0);
-    d3.add_layer(project::Layer::nested_composition("n4", "N4", "d4", tc0, tc150)).unwrap();
+    d3.add_layer(project::Layer::nested_composition(
+        "n4", "N4", "d4", tc0, tc150,
+    ))
+    .unwrap();
     let mut d2 = Composition::hd_1080p_30fps("d2", "D2", 5.0);
-    d2.add_layer(project::Layer::nested_composition("n3", "N3", "d3", tc0, tc150)).unwrap();
+    d2.add_layer(project::Layer::nested_composition(
+        "n3", "N3", "d3", tc0, tc150,
+    ))
+    .unwrap();
     let mut d1 = Composition::hd_1080p_30fps("d1", "D1", 5.0);
-    d1.add_layer(project::Layer::nested_composition("n2", "N2", "d2", tc0, tc150)).unwrap();
+    d1.add_layer(project::Layer::nested_composition(
+        "n2", "N2", "d2", tc0, tc150,
+    ))
+    .unwrap();
 
     proj_deep.add_composition(d1).unwrap();
     proj_deep.add_composition(d2).unwrap();
     proj_deep.add_composition(d3).unwrap();
     proj_deep.add_composition(d4).unwrap();
 
-    let err_depth = strict_eval.evaluate_composition(&proj_deep, "d1", &tc0).unwrap_err();
+    let err_depth = strict_eval
+        .evaluate_composition(&proj_deep, "d1", &tc0)
+        .unwrap_err();
     assert!(matches!(
         err_depth,
-        SceneGraphError::MaxNestingDepthExceeded { depth: 3, max_depth: 2 }
+        SceneGraphError::MaxNestingDepthExceeded {
+            depth: 3,
+            max_depth: 2
+        }
     ));
 
     // 8. Missing track matte source layer reference: graceful fallback without panics
     let mut comp_broken_matte = Composition::hd_1080p_30fps("comp_bm", "Broken Matte", 5.0);
-    let mut l_target = project::Layer::solid("l_target", "Target", Color::RED, 100, 100, tc0, tc150);
+    let mut l_target =
+        project::Layer::solid("l_target", "Target", Color::RED, 100, 100, tc0, tc150);
     l_target.set_matte(TrackMatteMode::Alpha, Some("phantom_matte_source"));
     comp_broken_matte.add_layer(l_target).unwrap();
     let graph_bm = SceneGraph::from_composition(&comp_broken_matte).unwrap();
@@ -1134,8 +1436,12 @@ fn test_robust_error_handling_and_boundary_conditions() {
 
     // Missing layer deep lookup query returns None safely
     assert!(stack_bm.get_layer("ghost_layer").is_none());
-    assert!(stack_bm.get_layer_deep(&["l_target", "ghost_layer"]).is_none());
-    assert!(stack_bm.deep_layer_root_matrix(&["l_target", "ghost_layer"]).is_none());
+    assert!(stack_bm
+        .get_layer_deep(&["l_target", "ghost_layer"])
+        .is_none());
+    assert!(stack_bm
+        .deep_layer_root_matrix(&["l_target", "ghost_layer"])
+        .is_none());
 
     // 9. Out-of-bounds frame requests & subframe boundaries:
     // A: Negative frame number
@@ -1187,13 +1493,20 @@ fn test_performance_high_throughput_composition_evaluation() {
             tc0,
             tc600,
         );
-        layer.transform.position.add_keyframe(Keyframe::linear(tc0, Vec2::new(100.0 * i as f32, 50.0)));
-        layer.transform.position.add_keyframe(Keyframe::linear(tc600, Vec2::new(300.0 * i as f32, 250.0)));
+        layer
+            .transform
+            .position
+            .add_keyframe(Keyframe::linear(tc0, Vec2::new(100.0 * i as f32, 50.0)));
+        layer
+            .transform
+            .position
+            .add_keyframe(Keyframe::linear(tc600, Vec2::new(300.0 * i as f32, 250.0)));
         child_comp.add_layer(layer).unwrap();
     }
 
     // Main Root Comp (12 layers total: shapes, solids, text, parenting chain, track matte, and nested comp)
-    let mut root_comp = Composition::new("root_comp", "Root Benchmark Comp", 1920, 1080, fps, tc600);
+    let mut root_comp =
+        Composition::new("root_comp", "Root Benchmark Comp", 1920, 1080, fps, tc600);
 
     // Layer 0: Background solid
     let bg = project::Layer::solid("bg", "Background", Color::BLACK, 1920, 1080, tc0, tc600);
@@ -1227,8 +1540,12 @@ fn test_performance_high_throughput_composition_evaluation() {
             None,
         ));
         // Bezier rotation
-        node.transform.rotation.add_keyframe(Keyframe::linear(tc0, 0.0));
-        node.transform.rotation.add_keyframe(Keyframe::linear(tc600, 360.0));
+        node.transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc0, 0.0));
+        node.transform
+            .rotation
+            .add_keyframe(Keyframe::linear(tc600, 360.0));
         root_comp.add_layer(node).unwrap();
     }
 
@@ -1240,7 +1557,7 @@ fn test_performance_high_throughput_composition_evaluation() {
             radius_x: Property::new("RX", 150.0),
             radius_y: Property::new("RY", 150.0),
             fill: Property::new("Fill", Color::WHITE),
-        fill_gradient: None,
+            fill_gradient: None,
             stroke: Property::new("Stroke", Color::TRANSPARENT),
             stroke_width: Property::new("Stroke Width", 0.0),
             size_linked: true,
@@ -1274,13 +1591,21 @@ fn test_performance_high_throughput_composition_evaluation() {
     // Layer 7: Animated opacity fade solid
     let mut fader = project::Layer::solid("fader", "Fader", Color::BLUE, 500, 500, tc0, tc600);
     fader.opacity.add_keyframe(Keyframe::linear(tc0, 0.0));
-    fader.opacity.add_keyframe(Keyframe::linear(TimeCode::from_frames(300, fps), 100.0));
+    fader
+        .opacity
+        .add_keyframe(Keyframe::linear(TimeCode::from_frames(300, fps), 100.0));
     fader.opacity.add_keyframe(Keyframe::linear(tc600, 0.0));
     root_comp.add_layer(fader).unwrap();
 
     // Layer 8: Nested composition
-    let nested_layer = project::Layer::nested_composition("nested_graphics", "Graphics Precomp", "child_comp", tc0, tc600)
-        .with_time_stretch(0.5);
+    let nested_layer = project::Layer::nested_composition(
+        "nested_graphics",
+        "Graphics Precomp",
+        "child_comp",
+        tc0,
+        tc600,
+    )
+    .with_time_stretch(0.5);
     root_comp.add_layer(nested_layer).unwrap();
 
     project.add_composition(root_comp).unwrap();
@@ -1337,7 +1662,18 @@ fn test_performance_high_throughput_composition_evaluation() {
 fn const_graph(val: f32) -> ModifierGraph {
     ModifierGraph {
         nodes: vec![
-            ModifierNode::new("c", 0.0, 0.0, NodeKind::Constant { mode: ConstantMode::Float, value: val, g: 0.0, b: 0.0, a: 1.0 }),
+            ModifierNode::new(
+                "c",
+                0.0,
+                0.0,
+                NodeKind::Constant {
+                    mode: ConstantMode::Float,
+                    value: val,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
+            ),
             ModifierNode::new("out", 200.0, 0.0, NodeKind::Output),
         ],
         connections: vec![NodeConnection::new("c", "value", "out", "result")],
@@ -1404,9 +1740,24 @@ fn shape_modifier_graphs_apply_at_evaluation() {
     let stack = evaluator.evaluate(&graph, &TimeCode::from_frames(10, fps));
     let eval = stack.get_layer("rect_mod").expect("evaluated rect");
     match &eval.source {
-        project::LayerSource::Shape { shape_type: ShapeType::Rectangle { width, stroke_width, .. } } => {
-            assert!((stroke_width.value - 25.0).abs() < 1e-4, "graph must reshape width, got {}", stroke_width.value);
-            assert!((width.value - 7.0).abs() < 1e-4, "width must follow dash driver, got {}", width.value);
+        project::LayerSource::Shape {
+            shape_type:
+                ShapeType::Rectangle {
+                    width,
+                    stroke_width,
+                    ..
+                },
+        } => {
+            assert!(
+                (stroke_width.value - 25.0).abs() < 1e-4,
+                "graph must reshape width, got {}",
+                stroke_width.value
+            );
+            assert!(
+                (width.value - 7.0).abs() < 1e-4,
+                "width must follow dash driver, got {}",
+                width.value
+            );
         }
         _ => panic!("expected rectangle"),
     }

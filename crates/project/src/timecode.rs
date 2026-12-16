@@ -272,7 +272,8 @@ pub fn frame_to_drop_frame_smpte(
     let m = frames % frames_per_10min;
 
     let f = if m > drop_count as i64 {
-        frames + (drop_count as i64 * 9 * d)
+        frames
+            + (drop_count as i64 * 9 * d)
             + drop_count as i64 * ((m - drop_count as i64) / frames_per_min)
     } else {
         frames + (drop_count as i64 * 9 * d)
@@ -391,4 +392,3 @@ impl Sub for TimeCode {
         }
     }
 }
-

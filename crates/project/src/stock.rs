@@ -479,7 +479,12 @@ pub fn process_color_stock_resolved(
 /// files may carry shorter vectors).
 pub fn stock_p(plugin: StockPlugin, params: &[f32], i: usize) -> f32 {
     params.get(i).copied().unwrap_or_else(|| {
-        plugin.descriptor().params.get(i).map(|p| p.default).unwrap_or(0.0)
+        plugin
+            .descriptor()
+            .params
+            .get(i)
+            .map(|p| p.default)
+            .unwrap_or(0.0)
     })
 }
 
@@ -565,13 +570,16 @@ pub fn stock_default_params(plugin: StockPlugin) -> Vec<super::Property<f32>> {
 
 /// Resolve a plug-in id back to its variant (for registry-driven UI).
 pub fn stock_from_id(id: &str) -> Option<StockPlugin> {
-    StockPlugin::all().iter().copied().find(|p| p.plugin_id() == id)
+    StockPlugin::all()
+        .iter()
+        .copied()
+        .find(|p| p.plugin_id() == id)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::process_color_stock;
+    use super::*;
     use crate::Color;
 
     fn no_nan(plugin: StockPlugin, params: &[f32], c: Color) -> Color {
@@ -677,7 +685,9 @@ mod tests {
         // Identity at all zeros.
         for c in [dark, mid, bright] {
             let o = process_color_stock(p, &[0.0; 9], c);
-            assert!((o.r - c.r).abs() < 1e-5 && (o.g - c.g).abs() < 1e-5 && (o.b - c.b).abs() < 1e-5);
+            assert!(
+                (o.r - c.r).abs() < 1e-5 && (o.g - c.g).abs() < 1e-5 && (o.b - c.b).abs() < 1e-5
+            );
         }
         // Shadows red (+100) lifts darks, spares brights.
         let sh_red = [100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
@@ -702,7 +712,10 @@ mod tests {
 
     #[test]
     fn every_plugin_has_matching_descriptor() {
-        assert_eq!(StockPlugin::all().len(), super::super::ofx::STOCK_SUITE.len());
+        assert_eq!(
+            StockPlugin::all().len(),
+            super::super::ofx::STOCK_SUITE.len()
+        );
         for plugin in StockPlugin::all() {
             let d = plugin.descriptor();
             assert_eq!(d.id, plugin.plugin_id());

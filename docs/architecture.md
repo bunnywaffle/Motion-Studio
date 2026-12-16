@@ -35,8 +35,8 @@ The motion graphics and compositing application follows a modular architecture s
 
 ## Workspace Crates
 
-- `crates/application`: The native executable entry point, application bootstrap, and lifecycle management.
-- `crates/ui` *(planned Phase 1)*: Editor UI components, panel implementations, docking layout, and styling.
-- `crates/project`: Pure Rust data structures for Project, Composition, Layer, Asset, Property system, and validation.
-- `crates/compositor`: Composition evaluation engine, scene graph representation, topological evaluation sort, and composite ordering.
-- Future crates (`renderer`, `timeline`, `animation`, `media`, `effects`, `cache`, etc.) will be introduced incrementally as their phases begin.
+- `crates/application`: Native desktop binary (GPUI Kit). Editor UI lives here as modules — `panels` (Project/Viewer/Properties/Effects/Plugins/Presets/Timeline), `state` (editing commands, undo/redo, playback), `modifier_graph_view` (node-graph editor), `raster` (CPU viewport rasterizer), `widgets`, `color_editor`, `video` (ffmpeg frame decode).
+- `crates/project`: Pure Rust data model — Project, Composition, Layer, Asset, keyframe/property system, effects, modifier graphs, plugins, validation, JSON serialization.
+- `crates/compositor`: Composition evaluation engine — scene graph, topological evaluation sort, nested pre-comps, track mattes, modifier-graph folding.
+- `crates/renderer`: wgpu GPU layer — device/targets, blit + compute blur, Shader Lab compiler, GPU twins for the chain-safe subset of effects.
+- `crates/export`: UI/GPU-free exporter — MP4/WebM (ffmpeg), GIF, PNG sequence/still; frame rasterization injected as a callback.
