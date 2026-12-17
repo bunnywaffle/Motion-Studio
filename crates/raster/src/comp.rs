@@ -91,7 +91,7 @@ pub fn rasterize_comp(
                         sm
                     })
                     .collect();
-                crate::raster::mask::evaluate_mask_coverage(ow, oh, &scaled_masks)
+                crate::mask::evaluate_mask_coverage(ow, oh, &scaled_masks)
             } else {
                 None
             };
@@ -272,7 +272,7 @@ pub fn rasterize_comp(
                 blur_buffer(&mut work, blur_total * k.max(0.5));
             }
             if let Some((intensity, radius)) = bloom {
-                if !crate::raster::buffer::bloom_buffer(&mut work, intensity, radius * k.max(0.5)) {
+                if !crate::buffer::bloom_buffer(&mut work, intensity, radius * k.max(0.5)) {
                     apply_bloom(&mut work, intensity, radius * k.max(0.5));
                 }
             }
@@ -336,7 +336,7 @@ pub fn rasterize_comp(
                                     a,
                                 };
                             }
-                            crate::raster::buffer::blur_buffer(&mut sil, glow_radius);
+                            crate::buffer::blur_buffer(&mut sil, glow_radius);
                             let mut glow_sub = FloatBuf::clear(x1 - x0, y1 - y0);
                             let glow_shifted = Aff {
                                 a: map.a,
@@ -346,7 +346,7 @@ pub fn rasterize_comp(
                                 tx: map.tx - x0 as f32,
                                 ty: map.ty - y0 as f32,
                             };
-                            crate::raster::layer::blit_affine(
+                            crate::layer::blit_affine(
                                 &mut glow_sub,
                                 &work,
                                 glow_shifted,

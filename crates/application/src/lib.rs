@@ -1,7 +1,7 @@
 pub(crate) mod color_editor;
 pub(crate) mod modifier_graph_view;
 pub(crate) mod panels;
-pub mod raster;
+pub use raster;
 pub mod state;
 pub(crate) mod video;
 pub mod widgets;

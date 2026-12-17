@@ -1712,7 +1712,7 @@ pub fn rasterize_layer(
                     sm
                 })
                 .collect();
-            crate::raster::mask::evaluate_mask_coverage(ow, oh, &scaled_masks)
+            crate::mask::evaluate_mask_coverage(ow, oh, &scaled_masks)
         } else {
             None
         };
@@ -1806,14 +1806,14 @@ pub fn rasterize_layer(
         };
         let shift = AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
         let space = base * shift;
-        if let Some(cov) = crate::raster::mask::evaluate_mask_coverage_mapped(
+        if let Some(cov) = crate::mask::evaluate_mask_coverage_mapped(
             ow,
             oh,
             &layer.masks,
             &space,
             out_scale,
         ) {
-            crate::raster::mask::apply_scaled_coverage(&mut work, &cov, ow, oh);
+            crate::mask::apply_scaled_coverage(&mut work, &cov, ow, oh);
         }
     } else if frame_ox != 0.0 || frame_oy != 0.0 {
         let shift = AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
@@ -2154,14 +2154,14 @@ pub fn blit_affine(
 /// coords. The content buffer spans `origin .. origin + (w, h)` (tight path
 /// bounds plus pad); drawing subtracts `origin` and world boxes are built
 /// from this frame. Non-path layers use `(ZERO, base_w, base_h)`.
-pub(crate) fn path_frame(path_data: &str) -> (Vec2, f32, f32) {
+pub fn path_frame(path_data: &str) -> (Vec2, f32, f32) {
     path_frame_padded(path_data, 0.0)
 }
 
 /// Pen-path content frame with extra pad (outer strokes reach past the
 /// fixed 8px pad). All box/dims/origin callers must use the same extra
 /// (see `shape_outer_pad`) so mapping stays exact.
-pub(crate) fn path_frame_padded(path_data: &str, extra: f32) -> (Vec2, f32, f32) {
+pub fn path_frame_padded(path_data: &str, extra: f32) -> (Vec2, f32, f32) {
     match project::Path::from_svg(path_data).frame(8.0 + extra.max(0.0)) {
         Some((origin, size)) => (origin, size.x, size.y),
         None => (Vec2::ZERO, 400.0, 300.0),
@@ -2180,7 +2180,7 @@ fn has_trim_path(effects: &[EvaluatedEffect]) -> bool {
 
 /// Extra frame pad for outer strokes (the fixed 8px path pad covers
 /// centered/inner nibs up to 8px; outer strokes live fully outside).
-pub(crate) fn shape_outer_pad(source: &LayerSource) -> f32 {
+pub fn shape_outer_pad(source: &LayerSource) -> f32 {
     match source {
         LayerSource::Shape {
             shape_type:
@@ -2558,7 +2558,7 @@ pub fn gizmo_local_corners(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> 
     ]
 }
 
-pub(crate) fn layer_base_dims(
+pub fn layer_base_dims(
     layer: &EvaluatedLayer,
     comp_w: f32,
     comp_h: f32,
@@ -2658,7 +2658,7 @@ pub(crate) fn layer_base_dims(
     }
 }
 
-pub(crate) fn raster_layer_content(
+pub fn raster_layer_content(
     layer: &EvaluatedLayer,
     base_w: f32,
     base_h: f32,
@@ -3041,16 +3041,16 @@ mod tests {
         // Multiply red over white is red (single blend application — the old
         // export path blended twice, vs transparent black first, and came
         // out black).
-        let mut dst = crate::raster::buffer::FloatBuf::clear(4, 4);
+        let mut dst = crate::buffer::FloatBuf::clear(4, 4);
         for px in dst.px.iter_mut() {
-            *px = crate::raster::pixel::Px {
+            *px = crate::pixel::Px {
                 r: 1.0,
                 g: 1.0,
                 b: 1.0,
                 a: 1.0,
             };
         }
-        let src = crate::raster::pixel::Px {
+        let src = crate::pixel::Px {
             r: 1.0,
             g: 0.0,
             b: 0.0,
@@ -4271,7 +4271,7 @@ mod tests {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
         // No hardware here (CI, software adapter): the chain transparently
         // declines and this parity check has nothing to compare against.
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Opaque gradient + a transparent corner (alpha must survive both).
@@ -4337,7 +4337,7 @@ mod tests {
     #[test]
     fn gpu_solid_fill_alpha_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Half-alpha strip over transparent background: fill off must clip
@@ -4383,7 +4383,7 @@ mod tests {
     #[test]
     fn gpu_blur_chain_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Soft gradient + a transparent corner.
@@ -4448,7 +4448,7 @@ mod tests {
     #[test]
     fn gpu_box_defocus_chain_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let mut base = FloatBuf::clear(64, 64);
@@ -4511,7 +4511,7 @@ mod tests {
     #[test]
     fn gpu_bilateral_chain_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Soft gradient + a transparent corner (range weights + alpha
@@ -4580,7 +4580,7 @@ mod tests {
     fn gpu_color_chain_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
         // Same hardware gate as the stock parity test above.
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Opaque gradient + a transparent corner (alpha must survive both).
@@ -4679,7 +4679,7 @@ mod tests {
     #[test]
     fn gpu_match_grade_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // 3-zone gradient: dark red shadows, gray mids, bright blue highs.
@@ -4706,7 +4706,7 @@ mod tests {
         };
         // Filled zones as resolve_match_stats would bake them; the
         // reference runs warm (+0.2 red per zone) so the grade moves.
-        let zones = crate::raster::effects::zone_avgs(&base);
+        let zones = crate::effects::zone_avgs(&base);
         let mk = |c: [f32; 3]| Color::rgba(c[0], c[1], c[2], 1.0);
         let (rs, rm, rh) = (mk(zones.shadow), mk(zones.mid), mk(zones.high));
         let ref_warm = |c: Color| Color::rgba((c.r + 0.2).min(1.0), c.g, c.b, 1.0);
@@ -4778,7 +4778,7 @@ mod tests {
     #[test]
     fn gpu_contour_effects_match_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         // Opaque gradient with a transparent corner: contour for
@@ -4919,7 +4919,7 @@ mod tests {
     fn gpu_aura_chain_serves_glow_and_shadow() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
         use project::Color;
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let fx = |id: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -4966,7 +4966,7 @@ mod tests {
         let mut gpu = base.clone();
         apply_layer_fx(&mut gpu, 64.0, 64.0, &glow, &ctx, true);
         assert!(
-            crate::raster::buffer::aura_gpu_handled(),
+            crate::buffer::aura_gpu_handled(),
             "GPU chain must serve the glow aura"
         );
         for y in 0..16 {
@@ -5008,7 +5008,7 @@ mod tests {
         let mut gpu2 = base.clone();
         apply_layer_fx(&mut gpu2, 64.0, 64.0, &shadow, &ctx, true);
         assert!(
-            crate::raster::buffer::aura_gpu_handled(),
+            crate::buffer::aura_gpu_handled(),
             "GPU chain must serve the shadow aura"
         );
         let hidden = gpu2.get(8, 8);
@@ -5032,7 +5032,7 @@ mod tests {
     #[test]
     fn gpu_point_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let fx = |id: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -5131,7 +5131,7 @@ mod tests {
     #[test]
     fn gpu_resample_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let fx = |id: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -5199,7 +5199,7 @@ mod tests {
     #[test]
     fn gpu_merge_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let fx = |id: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -5229,7 +5229,7 @@ mod tests {
         let mut cpu = gpu_parity_base();
         apply_bloom(&mut cpu, 60.0, 4.0);
         let mut gpu = gpu_parity_base();
-        let bloomed = crate::raster::buffer::bloom_buffer(&mut gpu, 60.0, 4.0);
+        let bloomed = crate::buffer::bloom_buffer(&mut gpu, 60.0, 4.0);
         assert!(bloomed, "hardware bloom stage must engage");
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
@@ -5246,7 +5246,7 @@ mod tests {
     #[test]
     fn gpu_stylize_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -5299,7 +5299,7 @@ mod tests {
     #[test]
     fn gpu_new_effects_match_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let fx = |id: &str, effect_type: EvaluatedEffectType| EvaluatedEffect {
@@ -5333,7 +5333,7 @@ mod tests {
     #[test]
     fn gpu_projective_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>| EvaluatedEffect {
@@ -5397,7 +5397,7 @@ mod tests {
     #[test]
     fn gpu_multistage_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>, colors: Vec<Color>| EvaluatedEffect {
@@ -5475,7 +5475,7 @@ mod tests {
     #[test]
     fn gpu_light_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let stock = |plugin: StockPlugin, params: Vec<f32>, colors: Vec<Color>| EvaluatedEffect {
@@ -5570,7 +5570,7 @@ mod tests {
     #[test]
     fn gpu_generator_batch_matches_cpu_within_tolerance() {
         use compositor::{EvaluatedEffect, EvaluatedEffectType};
-        if !crate::raster::buffer::gpu_accelerated() {
+        if !crate::buffer::gpu_accelerated() {
             return;
         }
         let gen = |plugin: StockPlugin, params: Vec<f32>, colors: Vec<Color>| EvaluatedEffect {

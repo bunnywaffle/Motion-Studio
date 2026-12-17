@@ -392,7 +392,7 @@ fn joint_geometry(
 
 /// Stroke position against the shape edge (Text-compatible naming).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum StrokePosition {
+pub enum StrokePosition {
     Inner,
     #[default]
     Center,
@@ -400,7 +400,7 @@ pub(crate) enum StrokePosition {
 }
 
 impl StrokePosition {
-    pub(crate) fn from_str(s: &str) -> Self {
+    pub fn from_str(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "inner" => Self::Inner,
             "outer" => Self::Outer,
@@ -411,7 +411,7 @@ impl StrokePosition {
     /// Content-box pad (each side) beyond the shape box: outer strokes
     /// live entirely outside the edge. Inner/center need none (center
     /// keeps its legacy in-box clip).
-    pub(crate) fn pad(self, nib: f32) -> f32 {
+    pub fn pad(self, nib: f32) -> f32 {
         match self {
             Self::Outer => nib.max(0.0),
             _ => 0.0,

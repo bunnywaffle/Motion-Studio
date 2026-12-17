@@ -50,7 +50,7 @@ pub use text::{raster_text, StrokePos, TextSpec};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::raster::{
+    use crate::{
         pixel::blend_color,
         shapes::{fill_ellipse, fill_rect, fill_rect_gradient},
     };
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn text_on_path_places_ink_along_curve() {
-        use crate::raster::text::{raster_text_on_path, TextSpec};
+        use crate::text::{raster_text_on_path, TextSpec};
         let spec = TextSpec {
             text: "Hi",
             family: "Arial",
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn test_saber_renders_on_transparent_canvas() {
-        use crate::raster::stock::apply_stock;
+        use crate::stock::apply_stock;
         let mut buf = FloatBuf::clear(64, 32);
         let ctx = RasterFx {
             time_s: 0.0,
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn test_saber_renders_on_solid_canvas_without_blowout() {
-        use crate::raster::stock::apply_stock;
+        use crate::stock::apply_stock;
         let mut buf = FloatBuf::clear(64, 32);
         // Fill canvas with solid black
         for p in buf.px.iter_mut() {
