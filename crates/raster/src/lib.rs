@@ -40,7 +40,7 @@ pub use effects::{
 };
 pub use layer::{
     decoded_asset, gizmo_local_corners, layer_cache_key, layer_content_origin,
-    layer_effect_padding, layer_local_box, layer_render_box, rasterize_layer,
+    layer_effect_padding, layer_local_box, layer_render_box, rasterize_layer, RasterizeLayerArgs,
 };
 pub use mask::apply_masks;
 pub use pixel::Px;

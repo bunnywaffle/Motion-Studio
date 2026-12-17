@@ -227,20 +227,34 @@ fn flush_gpu_segment(dst: &mut FloatBuf, segment: &mut Vec<GpuSegmentLayer>, ow:
 }
 
 /// Full composition raster at `out_w` x `out_h` (canvas px).
-#[allow(clippy::too_many_arguments)]
-pub fn rasterize_comp(
-    stack: &compositor::EvaluatedStack,
-    comp_w: f32,
-    comp_h: f32,
-    bg: Color,
-    out_w: u32,
-    out_h: u32,
-    time_s: f32,
-    frame: i64,
-    playing: bool,
-    duration_s: f32,
-    assets: &mut HashMap<String, Arc<RgbaImage>>,
-) -> FloatBuf {
+pub struct RasterizeCompArgs<'a> {
+    pub stack: &'a compositor::EvaluatedStack,
+    pub comp_w: f32,
+    pub comp_h: f32,
+    pub bg: Color,
+    pub out_w: u32,
+    pub out_h: u32,
+    pub time_s: f32,
+    pub frame: i64,
+    pub playing: bool,
+    pub duration_s: f32,
+    pub assets: &'a mut HashMap<String, Arc<RgbaImage>>,
+}
+
+pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
+    let RasterizeCompArgs {
+        stack,
+        comp_w,
+        comp_h,
+        bg,
+        out_w,
+        out_h,
+        time_s,
+        frame,
+        playing,
+        duration_s,
+        assets,
+    } = args;
     let (ow, oh) = (out_w.max(1), out_h.max(1));
     let mut dst = FloatBuf::clear(ow, oh);
     // Background: opaque fills; anything else stays transparent. The
@@ -715,19 +729,19 @@ mod tests {
         let graph = SceneGraph::from_composition(&comp).expect("graph");
         let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
         let mut assets = HashMap::new();
-        let out = rasterize_comp(
-            &stack,
-            64.0,
-            48.0,
-            Color::BLACK,
-            64,
-            48,
-            0.0,
-            0,
-            false,
-            5.0,
-            &mut assets,
-        );
+        let out = rasterize_comp(RasterizeCompArgs {
+            stack: &stack,
+            comp_w: 64.0,
+            comp_h: 48.0,
+            bg: Color::BLACK,
+            out_w: 64,
+            out_h: 48,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &mut assets,
+        });
         let left = out.px[(24 * 64 + 2) as usize];
         assert!(left.r > 0.9 && left.a > 0.9, "left stays red: {left:?}");
         let right = out.px[(24 * 64 + 48) as usize];
@@ -775,19 +789,19 @@ mod tests {
         let graph = SceneGraph::from_composition(&comp).expect("graph");
         let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
         let mut assets = HashMap::new();
-        let out = rasterize_comp(
-            &stack,
-            64.0,
-            48.0,
-            Color::BLACK,
-            64,
-            48,
-            0.0,
-            0,
-            false,
-            5.0,
-            &mut assets,
-        );
+        let out = rasterize_comp(RasterizeCompArgs {
+            stack: &stack,
+            comp_w: 64.0,
+            comp_h: 48.0,
+            bg: Color::BLACK,
+            out_w: 64,
+            out_h: 48,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &mut assets,
+        });
         let inside = out.px[(24 * 64 + 44) as usize];
         assert!(inside.b > 0.9, "inside the blue layer: {inside:?}");
         let shaded = out.px[(24 * 64 + 52) as usize];

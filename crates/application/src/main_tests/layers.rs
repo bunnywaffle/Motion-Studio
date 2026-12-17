@@ -1171,23 +1171,24 @@ fn test_shape_stroke_ui_drives_model(cx: &mut TestAppContext) {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) =
             crate::raster::layer::layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, _empty) = crate::raster::rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            64,
-            64,
-            1920.0,
-            1080.0,
-            project::Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, _empty) =
+            crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+                layer: &layer,
+                base_w: base_w,
+                base_h: base_h,
+                out_w: 64,
+                out_h: 64,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: project::Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
         buf.px.iter().filter(|p| p.r > 0.5 && p.a > 0.1).count()
     });
     assert!(ink > 50, "red stroke must rasterize red pixels, got {ink}");
@@ -1234,23 +1235,24 @@ fn test_shape_stroke_ui_drives_model(cx: &mut TestAppContext) {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) =
             crate::raster::layer::layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, _empty) = crate::raster::rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            128,
-            128,
-            1920.0,
-            1080.0,
-            project::Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, _empty) =
+            crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+                layer: &layer,
+                base_w: base_w,
+                base_h: base_h,
+                out_w: 128,
+                out_h: 128,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: project::Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
         buf.px.iter().filter(|p| p.r > 0.5 && p.a > 0.1).count()
     });
     assert!(
@@ -2185,23 +2187,23 @@ fn test_pen_draws_mask_by_default_on_non_shape_layer() {
     // 2. Open / incomplete mask must NOT zero out the layer during rasterization.
     let eval = state.evaluate_current_frame().expect("evaluate");
     let eval_layer = eval.get_layer(layer_id).expect("layer evaluated");
-    let (buf, _, _) = crate::raster::rasterize_layer(
-        eval_layer,
-        300.0,
-        300.0,
-        100,
-        100,
-        1920.0,
-        1080.0,
-        project::Color::BLACK,
-        None,
-        0.0,
-        0,
-        false,
-        5.0,
-        &std::collections::HashMap::new(),
-        None,
-    );
+    let (buf, _, _) = crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: eval_layer,
+        base_w: 300.0,
+        base_h: 300.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 1920.0,
+        comp_h: 1080.0,
+        backdrop: project::Color::BLACK,
+        backdrop_buf: None,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &std::collections::HashMap::new(),
+        stack: None,
+    });
     let has_visible_pixels = buf.px.iter().any(|p| p.a > 0.5);
     assert!(
         has_visible_pixels,

@@ -1366,19 +1366,19 @@ fn test_new_comps_default_transparent_and_empty_raster_is_clean() {
         .evaluate_with_project(&graph, &proj, &comp.duration)
         .unwrap();
     let mut assets = std::collections::HashMap::new();
-    let buf = crate::raster::comp::rasterize_comp(
-        &stack,
-        64.0,
-        48.0,
-        comp.background_color,
-        64,
-        48,
-        0.0,
-        0,
-        false,
-        1.0,
-        &mut assets,
-    );
+    let buf = crate::raster::comp::rasterize_comp(crate::raster::comp::RasterizeCompArgs {
+        stack: &stack,
+        comp_w: 64.0,
+        comp_h: 48.0,
+        bg: comp.background_color,
+        out_w: 64,
+        out_h: 48,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 1.0,
+        assets: &mut assets,
+    });
     assert!(
         buf.px.iter().all(|p| p.a <= 0.0),
         "empty comp must be transparent"
@@ -2186,23 +2186,23 @@ fn test_path_tool_point_by_point_drawing_and_blend_mode_backdrop(_cx: &mut gpui:
     // 6. Verify rasterization fills the path with purple (#A855F7)
     let eval = state.evaluate_current_frame().expect("evaluate");
     let eval_path = eval.get_layer(&path_layer_id).expect("layer evaluated");
-    let (path_buf, _, _) = crate::raster::rasterize_layer(
-        eval_path,
-        120.0,
-        120.0,
-        120,
-        120,
-        1920.0,
-        1080.0,
-        project::Color::BLACK,
-        None,
-        0.0,
-        0,
-        false,
-        5.0,
-        &std::collections::HashMap::new(),
-        None,
-    );
+    let (path_buf, _, _) = crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: eval_path,
+        base_w: 120.0,
+        base_h: 120.0,
+        out_w: 120,
+        out_h: 120,
+        comp_w: 1920.0,
+        comp_h: 1080.0,
+        backdrop: project::Color::BLACK,
+        backdrop_buf: None,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &std::collections::HashMap::new(),
+        stack: None,
+    });
     let filled_pixels = path_buf.px.iter().filter(|p| p.a > 0.8).count();
     assert!(filled_pixels > 100, "Closed path must have filled interior");
 
@@ -2232,23 +2232,23 @@ fn test_path_tool_point_by_point_drawing_and_blend_mode_backdrop(_cx: &mut gpui:
         *p = purple_px;
     }
 
-    let (blended_buf, _, _) = crate::raster::rasterize_layer(
-        eval_blue,
-        100.0,
-        100.0,
-        100,
-        100,
-        1920.0,
-        1080.0,
-        project::Color::BLACK,
-        Some(&backdrop),
-        0.0,
-        0,
-        false,
-        5.0,
-        &std::collections::HashMap::new(),
-        None,
-    );
+    let (blended_buf, _, _) = crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: eval_blue,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 1920.0,
+        comp_h: 1080.0,
+        backdrop: project::Color::BLACK,
+        backdrop_buf: Some(&backdrop),
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &std::collections::HashMap::new(),
+        stack: None,
+    });
 
     // Under Multiply, purple (0.658, 0.333, 0.968) * blue (0.0, 0.0, 1.0) = (0.0, 0.0, 0.968)
     let sample = blended_buf.get(50, 50);
@@ -2666,23 +2666,23 @@ fn test_adjustment_layer_raster_and_mask_stenciling() {
     let assets = HashMap::new();
 
     // 1. Without masks: full invert of red backdrop -> cyan (0.0, 1.0, 1.0)
-    let (out, _avg, empty) = rasterize_layer(
-        evaluated_adj,
-        100.0,
-        100.0,
-        100,
-        100,
-        100.0,
-        100.0,
-        Color::RED,
-        Some(&backdrop),
-        0.0,
-        0,
-        false,
-        5.0,
-        &assets,
-        None,
-    );
+    let (out, _avg, empty) = rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: evaluated_adj,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 100.0,
+        comp_h: 100.0,
+        backdrop: Color::RED,
+        backdrop_buf: Some(&backdrop),
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &assets,
+        stack: None,
+    });
     assert!(!empty, "adjustment layer must not be marked empty");
     let center_px = out.get(50, 50);
     assert!(center_px.r < 0.1, "red should be inverted to cyan");
@@ -2700,23 +2700,23 @@ fn test_adjustment_layer_raster_and_mask_stenciling() {
     let stack2 = evaluator.evaluate(&graph2, &tc);
     let evaluated_adj2 = stack2.get_layer("adj1").unwrap();
 
-    let (out_masked, _avg, empty_masked) = rasterize_layer(
-        evaluated_adj2,
-        100.0,
-        100.0,
-        100,
-        100,
-        100.0,
-        100.0,
-        Color::RED,
-        Some(&backdrop),
-        0.0,
-        0,
-        false,
-        5.0,
-        &assets,
-        None,
-    );
+    let (out_masked, _avg, empty_masked) = rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: evaluated_adj2,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 100.0,
+        comp_h: 100.0,
+        backdrop: Color::RED,
+        backdrop_buf: Some(&backdrop),
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &assets,
+        stack: None,
+    });
     assert!(!empty_masked);
 
     // Inside mask (x = 25, y = 50): inverted cyan
@@ -2742,23 +2742,23 @@ fn test_adjustment_layer_raster_and_mask_stenciling() {
     let stack3 = evaluator.evaluate(&graph3, &tc);
     let evaluated_adj3 = stack3.get_layer("adj1").unwrap();
 
-    let (out_50, _avg, _) = rasterize_layer(
-        evaluated_adj3,
-        100.0,
-        100.0,
-        100,
-        100,
-        100.0,
-        100.0,
-        Color::RED,
-        Some(&backdrop),
-        0.0,
-        0,
-        false,
-        5.0,
-        &assets,
-        None,
-    );
+    let (out_50, _avg, _) = rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: evaluated_adj3,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 100.0,
+        comp_h: 100.0,
+        backdrop: Color::RED,
+        backdrop_buf: Some(&backdrop),
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &assets,
+        stack: None,
+    });
     let mid_px = out_50.get(50, 50);
     assert!(
         (mid_px.a - 0.5).abs() < 0.05,
@@ -2808,19 +2808,19 @@ fn test_adjustment_layer_comp_rasterization() {
     let stack = evaluator.evaluate(&graph, &tc);
 
     let mut assets = HashMap::new();
-    let comp_out = rasterize_comp(
-        &stack,
-        64.0,
-        64.0,
-        Color::BLACK,
-        64,
-        64,
-        0.0,
-        0,
-        false,
-        5.0,
-        &mut assets,
-    );
+    let comp_out = rasterize_comp(crate::raster::comp::RasterizeCompArgs {
+        stack: &stack,
+        comp_w: 64.0,
+        comp_h: 64.0,
+        bg: Color::BLACK,
+        out_w: 64,
+        out_h: 64,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 5.0,
+        assets: &mut assets,
+    });
 
     // Green inverted is Magenta: (1.0, 0.0, 1.0)
     let p = comp_out.get(32, 32);
@@ -2875,19 +2875,19 @@ fn test_comp_raster_gpu_chain_stylized() {
     let graph = SceneGraph::from_project(&project, "c").unwrap();
     let stack = LayerStackEvaluator::new().evaluate(&graph, &tc);
 
-    let out = rasterize_comp(
-        &stack,
-        32.0,
-        32.0,
-        Color::BLACK,
-        32,
-        32,
-        0.0,
-        0,
-        false,
-        2.0,
-        &mut assets,
-    );
+    let out = rasterize_comp(crate::raster::comp::RasterizeCompArgs {
+        stack: &stack,
+        comp_w: 32.0,
+        comp_h: 32.0,
+        bg: Color::BLACK,
+        out_w: 32,
+        out_h: 32,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 2.0,
+        assets: &mut assets,
+    });
     let at = |x: u32| out.get(x as i32, 16).r;
     assert!(at(5) < 0.2, "dark half snapped to 0, got {}", at(5));
     assert!(at(26) > 0.84, "bright half snapped to 1, got {}", at(26));
@@ -3349,23 +3349,23 @@ fn test_adjustment_layer_without_effects_returns_empty() {
 
     let assets = HashMap::new();
     // 1. Zero effects -> empty = true
-    let (_buf, _avg, empty) = rasterize_layer(
-        adj_layer,
-        100.0,
-        100.0,
-        100,
-        100,
-        100.0,
-        100.0,
-        Color::BLACK,
-        None,
-        0.0,
-        0,
-        false,
-        10.0,
-        &assets,
-        None,
-    );
+    let (_buf, _avg, empty) = rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: adj_layer,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 100.0,
+        comp_h: 100.0,
+        backdrop: Color::BLACK,
+        backdrop_buf: None,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 10.0,
+        assets: &assets,
+        stack: None,
+    });
     assert!(
         empty,
         "Adjustment layer with zero effects should be empty pass-through"
@@ -3390,23 +3390,23 @@ fn test_adjustment_layer_without_effects_returns_empty() {
     let stack2 = evaluator.evaluate(&graph2, &tc0);
     let adj_layer2 = stack2.get_layer("adj2").expect("adj layer 2");
 
-    let (_buf, _avg, empty_with_fx) = rasterize_layer(
-        adj_layer2,
-        100.0,
-        100.0,
-        100,
-        100,
-        100.0,
-        100.0,
-        Color::BLACK,
-        None,
-        0.0,
-        0,
-        false,
-        10.0,
-        &assets,
-        None,
-    );
+    let (_buf, _avg, empty_with_fx) = rasterize_layer(crate::raster::RasterizeLayerArgs {
+        layer: adj_layer2,
+        base_w: 100.0,
+        base_h: 100.0,
+        out_w: 100,
+        out_h: 100,
+        comp_w: 100.0,
+        comp_h: 100.0,
+        backdrop: Color::BLACK,
+        backdrop_buf: None,
+        time_s: 0.0,
+        frame: 0,
+        playing: false,
+        duration_s: 10.0,
+        assets: &assets,
+        stack: None,
+    });
     assert!(
         !empty_with_fx,
         "Adjustment layer with active effects should produce renderable pixels"

@@ -2094,23 +2094,24 @@ fn test_path_fill_row_renders_and_rasterizes(cx: &mut TestAppContext) {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) =
             crate::raster::layer::layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, empty) = crate::raster::rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            128,
-            128,
-            1920.0,
-            1080.0,
-            project::Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) =
+            crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+                layer: &layer,
+                base_w: base_w,
+                base_h: base_h,
+                out_w: 128,
+                out_h: 128,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: project::Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
         assert!(!empty, "filled path must hold ink");
         buf.px.iter().filter(|p| p.r > 0.5 && p.a > 0.5).count()
     });

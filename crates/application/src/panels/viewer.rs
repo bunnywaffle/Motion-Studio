@@ -1055,23 +1055,24 @@ impl Render for CompositionViewerPanel {
                                     None
                                 };
 
-                            let (buf, avg, empty) = crate::raster::rasterize_layer(
-                                layer,
-                                base_w,
-                                base_h,
-                                rw,
-                                rh,
-                                comp_w,
-                                comp_h,
-                                sampled_backdrop,
-                                backdrop_buf.as_ref(),
-                                time_s,
-                                current_frame,
-                                fast_gesture,
-                                duration_s,
-                                &self.asset_cache,
-                                eval_stack.as_ref(),
-                            );
+                            let (buf, avg, empty) =
+                                crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
+                                    layer: layer,
+                                    base_w: base_w,
+                                    base_h: base_h,
+                                    out_w: rw,
+                                    out_h: rh,
+                                    comp_w: comp_w,
+                                    comp_h: comp_h,
+                                    backdrop: sampled_backdrop,
+                                    backdrop_buf: backdrop_buf.as_ref(),
+                                    time_s: time_s,
+                                    frame: current_frame,
+                                    playing: fast_gesture,
+                                    duration_s: duration_s,
+                                    assets: &self.asset_cache,
+                                    stack: eval_stack.as_ref(),
+                                });
                             let bgra_vec = buf.to_bgra8();
                             let render_image = if !empty && rw > 0 && rh > 0 {
                                 let frame = image::Frame::new(

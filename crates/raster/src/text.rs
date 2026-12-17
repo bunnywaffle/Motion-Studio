@@ -25,7 +25,6 @@ fn swash_cache() -> std::sync::MutexGuard<'static, cosmic_text::SwashCache> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
-#[allow(clippy::too_many_arguments)]
 pub struct TextSpec<'a> {
     pub text: &'a str,
     pub family: &'a str,

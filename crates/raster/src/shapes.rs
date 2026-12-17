@@ -451,17 +451,26 @@ pub(crate) enum StrokeMask<'a> {
 /// `origin` is the content-buffer frame origin in path-local coords
 /// (see `Path::frame`): the path is drawn shifted by `-origin` so buffers
 /// spanning arbitrary local coords are never clipped.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn stroke_path(
-    buf: &mut FloatBuf,
-    path_data: &str,
-    nib: f32,
-    col: Px,
-    origin: project::Vec2,
-    style: StrokeStyle,
-    mask: StrokeMask,
-    profile: &[project::ProfilePoint],
-) {
+pub(crate) struct StrokePathArgs<'a> {
+    pub path_data: &'a str,
+    pub nib: f32,
+    pub col: Px,
+    pub origin: project::Vec2,
+    pub style: StrokeStyle,
+    pub mask: StrokeMask<'a>,
+    pub profile: &'a [project::ProfilePoint],
+}
+
+pub(crate) fn stroke_path(buf: &mut FloatBuf, args: StrokePathArgs<'_>) {
+    let StrokePathArgs {
+        path_data,
+        nib,
+        col,
+        origin,
+        style,
+        mask,
+        profile,
+    } = args;
     let path = project::Path::from_svg(path_data);
     let mut pts = path.flatten(0.5);
     if pts.is_empty() {
@@ -477,18 +486,28 @@ pub(crate) fn stroke_path(
 
 /// Gradient variant of [`stroke_path`]: each nib stamp samples the linear
 /// gradient over the content frame (`frame_size`).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn stroke_path_gradient(
-    buf: &mut FloatBuf,
-    path_data: &str,
-    nib: f32,
-    gradient: &FillGradient,
-    origin: project::Vec2,
-    frame_size: (f32, f32),
-    style: StrokeStyle,
-    mask: StrokeMask,
-    profile: &[project::ProfilePoint],
-) {
+pub(crate) struct StrokePathGradientArgs<'a> {
+    pub path_data: &'a str,
+    pub nib: f32,
+    pub gradient: &'a FillGradient,
+    pub origin: project::Vec2,
+    pub frame_size: (f32, f32),
+    pub style: StrokeStyle,
+    pub mask: StrokeMask<'a>,
+    pub profile: &'a [project::ProfilePoint],
+}
+
+pub(crate) fn stroke_path_gradient(buf: &mut FloatBuf, args: StrokePathGradientArgs<'_>) {
+    let StrokePathGradientArgs {
+        path_data,
+        nib,
+        gradient,
+        origin,
+        frame_size,
+        style,
+        mask,
+        profile,
+    } = args;
     let path = project::Path::from_svg(path_data);
     let mut pts = path.flatten(0.5);
     if pts.is_empty() {

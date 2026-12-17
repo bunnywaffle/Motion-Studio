@@ -412,15 +412,17 @@ pub fn apply_effect_pixels(
         } => {
             apply_displacement_full(
                 buf,
-                *max_horizontal,
-                *max_vertical,
-                *source_mode,
-                *channel_h,
-                *channel_v,
-                *map_scale,
-                *wrap,
-                *evolution,
-                ctx.time_s,
+                DisplacementArgs {
+                    max_horizontal: *max_horizontal,
+                    max_vertical: *max_vertical,
+                    source_mode: *source_mode,
+                    channel_h: *channel_h,
+                    channel_v: *channel_v,
+                    map_scale: *map_scale,
+                    wrap: *wrap,
+                    evolution: *evolution,
+                    time_s: ctx.time_s,
+                },
             );
         }
         EvaluatedEffectType::NoiseGenerator { amount, monochrome } => {
@@ -771,15 +773,17 @@ pub fn apply_animated_noise(buf: &mut FloatBuf, amount: f32, monochrome: bool, f
 pub fn apply_displacement(buf: &mut FloatBuf, max_horizontal: f32, max_vertical: f32) {
     apply_displacement_full(
         buf,
-        max_horizontal,
-        max_vertical,
-        0.0,
-        4.0,
-        4.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
+        DisplacementArgs {
+            max_horizontal: max_horizontal,
+            max_vertical: max_vertical,
+            source_mode: 0.0,
+            channel_h: 4.0,
+            channel_v: 4.0,
+            map_scale: 1.0,
+            wrap: 0.0,
+            evolution: 0.0,
+            time_s: 0.0,
+        },
     );
 }
 
@@ -800,19 +804,30 @@ fn displace_channel(p: &super::pixel::Px, sel: f32) -> f32 {
 /// 0 = self, 1 = noise; specific-layer / image-file maps need a string
 /// param kind + comp-graph ordering (follow-up — no dead params shipped).
 /// `wrap`: 0 = clamp (bilinear edge), 1 = repeat, 2 = mirror.
-#[allow(clippy::too_many_arguments)]
-pub fn apply_displacement_full(
-    buf: &mut FloatBuf,
-    max_horizontal: f32,
-    max_vertical: f32,
-    source_mode: f32,
-    channel_h: f32,
-    channel_v: f32,
-    map_scale: f32,
-    wrap: f32,
-    evolution: f32,
-    time_s: f32,
-) {
+pub struct DisplacementArgs {
+    pub max_horizontal: f32,
+    pub max_vertical: f32,
+    pub source_mode: f32,
+    pub channel_h: f32,
+    pub channel_v: f32,
+    pub map_scale: f32,
+    pub wrap: f32,
+    pub evolution: f32,
+    pub time_s: f32,
+}
+
+pub fn apply_displacement_full(buf: &mut FloatBuf, args: DisplacementArgs) {
+    let DisplacementArgs {
+        max_horizontal,
+        max_vertical,
+        source_mode,
+        channel_h,
+        channel_v,
+        map_scale,
+        wrap,
+        evolution,
+        time_s,
+    } = args;
     if max_horizontal.abs() < 0.05 && max_vertical.abs() < 0.05 {
         return;
     }
@@ -2210,7 +2225,20 @@ mod tests {
         // Noise map actually moves pixels on a gradient card.
         let mut card = warp_gradient_buf();
         let before = card.px.clone();
-        apply_displacement_full(&mut card, 40.0, 40.0, 1.0, 4.0, 4.0, 2.0, 0.0, 30.0, 1.0);
+        apply_displacement_full(
+            &mut card,
+            DisplacementArgs {
+                max_horizontal: 40.0,
+                max_vertical: 40.0,
+                source_mode: 1.0,
+                channel_h: 4.0,
+                channel_v: 4.0,
+                map_scale: 2.0,
+                wrap: 0.0,
+                evolution: 30.0,
+                time_s: 1.0,
+            },
+        );
         let moved = card
             .px
             .iter()
@@ -2228,7 +2256,20 @@ mod tests {
         }
         // Repeat wrap on self-map stays finite too.
         let mut card2 = warp_gradient_buf();
-        apply_displacement_full(&mut card2, 60.0, 60.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0);
+        apply_displacement_full(
+            &mut card2,
+            DisplacementArgs {
+                max_horizontal: 60.0,
+                max_vertical: 60.0,
+                source_mode: 0.0,
+                channel_h: 0.0,
+                channel_v: 1.0,
+                map_scale: 1.0,
+                wrap: 1.0,
+                evolution: 0.0,
+                time_s: 0.0,
+            },
+        );
         assert!(card2
             .px
             .iter()

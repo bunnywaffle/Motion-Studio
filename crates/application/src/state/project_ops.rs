@@ -697,19 +697,19 @@ impl EditorState {
                 }
             }
         }
-        let buffer = crate::raster::comp::rasterize_comp(
-            &stack,
-            comp.width as f32,
-            comp.height as f32,
-            comp.background_color,
-            w,
-            h,
-            fr as f32 / (fps as f32).max(1.0),
-            fr,
-            false,
-            comp.duration.seconds() as f32,
-            &mut assets,
-        );
+        let buffer = crate::raster::comp::rasterize_comp(crate::raster::comp::RasterizeCompArgs {
+            stack: &stack,
+            comp_w: comp.width as f32,
+            comp_h: comp.height as f32,
+            bg: comp.background_color,
+            out_w: w,
+            out_h: h,
+            time_s: fr as f32 / (fps as f32).max(1.0),
+            frame: fr,
+            playing: false,
+            duration_s: comp.duration.seconds() as f32,
+            assets: &mut assets,
+        });
         Ok(buffer.to_rgba8())
     }
 
@@ -729,19 +729,19 @@ impl EditorState {
         let time_s = current_frame as f32 / fps;
         let duration_s = comp.duration.seconds() as f32;
 
-        let buf = crate::raster::comp::rasterize_comp(
-            &stack,
-            comp_w as f32,
-            comp_h as f32,
-            comp.background_color,
-            comp_w,
-            comp_h,
-            time_s,
-            current_frame,
-            false,
-            duration_s,
-            &mut assets,
-        );
+        let buf = crate::raster::comp::rasterize_comp(crate::raster::comp::RasterizeCompArgs {
+            stack: &stack,
+            comp_w: comp_w as f32,
+            comp_h: comp_h as f32,
+            bg: comp.background_color,
+            out_w: comp_w,
+            out_h: comp_h,
+            time_s: time_s,
+            frame: current_frame,
+            playing: false,
+            duration_s: duration_s,
+            assets: &mut assets,
+        });
 
         let rgba_bytes = buf.to_rgba8();
         let img = image::RgbaImage::from_raw(comp_w, comp_h, rgba_bytes)

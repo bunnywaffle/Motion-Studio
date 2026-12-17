@@ -15,7 +15,8 @@ use super::mask::apply_masks;
 use super::pixel::{gradient_axis, sample_fill_gradient, Px};
 use super::shapes::{
     fill_ellipse, fill_ellipse_gradient, fill_path, fill_path_gradient, fill_rect,
-    fill_rect_gradient, stroke_path, stroke_path_gradient, StrokeMask, StrokePosition, StrokeStyle,
+    fill_rect_gradient, stroke_path, stroke_path_gradient, StrokeMask, StrokePathArgs,
+    StrokePathGradientArgs, StrokePosition, StrokeStyle,
 };
 use super::stock::apply_stock;
 use super::text::{raster_text, StrokePos, TextSpec};
@@ -87,9 +88,16 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
             scale,
         } = &inst.effect_type
         {
-            return raster_instanced(
-                layer, *count, *spread, *offset, *follow, *scale, base_w, base_h,
-            );
+            return raster_instanced(RasterInstancedArgs {
+                layer: layer,
+                count: *count,
+                spread: *spread,
+                offset: *offset,
+                follow: *follow,
+                scale: *scale,
+                base_w: base_w,
+                base_h: base_h,
+            });
         }
     }
     match &layer.source {
@@ -226,14 +234,16 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                             if do_stroke {
                                 stroke_path_gradient(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    gradient,
-                                    Vec2::ZERO,
-                                    (sw, sh),
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathGradientArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        gradient: gradient,
+                                        origin: Vec2::ZERO,
+                                        frame_size: (sw, sh),
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -259,13 +269,15 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                             if do_stroke {
                                 stroke_path(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    Px::from_color(sc),
-                                    Vec2::ZERO,
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        col: Px::from_color(sc),
+                                        origin: Vec2::ZERO,
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -353,14 +365,16 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                             if do_stroke {
                                 stroke_path_gradient(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    gradient,
-                                    Vec2::ZERO,
-                                    (sw, sh),
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathGradientArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        gradient: gradient,
+                                        origin: Vec2::ZERO,
+                                        frame_size: (sw, sh),
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -385,13 +399,15 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                             if do_stroke {
                                 stroke_path(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    Px::from_color(sc),
-                                    Vec2::ZERO,
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        col: Px::from_color(sc),
+                                        origin: Vec2::ZERO,
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -464,14 +480,16 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                             if do_stroke {
                                 stroke_path_gradient(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    gradient,
-                                    origin,
-                                    (fw, fh),
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathGradientArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        gradient: gradient,
+                                        origin: origin,
+                                        frame_size: (fw, fh),
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -492,13 +510,15 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                 };
                                 stroke_path(
                                     &mut buf,
-                                    &shaped_svg,
-                                    nib,
-                                    Px::from_color(sc),
-                                    origin,
-                                    style,
-                                    mask,
-                                    width_profile,
+                                    StrokePathArgs {
+                                        path_data: &shaped_svg,
+                                        nib: nib,
+                                        col: Px::from_color(sc),
+                                        origin: origin,
+                                        style: style,
+                                        mask: mask,
+                                        profile: width_profile,
+                                    },
                                 );
                             }
                         }
@@ -854,18 +874,18 @@ pub fn layer_cache_key(
                 corner_radius.value.to_bits().hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(
-                    stroke,
-                    stroke_width,
-                    stroke_position,
-                    line_cap,
-                    line_join,
-                    dash,
-                    dash_gap,
-                    dash_offset,
-                    width_profile,
-                    &mut h,
-                );
+                shape_stroke_hash(ShapeStrokeHashArgs {
+                    stroke: stroke,
+                    stroke_width: stroke_width,
+                    stroke_position: stroke_position,
+                    line_cap: line_cap,
+                    line_join: line_join,
+                    dash: dash,
+                    dash_gap: dash_gap,
+                    dash_offset: dash_offset,
+                    profile: width_profile,
+                    h: &mut h,
+                });
             }
             ShapeType::Ellipse {
                 radius_x,
@@ -888,18 +908,18 @@ pub fn layer_cache_key(
                 radius_y.value.to_bits().hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(
-                    stroke,
-                    stroke_width,
-                    stroke_position,
-                    line_cap,
-                    line_join,
-                    dash,
-                    dash_gap,
-                    dash_offset,
-                    width_profile,
-                    &mut h,
-                );
+                shape_stroke_hash(ShapeStrokeHashArgs {
+                    stroke: stroke,
+                    stroke_width: stroke_width,
+                    stroke_position: stroke_position,
+                    line_cap: line_cap,
+                    line_join: line_join,
+                    dash: dash,
+                    dash_gap: dash_gap,
+                    dash_offset: dash_offset,
+                    profile: width_profile,
+                    h: &mut h,
+                });
             }
             ShapeType::Path {
                 path_data,
@@ -920,18 +940,18 @@ pub fn layer_cache_key(
                 path_data.hash(&mut h);
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
-                shape_stroke_hash(
-                    stroke,
-                    stroke_width,
-                    stroke_position,
-                    line_cap,
-                    line_join,
-                    dash,
-                    dash_gap,
-                    dash_offset,
-                    width_profile,
-                    &mut h,
-                );
+                shape_stroke_hash(ShapeStrokeHashArgs {
+                    stroke: stroke,
+                    stroke_width: stroke_width,
+                    stroke_position: stroke_position,
+                    line_cap: line_cap,
+                    line_join: line_join,
+                    dash: dash,
+                    dash_gap: dash_gap,
+                    dash_offset: dash_offset,
+                    profile: width_profile,
+                    h: &mut h,
+                });
             }
         },
         LayerSource::Adjustment => {
@@ -1002,19 +1022,32 @@ fn color_hash(c: &Color, h: &mut DefaultHasher) {
 
 /// Stroke-affecting shape values for the layer cache key: without these,
 /// stroke edits hash identically and the viewer serves stale bitmaps.
-#[allow(clippy::too_many_arguments)]
-fn shape_stroke_hash(
-    stroke: &project::Property<Color>,
-    stroke_width: &project::Property<f32>,
-    stroke_position: &str,
-    line_cap: &str,
-    line_join: &str,
-    dash: &project::Property<f32>,
-    dash_gap: &project::Property<f32>,
-    dash_offset: &project::Property<f32>,
-    profile: &[project::ProfilePoint],
-    h: &mut DefaultHasher,
-) {
+struct ShapeStrokeHashArgs<'a> {
+    stroke: &'a project::Property<Color>,
+    stroke_width: &'a project::Property<f32>,
+    stroke_position: &'a str,
+    line_cap: &'a str,
+    line_join: &'a str,
+    dash: &'a project::Property<f32>,
+    dash_gap: &'a project::Property<f32>,
+    dash_offset: &'a project::Property<f32>,
+    profile: &'a [project::ProfilePoint],
+    h: &'a mut DefaultHasher,
+}
+
+fn shape_stroke_hash(args: ShapeStrokeHashArgs<'_>) {
+    let ShapeStrokeHashArgs {
+        stroke,
+        stroke_width,
+        stroke_position,
+        line_cap,
+        line_join,
+        dash,
+        dash_gap,
+        dash_offset,
+        profile,
+        h,
+    } = args;
     color_hash(&stroke.value, h);
     stroke_width.value.to_bits().hash(h);
     stroke_position.hash(h);
@@ -1542,24 +1575,42 @@ fn shader_value_hash(v: &project::ShaderParamValue, h: &mut DefaultHasher) {
 /// Rasterize one layer into its AABB box (`out_w` x `out_h`, canvas px).
 /// Returns the pixmap plus its straight average color. Adjustment layers
 /// and fully transparent results yield `empty`.
-#[allow(clippy::too_many_arguments)]
-pub fn rasterize_layer(
-    layer: &EvaluatedLayer,
-    base_w: f32,
-    base_h: f32,
-    out_w: u32,
-    out_h: u32,
-    comp_w: f32,
-    comp_h: f32,
-    backdrop: Color,
-    backdrop_buf: Option<&FloatBuf>,
-    time_s: f32,
-    frame: i64,
-    playing: bool,
-    duration_s: f32,
-    assets: &HashMap<String, Arc<RgbaImage>>,
-    stack: Option<&compositor::EvaluatedStack>,
-) -> (FloatBuf, Color, bool) {
+pub struct RasterizeLayerArgs<'a> {
+    pub layer: &'a EvaluatedLayer,
+    pub base_w: f32,
+    pub base_h: f32,
+    pub out_w: u32,
+    pub out_h: u32,
+    pub comp_w: f32,
+    pub comp_h: f32,
+    pub backdrop: Color,
+    pub backdrop_buf: Option<&'a FloatBuf>,
+    pub time_s: f32,
+    pub frame: i64,
+    pub playing: bool,
+    pub duration_s: f32,
+    pub assets: &'a HashMap<String, Arc<RgbaImage>>,
+    pub stack: Option<&'a compositor::EvaluatedStack>,
+}
+
+pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) {
+    let RasterizeLayerArgs {
+        layer,
+        base_w,
+        base_h,
+        out_w,
+        out_h,
+        comp_w,
+        comp_h,
+        backdrop,
+        backdrop_buf,
+        time_s,
+        frame,
+        playing,
+        duration_s,
+        assets,
+        stack,
+    } = args;
     let (ow, oh) = (out_w.max(1), out_h.max(1));
     let mut out = FloatBuf::clear(ow, oh);
 
@@ -2299,9 +2350,8 @@ fn instance_guide(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Option<pr
 /// Stamp the layer's own raster (minus instance effects) along the guide
 /// path: `count` stamps spread over `spread`% starting at `offset`%,
 /// rotated toward the tangent by `follow`%, scaled by `scale`%.
-#[allow(clippy::too_many_arguments)]
-fn raster_instanced(
-    layer: &EvaluatedLayer,
+struct RasterInstancedArgs<'a> {
+    layer: &'a EvaluatedLayer,
     count: f32,
     spread: f32,
     offset: f32,
@@ -2309,7 +2359,19 @@ fn raster_instanced(
     scale: f32,
     base_w: f32,
     base_h: f32,
-) -> Option<FloatBuf> {
+}
+
+fn raster_instanced(args: RasterInstancedArgs<'_>) -> Option<FloatBuf> {
+    let RasterInstancedArgs {
+        layer,
+        count,
+        spread,
+        offset,
+        follow,
+        scale,
+        base_w,
+        base_h,
+    } = args;
     let guide = instance_guide(layer, base_w, base_h)?;
     let mut motif_layer = layer.clone();
     motif_layer.effects.retain(|e| {
@@ -2957,23 +3019,23 @@ mod tests {
         let bbox = layer.local_to_world_bbox(&layer_local_box(&layer, base_w, base_h));
         assert!(bbox.width() > 200.0 && bbox.height() > 110.0, "{bbox:?}");
         // And the raster actually holds ink (not an empty/clipped buffer).
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            base_w.ceil() as u32,
-            base_h.ceil() as u32,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: base_w,
+            base_h: base_h,
+            out_w: base_w.ceil() as u32,
+            out_h: base_h.ceil() as u32,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty, "negative-coord pen path must rasterize ink");
         assert!(buf.px.iter().any(|p| p.a > 0.05));
     }
@@ -3430,23 +3492,23 @@ mod tests {
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            64,
-            64,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: base_w,
+            base_h: base_h,
+            out_w: 64,
+            out_h: 64,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty);
         let edge = buf.get(3, 32);
         assert!(
@@ -3501,23 +3563,23 @@ mod tests {
             (base_w - 76.0).abs() < 1e-3 && (base_h - 76.0).abs() < 1e-3,
             "outer box must grow by 2*nib: {base_w}x{base_h}"
         );
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            76,
-            76,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: base_w,
+            base_h: base_h,
+            out_w: 76,
+            out_h: 76,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty, "outer stroke must hold ink");
         // Outer band (pad region, x < 8) inks; deep interior stays empty.
         let band = buf.get(3, 38);
@@ -3572,23 +3634,23 @@ mod tests {
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            64,
-            64,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: base_w,
+            base_h: base_h,
+            out_w: 64,
+            out_h: 64,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty, "trimmed rect must hold ink");
         assert!(
             buf.get(2, 32).a > 0.1,
@@ -3622,23 +3684,23 @@ mod tests {
         use std::collections::HashMap;
         let layer = eval_first(project, comp_id);
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            100.0,
-            100.0,
-            100,
-            100,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: 100.0,
+            base_h: 100.0,
+            out_w: 100,
+            out_h: 100,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         (buf, empty)
     }
 
@@ -3772,23 +3834,23 @@ mod tests {
             let layer = eval_first(&project, "c");
             let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
             let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-            let (buf, _avg, empty) = rasterize_layer(
-                &layer,
-                base_w,
-                base_h,
-                64,
-                64,
-                1920.0,
-                1080.0,
-                Color::BLACK,
-                None,
-                0.0,
-                0,
-                false,
-                5.0,
-                &assets,
-                None,
-            );
+            let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+                layer: &layer,
+                base_w: base_w,
+                base_h: base_h,
+                out_w: 64,
+                out_h: 64,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
             assert!(
                 !empty,
                 "stroked shape must hold ink (base {base_w}x{base_h}, buf {}x{})",
@@ -3891,23 +3953,23 @@ mod tests {
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            base_w,
-            base_h,
-            64,
-            32,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: base_w,
+            base_h: base_h,
+            out_w: 64,
+            out_h: 32,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty, "masked text must hold ink");
         let ink = buf.px.iter().filter(|p| p.a > 0.5).count();
         assert!(ink > 20, "masked text keeps glyph ink, got {ink}");
@@ -3935,23 +3997,23 @@ mod tests {
         project.add_composition(comp).unwrap();
         let layer = eval_first(&project, "c");
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            1920.0,
-            1080.0,
-            480,
-            270,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: 1920.0,
+            base_h: 1080.0,
+            out_w: 480,
+            out_h: 270,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         let ink = buf.px.iter().filter(|p| p.a > 0.05).count();
         assert!(ink > 100, "small mask keeps visible ink, got {ink}");
         assert!(!empty, "small mask must not mark the layer empty");
@@ -3981,23 +4043,23 @@ mod tests {
         for p in bg.px.iter_mut() {
             *p = Px::from_color(Color::WHITE);
         }
-        let (buf, _avg, empty) = rasterize_layer(
-            &layer,
-            100.0,
-            100.0,
-            100,
-            100,
-            1920.0,
-            1080.0,
-            Color::WHITE,
-            Some(&bg),
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w: 100.0,
+            base_h: 100.0,
+            out_w: 100,
+            out_h: 100,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::WHITE,
+            backdrop_buf: Some(&bg),
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty);
         // Masked half: multiply red over white = red, opaque.
         let inside = buf.get(25, 50);
@@ -4081,23 +4143,23 @@ mod tests {
         let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
         let rw = (200.0 + pad * 2.0) as u32;
         let rh = (200.0 + pad * 2.0) as u32;
-        let (buf, _avg, empty) = rasterize_layer(
-            &eval_l,
-            200.0,
-            200.0,
-            rw,
-            rh,
-            1920.0,
-            1080.0,
-            Color::BLACK,
-            None,
-            0.0,
-            0,
-            false,
-            5.0,
-            &assets,
-            None,
-        );
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &eval_l,
+            base_w: 200.0,
+            base_h: 200.0,
+            out_w: rw,
+            out_h: rh,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
         assert!(!empty);
         let center = buf.get((rw / 2) as i32, (rh / 2) as i32);
         assert!(center.a > 0.9, "center must be opaque: {center:?}");
@@ -4188,23 +4250,23 @@ mod tests {
 
         let ink = |pad: f32| {
             let rw = (200.0 + pad * 2.0).max(1.0) as u32;
-            let (buf, _, _) = rasterize_layer(
-                &eval_l,
-                200.0,
-                200.0,
-                rw,
-                rw,
-                1920.0,
-                1080.0,
-                Color::BLACK,
-                None,
-                0.0,
-                0,
-                false,
-                5.0,
-                &assets,
-                None,
-            );
+            let (buf, _, _) = rasterize_layer(RasterizeLayerArgs {
+                layer: &eval_l,
+                base_w: 200.0,
+                base_h: 200.0,
+                out_w: rw,
+                out_h: rw,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
             buf.px.iter().map(|p| p.a).sum::<f32>()
         };
         let skewed = ink(layer_effect_padding(&eval_l, 200.0, 200.0));
@@ -4212,23 +4274,23 @@ mod tests {
         let mut plain = eval_l.clone();
         plain.effects.clear();
         let plain_ink = {
-            let (buf, _, _) = rasterize_layer(
-                &plain,
-                200.0,
-                200.0,
-                200,
-                200,
-                1920.0,
-                1080.0,
-                Color::BLACK,
-                None,
-                0.0,
-                0,
-                false,
-                5.0,
-                &assets,
-                None,
-            );
+            let (buf, _, _) = rasterize_layer(RasterizeLayerArgs {
+                layer: &plain,
+                base_w: 200.0,
+                base_h: 200.0,
+                out_w: 200,
+                out_h: 200,
+                comp_w: 1920.0,
+                comp_h: 1080.0,
+                backdrop: Color::BLACK,
+                backdrop_buf: None,
+                time_s: 0.0,
+                frame: 0,
+                playing: false,
+                duration_s: 5.0,
+                assets: &assets,
+                stack: None,
+            });
             buf.px.iter().map(|p| p.a).sum::<f32>()
         };
         assert!(
