@@ -626,7 +626,7 @@ fn timeline_scrub(
 
             if is_linked {
                 val_view = val_view
-                    .bg(rgb(0x232326))
+                    .bg(ae::gunmetal())
                     .border_color(ae::danger())
                     .text_color(ae::danger())
                     .cursor_not_allowed();

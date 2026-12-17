@@ -2038,6 +2038,55 @@ mod tests {
     use crate::effect_filters as ef;
 
     #[test]
+    fn chain_safe_lists_stay_within_wgsl_twins() {
+        // Chain-safe stock plugins without a fragment twin are served by
+        // dedicated paths in the GPU engine: UV resample (chromatic
+        // aberration / RGB split / emboss / edge / cartoon), multi-stage
+        // marches (long shadow / halo / streaks / rays / flare), and the
+        // separable box compute path (box blur / defocus).
+        let multi_stage = [
+            StockPlugin::ChromaticAberration,
+            StockPlugin::RgbSplit,
+            StockPlugin::Emboss,
+            StockPlugin::EdgeDetect,
+            StockPlugin::Cartoon,
+            StockPlugin::LongShadow,
+            StockPlugin::Halo,
+            StockPlugin::Streaks,
+            StockPlugin::LightRays,
+            StockPlugin::GodRays,
+            StockPlugin::LensFlare,
+            StockPlugin::BoxBlur,
+            StockPlugin::Defocus,
+        ];
+        let wgsl = stock_wgsl_plugins();
+        for p in CHAIN_SAFE_STOCK {
+            assert!(
+                wgsl.contains(&p) || multi_stage.contains(&p),
+                "{p:?} is chain-safe but has no WGSL twin or dedicated GPU path"
+            );
+        }
+        // Built-in twins live in effect_filters, except these fx_pass-native
+        // arms (see for_builtin / builtin_gpu_id).
+        let fx_native = [
+            "oil_paint",
+            "match_color",
+            "match_light",
+            "inner_glow",
+            "rim_light",
+        ];
+        let mut ids: Vec<&str> = ef::all_color_filters().iter().map(|f| f.id).collect();
+        ids.extend(ef::all_uv_filters().iter().map(|f| f.id));
+        ids.extend(ef::resample_filters().iter().map(|f| f.id));
+        for id in CHAIN_SAFE_BUILTIN {
+            assert!(
+                ids.contains(&id) || fx_native.contains(&id),
+                "{id} is chain-safe but has no filter twin"
+            );
+        }
+    }
+
+    #[test]
     fn uniforms_pack_roundtrip() {
         let u = FxUniforms::pack(
             &[1.0, 2.0, 3.0],

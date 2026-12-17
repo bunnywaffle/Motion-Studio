@@ -841,7 +841,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
     }
     let void_bg: Hsla = panels::ae::bg().into();
     let panel_bg: Hsla = panels::ae::panel().into();
-    let bar_bg: Hsla = rgb(0x111114).into();
+    let bar_bg: Hsla = panels::ae::onyx().into();
     let well_bg: Hsla = panels::ae::control().into();
     let hover_bg: Hsla = panels::ae::hover().into();
     let active_bg: Hsla = rgb(0x323238).into();
@@ -956,7 +956,7 @@ fn render_menubar(
         .px_3()
         .gap_1()
         .items_center()
-        .bg(rgb(0x111114))
+        .bg(panels::ae::onyx())
         .border_b_1()
         .border_color(panels::ae::border())
         .text_color(panels::ae::text());
@@ -3806,7 +3806,7 @@ impl Render for AppView {
                                 .px_3()
                                 .py_1p5()
                                 .rounded_full()
-                                .bg(rgb(0x1f1f24))
+                                .bg(panels::ae::pewter())
                                 .border_1()
                                 .border_color(panels::ae::haze())
                                 .shadow_lg()
@@ -3816,7 +3816,7 @@ impl Render for AppView {
                                         .h(px(14.))
                                         .items_center()
                                         .justify_center()
-                                        .text_color(rgb(0xa3a3ab))
+                                        .text_color(panels::ae::ash())
                                         .child(gpui_kit::assets::IconName::Link),
                                 )
                                 .child(

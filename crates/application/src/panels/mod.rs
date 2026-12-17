@@ -157,6 +157,38 @@ pub mod ae {
     pub fn silver() -> Rgba {
         rgb(0xb2b2ba)
     }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn onyx() -> Rgba {
+        rgb(0x111114)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn graphite() -> Rgba {
+        rgb(0x131316)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn gunmetal() -> Rgba {
+        rgb(0x232326)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn iron() -> Rgba {
+        rgb(0x1b1b1f)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn ash() -> Rgba {
+        rgb(0xa3a3ab)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn crypt() -> Rgba {
+        rgb(0x0f0f12)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn pewter() -> Rgba {
+        rgb(0x1f1f24)
+    }
+    /// Repeated gray (exact hex kept; see theme sweep).
+    pub fn dove() -> Rgba {
+        rgb(0x6e6e76)
+    }
 
     /// Small-caps dim section header: `▾ TITLE ......... count`.
     #[allow(dead_code)]

@@ -849,7 +849,7 @@ where
 
             if is_linked {
                 val_view = val_view
-                    .bg(rgb(0x232326))
+                    .bg(ae::gunmetal())
                     .border_color(ae::danger())
                     .text_color(ae::danger())
                     .cursor_not_allowed();
@@ -1150,7 +1150,7 @@ where
             } else {
                 val_view = val_view
                     .text_color(ae::haze())
-                    .hover(|s| s.text_color(rgb(0xa3a3ab)).bg(rgba(0x9a9aa220)))
+                    .hover(|s| s.text_color(ae::ash()).bg(rgba(0x9a9aa220)))
                     .cursor_col_resize();
             }
 
@@ -3313,7 +3313,7 @@ where
     let chrome = chrome.into_any_element();
     let content = body
         .filter(|_| expanded)
-        .map(|b| div().py_1p5().bg(rgb(0x0f0f12)).child(b).into_any_element())
+        .map(|b| div().py_1p5().bg(ae::crypt()).child(b).into_any_element())
         .unwrap_or_else(|| div().into_any_element());
     div()
         .border_b_1()
@@ -10258,7 +10258,7 @@ impl Render for PropertiesPanel {
                             let transform_body = v_flex()
                                 .px_2()
                                 .py_1p5()
-                                .bg(rgb(0x0f0f12))
+                                .bg(ae::crypt())
                                 .gap_1p5()
                                 // Anchor Point (X, Y)
                                 .child(

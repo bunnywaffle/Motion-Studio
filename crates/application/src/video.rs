@@ -119,33 +119,62 @@ pub(crate) fn scaled_video_dims(info: &VideoInfo) -> (u32, u32) {
     )
 }
 
+/// Last decoded window: (path, first frame, frames). Playback spawns
+/// ffmpeg once per window instead of once per frame.
+static WINDOW: std::sync::Mutex<Option<(PathBuf, i64, Vec<RgbaImage>)>> =
+    std::sync::Mutex::new(None);
+
 /// Pull one video frame as an RGBA image (scaled to `MAX_FRAME_SIDE`).
+/// A miss decodes a small forward window (capped at ~128MB of RGBA);
+/// following frames in the window are served from the cache above.
 pub fn decode_video_frame_at(path: &Path, frame: i64, info: &VideoInfo) -> Option<RgbaImage> {
     if frame < 0 {
         return None;
     }
+    if let Ok(cache) = WINDOW.lock() {
+        if let Some((p, start, frames)) = cache.as_ref() {
+            if *p == path {
+                if let Some(img) = frames.get((frame - start) as usize) {
+                    return Some(img.clone());
+                }
+            }
+        }
+    }
     let ffmpeg = export::find_ffmpeg()?;
-    let t = frame as f64 / info.fps.max(1e-3) as f64;
     let (dw, dh) = scaled_video_dims(info);
+    let frame_bytes = (dw as usize) * (dh as usize) * 4;
+    if frame_bytes == 0 {
+        return None;
+    }
+    let window = (128 * 1024 * 1024 / frame_bytes).clamp(1, 16) as i64;
+    let t = frame as f64 / info.fps.max(1e-3) as f64;
     let out = Command::new(&ffmpeg)
         .args(["-nostdin", "-v", "error"])
         .arg("-ss")
         .arg(format!("{t:.6}"))
         .arg("-i")
         .arg(path)
-        .args(["-frames:v", "1"])
-        .arg("-vf")
-        .arg(format!("scale={dw}:{dh}"))
+        .args(["-frames:v", &window.to_string()])
+        .args(["-vf", &format!("scale={dw}:{dh}")])
         .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
         .output()
         .ok()?;
     if !out.status.success() {
         return None;
     }
-    if out.stdout.len() != (dw as usize) * (dh as usize) * 4 {
+    let complete = out.stdout.len() / frame_bytes;
+    if complete == 0 {
         return None;
     }
-    RgbaImage::from_raw(dw, dh, out.stdout)
+    let mut frames = Vec::with_capacity(complete);
+    for chunk in out.stdout[..complete * frame_bytes].chunks_exact(frame_bytes) {
+        frames.push(RgbaImage::from_raw(dw, dh, chunk.to_vec())?);
+    }
+    let result = frames.first().cloned();
+    if let Ok(mut cache) = WINDOW.lock() {
+        *cache = Some((path.to_path_buf(), frame, frames));
+    }
+    result
 }
 
 #[cfg(test)]
