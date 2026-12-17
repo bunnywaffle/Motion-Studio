@@ -101,7 +101,10 @@ impl EditorState {
     /// Stopwatch toggle for an optional gradient slot: clears keys when
     /// animated, seeds a keyframe on the current value, or inserts a
     /// default gradient + keyframe when empty.
-    pub(super) fn toggle_gradient_animation(slot: &mut Option<Property<FillGradient>>, tc: TimeCode) {
+    pub(super) fn toggle_gradient_animation(
+        slot: &mut Option<Property<FillGradient>>,
+        tc: TimeCode,
+    ) {
         match slot {
             Some(prop) if prop.is_animated() => prop.clear_keyframes(),
             Some(prop) => {
@@ -120,7 +123,10 @@ impl EditorState {
     }
 
     /// Diamond toggle for an optional gradient slot at the playhead.
-    pub(super) fn toggle_gradient_keyframe(slot: &mut Option<Property<FillGradient>>, tc: TimeCode) {
+    pub(super) fn toggle_gradient_keyframe(
+        slot: &mut Option<Property<FillGradient>>,
+        tc: TimeCode,
+    ) {
         let prop = slot.get_or_insert_with(|| {
             Property::new(
                 "Gradient",
@@ -623,7 +629,12 @@ impl EditorState {
             .unwrap_or_default()
     }
 
-    pub(super) fn remove_graph_keyframe_inner(&mut self, layer_id: &str, path: &str, at_s: f64) -> bool {
+    pub(super) fn remove_graph_keyframe_inner(
+        &mut self,
+        layer_id: &str,
+        path: &str,
+        at_s: f64,
+    ) -> bool {
         let fps = match self.active_composition() {
             Some(c) => c.frame_rate,
             None => return false,
@@ -1524,5 +1535,4 @@ impl EditorState {
             }
         }
     }
-
 }

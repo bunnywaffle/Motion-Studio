@@ -21,13 +21,23 @@ pub use shader_lab::{
     ShaderLabPipeline, UniformField, RUNTIME_UNIFORMS,
 };
 
+
+/// Serialize tests that create a wgpu device: concurrent headless
+/// device creation intermittently stalls on some drivers.
+#[cfg(test)]
+pub(crate) fn lock_device_tests() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| std::sync::Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
 #[cfg(test)]
 mod tests {
     use super::*;
 
-
     #[test]
     fn test_gpu_context_headless_initialization() {
+        let _device_guard = crate::lock_device_tests();
         match GpuContext::new_headless() {
             Ok(gpu) => {
                 let info = gpu.adapter_info();
@@ -62,6 +72,7 @@ mod tests {
 
     #[test]
     fn test_render_target_invalid_dimensions() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let res = RenderTarget::new(&gpu, 0, 100);
             assert!(matches!(
@@ -85,6 +96,7 @@ mod tests {
 
     #[test]
     fn test_render_target_formats_and_clearing() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let target = RenderTarget::with_format(&gpu, 16, 16, wgpu::TextureFormat::Rgba8Unorm)
                 .expect("create target with format");
@@ -115,6 +127,7 @@ mod tests {
 
     #[test]
     fn test_double_buffered_target_ping_pong() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut double_target =
                 DoubleBufferedTarget::new(&gpu, 32, 32).expect("create double buffer");
@@ -135,10 +148,9 @@ mod tests {
         }
     }
 
-
-
     #[test]
     fn test_compute_blur_with_workgroup_shared_memory() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let blur = ComputeBlurPipeline::new(&gpu).expect("create compute blur pipeline");
             let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -177,6 +189,7 @@ mod tests {
 
     #[test]
     fn test_gpu_effect_engine_processing() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut engine = GpuEffectEngine::new(gpu).expect("create gpu effect engine");
             let mut img = vec![0u8; 16 * 16 * 4];
@@ -207,6 +220,7 @@ mod tests {
     /// decline them to the exact CPU path while taking sane spans.
     #[test]
     fn degenerate_levels_declines_gpu_chain() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut engine = GpuEffectEngine::new(gpu).expect("create gpu effect engine");
             let eff = |effect_type| compositor::EvaluatedEffect {
@@ -239,6 +253,7 @@ mod tests {
     /// gradients, so halftone stays CPU even though its twin compiles.
     #[test]
     fn halftone_declines_gpu_chain() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut engine = GpuEffectEngine::new(gpu).expect("create gpu effect engine");
             let eff = compositor::EvaluatedEffect {
@@ -261,6 +276,7 @@ mod tests {
     /// and the reverse order still take the GPU path.
     #[test]
     fn edge_before_posterize_declines_gpu_chain() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut engine = GpuEffectEngine::new(gpu).expect("create gpu effect engine");
             let stock =
@@ -291,6 +307,7 @@ mod tests {
     /// Bilateral takes the GPU bilateral compute path in the same breath.
     #[test]
     fn bokeh_declines_bilateral_takes_gpu_chain() {
+        let _device_guard = crate::lock_device_tests();
         if let Ok(gpu) = GpuContext::new_headless() {
             let mut engine = GpuEffectEngine::new(gpu).expect("create gpu effect engine");
             let stock =

@@ -664,5 +664,4 @@ impl EditorState {
     pub fn select_layer(&mut self, layer_id: Option<String>) {
         self.selected_layer_id = layer_id;
     }
-
 }

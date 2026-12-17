@@ -336,7 +336,11 @@ impl EditorState {
     /// Insert a layer snapshot with a fresh id + "Copy" name at the top of
     /// the active composition. Shared by duplicate and clipboard paste so
     /// both stay consistent (callers checkpoint first).
-    pub(super) fn insert_layer_copy(&mut self, mut layer: Layer, base_id: &str) -> Result<String, String> {
+    pub(super) fn insert_layer_copy(
+        &mut self,
+        mut layer: Layer,
+        base_id: &str,
+    ) -> Result<String, String> {
         let comp = self
             .active_composition()
             .ok_or_else(|| "No active composition".to_string())?;

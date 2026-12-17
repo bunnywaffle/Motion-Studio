@@ -1716,6 +1716,7 @@ mod tests {
     /// additive rays must appear tinted (covers the uniform path).
     #[test]
     fn rays_engine_additive() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
         };
@@ -1772,6 +1773,7 @@ mod tests {
     /// parity the multi-stage stock paths rely on).
     #[test]
     fn blur_paths_agree() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
         };
@@ -1813,6 +1815,7 @@ mod tests {
     /// twin reuses the same pointwise kernel both sides).
     #[test]
     fn node_graph_posterize_parity() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
         };
@@ -1896,6 +1899,7 @@ mod tests {
     /// instead of quietly grading the layer content.
     #[test]
     fn node_graph_unwired_content_is_black() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
         };
@@ -1944,6 +1948,7 @@ mod tests {
     /// elementwise select emission and the vec4 broadcast wiring).
     #[test]
     fn node_graph_blend_parity() {
+        let _device_guard = crate::lock_device_tests();
         use project::modifier::GraphBlendMode;
         use project::StockPlugin;
         use project::{ConstantMode, ModifierNode, NodeConnection, NodeKind::*};

@@ -865,5 +865,4 @@ impl EditorState {
         layer.masks.push(mask);
         Ok(id)
     }
-
 }

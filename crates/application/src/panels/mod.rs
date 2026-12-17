@@ -6,7 +6,6 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 
-
 use crate::state::EditorState;
 
 fn icon_box(icon: IconName) -> Div {
@@ -537,11 +536,22 @@ impl AppPanels {
         }
     }
 }
-pub(crate) use self::properties::{GradientTarget, CurveTarget, GradientDrag, CurveDrag, effect_param_keyframe_controls, scrub_field, fx_swatch_row};
-pub(crate) use self::timeline::{OverlayCurve, draw_line_segment};
-pub(crate) use crate::color_editor::InspectorColorPicker;
-pub(crate) use self::timeline::{OverlayLeader, apply_blend_mode_option, apply_parent_option, apply_track_matte_option, font_style_index, font_weight_from_label, parent_candidates, sync_combo_selection, track_matte_index, track_matte_label};
-pub(crate) use self::timeline::{dropdown_above, ContextMenuTarget};
-pub(crate) use self::viewer::ViewerContextMenuTarget;
+#[cfg(test)]
 pub(crate) use self::effects::effect_template_for;
+#[cfg(test)]
 pub(crate) use self::properties::stroke_editor_seed;
+pub(crate) use self::properties::{
+    effect_param_keyframe_controls, fx_swatch_row, scrub_field, CurveDrag, CurveTarget,
+    GradientDrag, GradientTarget,
+};
+pub(crate) use self::timeline::{
+    apply_blend_mode_option, apply_parent_option, apply_track_matte_option, font_style_index,
+    font_weight_from_label, parent_candidates, sync_combo_selection, track_matte_index,
+    track_matte_label, OverlayLeader,
+};
+pub(crate) use self::timeline::{draw_line_segment, OverlayCurve};
+#[cfg(test)]
+pub(crate) use self::timeline::{dropdown_above, ContextMenuTarget};
+#[cfg(test)]
+pub(crate) use self::viewer::ViewerContextMenuTarget;
+pub(crate) use crate::color_editor::InspectorColorPicker;

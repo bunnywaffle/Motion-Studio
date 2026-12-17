@@ -1074,7 +1074,13 @@ fn render_menubar(
                     .bg(rgba(0x10b98118))
                     .border_1()
                     .border_color(rgba(0x10b98144))
-                    .child(div().w(px(5.)).h(px(5.)).rounded_full().bg(panels::ae::green()))
+                    .child(
+                        div()
+                            .w(px(5.))
+                            .h(px(5.))
+                            .rounded_full()
+                            .bg(panels::ae::green()),
+                    )
                     .child(
                         div()
                             .text_xs()

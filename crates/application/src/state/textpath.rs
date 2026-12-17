@@ -18,7 +18,10 @@ impl EditorState {
 
     /// Decode an image asset for tracing (native resolution; the tracer
     /// downsamples internally and scales contours back up).
-    pub(super) fn decoded_image_native(&self, asset_id: &str) -> Option<std::sync::Arc<image::RgbaImage>> {
+    pub(super) fn decoded_image_native(
+        &self,
+        asset_id: &str,
+    ) -> Option<std::sync::Arc<image::RgbaImage>> {
         let asset = self.project.get_asset(asset_id)?;
         Some(std::sync::Arc::new(
             image::open(&asset.path).ok()?.to_rgba8(),
@@ -1529,5 +1532,4 @@ impl EditorState {
         self.set_layer_anchor(layer_id, anchor + d_local);
         self.set_layer_position(layer_id, pos + shift);
     }
-
 }

@@ -1187,7 +1187,6 @@ fn edit_graph_keyframe(
     }
 }
 
-
 pub mod canvas_ops;
 pub mod graph;
 pub mod keyframes;
@@ -1209,7 +1208,6 @@ impl Default for EditorState {
 /// - Thousand commas (e.g. "1,920")
 /// - Arithmetic expressions (e.g. "1920/2", "100 + 50", "50 * 2.5", "(100 + 20) * 3")
 /// - Relative modifiers against `current` value (e.g. "+=50", "-=20", "*=2", "/=2", "*2", "/2")
-
 pub fn parse_numeric_expression(text: &str, current: Option<f32>) -> Option<f32> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -1468,7 +1466,6 @@ fn evaluate_math_expression(input: &str) -> Option<f32> {
         None
     }
 }
-
 
 #[cfg(test)]
 mod tests {

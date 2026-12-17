@@ -1,14 +1,14 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::EditorState;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{h_flex, v_flex, StyledExt, TestSupportExt};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::ActiveTheme;
-use std::collections::HashSet;
-use crate::state::EditorState;
 use project::shader::presets as shader_presets;
 use project::{Color, EffectType};
+use std::collections::HashSet;
 
 // --- 4. Effects Panel ---
 
@@ -735,4 +735,3 @@ impl Panel for EffectsPanel {
         "Effects & Presets"
     }
 }
-

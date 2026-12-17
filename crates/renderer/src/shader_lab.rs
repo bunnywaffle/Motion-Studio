@@ -983,6 +983,7 @@ mod tests {
 
     #[test]
     fn test_failed_source_never_caches() {
+        let _device_guard = crate::lock_device_tests();
         let mut cache = ShaderLabCache::new();
         assert!(cache.get_or_compile("not a shader at all {{{").is_err());
         assert!(cache.is_empty());
@@ -1020,6 +1021,7 @@ mod tests {
 
     #[test]
     fn test_pipeline_compiles_on_device_when_available() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             println!("no GPU adapter; skipped");
             return;

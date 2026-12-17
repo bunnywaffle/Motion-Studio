@@ -2100,6 +2100,7 @@ mod tests {
     /// graph to the per-pixel CPU path). Skips without a wgpu device.
     #[test]
     fn factor_output_wires_compile() {
+        let _device_guard = crate::lock_device_tests();
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
@@ -2163,6 +2164,7 @@ mod tests {
     /// Constant. Skips without a wgpu device.
     #[test]
     fn spatial_stock_graph_twins_compile() {
+        let _device_guard = crate::lock_device_tests();
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
         use project::ConstantMode;
         let Ok(gpu) = GpuContext::new_headless() else {
@@ -2294,6 +2296,7 @@ mod tests {
     /// vec buses feeding scalar slots). Skips without a wgpu device.
     #[test]
     fn scalar_graph_twins_compile() {
+        let _device_guard = crate::lock_device_tests();
         use project::modifier::{
             MathOp, ModifierGraph, ModifierNode, NodeConnection, NodeKind, WaveType,
         };
@@ -2424,6 +2427,7 @@ mod tests {
 
     #[test]
     fn spatial_graph_twins_compile() {
+        let _device_guard = crate::lock_device_tests();
         use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
@@ -2521,6 +2525,7 @@ mod tests {
     /// Skips gracefully where no wgpu device exists at all.
     #[test]
     fn every_for_stock_arm_compiles() {
+        let _device_guard = crate::lock_device_tests();
         use StockPlugin as S;
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
@@ -2578,6 +2583,7 @@ mod tests {
     /// bar as the stock arms above. Skips where no wgpu device exists.
     #[test]
     fn every_for_builtin_arm_compiles() {
+        let _device_guard = crate::lock_device_tests();
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
         };
@@ -2600,6 +2606,7 @@ mod tests {
     /// store must preserve bytes (isolates transport from twin math).
     #[test]
     fn blit_round_trips_gradient_bytes() {
+        let _device_guard = crate::lock_device_tests();
         use crate::device::RenderTarget;
         let Ok(gpu) = GpuContext::new_headless() else {
             return;
@@ -2638,6 +2645,7 @@ mod tests {
     /// top): cropping the top half clears the first rows, not the last.
     #[test]
     fn fx_pass_preserves_orientation() {
+        let _device_guard = crate::lock_device_tests();
         use crate::device::RenderTarget;
         use StockPlugin as S;
         let Ok(gpu) = GpuContext::new_headless() else {

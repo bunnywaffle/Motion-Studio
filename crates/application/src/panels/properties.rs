@@ -1,5 +1,6 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::{EditorState, EditorTool, PathDrawMode};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::IndexPath;
 use gpui_kit::base::{h_flex, v_flex, Positioner, StyledExt, TestSupportExt};
@@ -12,11 +13,10 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::Selectable;
 use gpui_kit::component::Sizable;
-use std::collections::HashMap;
-use std::collections::HashSet;
-use crate::state::{EditorState, EditorTool, PathDrawMode};
 use project::shader::{presets as shader_presets, ShaderParamValue};
 use project::{Color, EffectType, LayerSource, ShapeType};
+use std::collections::HashMap;
+use std::collections::HashSet;
 
 // --- 3. Properties Panel ---
 

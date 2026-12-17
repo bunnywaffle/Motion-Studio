@@ -1283,5 +1283,4 @@ impl EditorState {
             .ok_or_else(|| "No layer selected".to_string())?;
         self.toggle_layer_effect_enabled(&selected_id, effect_id)
     }
-
 }

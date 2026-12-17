@@ -1,15 +1,15 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::{EditorState, EditorTool};
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{h_flex, v_flex, ElementExt as _, Positioner, StyledExt, TestSupportExt};
+use gpui_kit::base::{h_flex, v_flex, Positioner, StyledExt, TestSupportExt};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::ActiveTheme;
+use project::{BlendMode, Color, LayerSource, ShapeType, Vec2};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
-use crate::state::{EditorState, EditorTool};
-use project::{BlendMode, Color, LayerSource, ShapeType, Vec2};
 
 // --- 2. Composition Viewer Panel ---
 

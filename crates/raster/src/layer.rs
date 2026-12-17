@@ -1806,13 +1806,9 @@ pub fn rasterize_layer(
         };
         let shift = AffineTransform2D::from_translation(Vec2::new(-frame_ox, -frame_oy));
         let space = base * shift;
-        if let Some(cov) = crate::mask::evaluate_mask_coverage_mapped(
-            ow,
-            oh,
-            &layer.masks,
-            &space,
-            out_scale,
-        ) {
+        if let Some(cov) =
+            crate::mask::evaluate_mask_coverage_mapped(ow, oh, &layer.masks, &space, out_scale)
+        {
             crate::mask::apply_scaled_coverage(&mut work, &cov, ow, oh);
         }
     } else if frame_ox != 0.0 || frame_oy != 0.0 {

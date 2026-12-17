@@ -1,9 +1,9 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::{AnimationPreset, EditorState};
 use gpui_kit::base::{h_flex, v_flex, StyledExt, TestSupportExt};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::ActiveTheme;
-use crate::state::{AnimationPreset, EditorState};
 
 // --- Presets Panel ---
 

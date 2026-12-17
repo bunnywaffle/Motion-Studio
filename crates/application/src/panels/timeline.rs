@@ -1,8 +1,9 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::{AnimationPreset, EasingPreset, EditorState, GraphSeries, KeyEase};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::IndexPath;
-use gpui_kit::base::{h_flex, v_flex, ElementExt as _, Positioner, StyledExt, TestSupportExt};
+use gpui_kit::base::{h_flex, v_flex, Positioner, StyledExt, TestSupportExt};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::combobox::{Combobox, ComboboxEvent, ComboboxState};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
@@ -10,10 +11,9 @@ use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::Sizable;
+use project::{BlendMode, Color, TimeCode, TrackMatteMode};
 use std::collections::HashMap;
 use std::collections::HashSet;
-use crate::state::{AnimationPreset, EasingPreset, EditorState, GraphSeries, KeyEase};
-use project::{BlendMode, Color, TimeCode, TrackMatteMode};
 
 // Layer-row helpers (moved from the presets/timeline seam during the split).
 // --- 5. Timeline Panel ---
@@ -173,8 +173,6 @@ pub(crate) fn font_style_index(weight: u16) -> usize {
         _ => 4,
     }
 }
-
-
 
 #[allow(clippy::too_many_arguments)]
 fn timeline_stopwatch_nav(
@@ -4928,9 +4926,7 @@ impl Render for TimelinePanel {
                                             .p_0p5()
                                             .rounded_sm()
                                             .text_color(cx.theme().muted_foreground)
-                                            .hover(|s| {
-                                                s.bg(ae::danger()).text_color(ae::white())
-                                            })
+                                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                             .on_mouse_down(
                                                 MouseButton::Left,
                                                 move |_event, _window, cx| {
@@ -6739,9 +6735,7 @@ impl Render for TimelinePanel {
                                             .py_0p5()
                                             .rounded_sm()
                                             .bg(cx.theme().muted)
-                                            .hover(|s| {
-                                                s.bg(ae::danger()).text_color(ae::white())
-                                            })
+                                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                             .text_xs()
                                             .on_mouse_down(
                                                 MouseButton::Left,
@@ -7841,8 +7835,8 @@ impl Render for TimelinePanel {
                                 .child(div().w(px(16.)).child(if checked { "✓" } else { "" }))
                                 .child(text);
                             if danger {
-                                row = row
-                                    .hover(move |s| s.bg(ae::danger()).text_color(ae::white()));
+                                row =
+                                    row.hover(move |s| s.bg(ae::danger()).text_color(ae::white()));
                             } else {
                                 row = row.hover(move |s| s.bg(acc).text_color(acc_fg));
                             }

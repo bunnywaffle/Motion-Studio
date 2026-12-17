@@ -1,13 +1,12 @@
 // Split from panels.rs (Phase 3): shared helpers stay in mod.rs.
 use super::*;
+use crate::state::EditorState;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{h_flex, v_flex, Positioner, StyledExt, TestSupportExt};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::ActiveTheme;
-use crate::state::EditorState;
 use project::{Color, LayerSource};
-
 
 pub struct ProjectPanel {
     focus_handle: FocusHandle,
@@ -2296,11 +2295,7 @@ impl Render for ProjectPanel {
                             } else {
                                 rgba(0x00000000)
                             })
-                            .text_color(if !is_grid {
-                                ae::white()
-                            } else {
-                                rgb(0x71717a)
-                            })
+                            .text_color(if !is_grid { ae::white() } else { rgb(0x71717a) })
                             .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_list.update(cx, |this, cx| {
@@ -2323,11 +2318,7 @@ impl Render for ProjectPanel {
                             } else {
                                 rgba(0x00000000)
                             })
-                            .text_color(if is_grid {
-                                ae::white()
-                            } else {
-                                rgb(0x71717a)
-                            })
+                            .text_color(if is_grid { ae::white() } else { rgb(0x71717a) })
                             .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_grid.update(cx, |this, cx| {
