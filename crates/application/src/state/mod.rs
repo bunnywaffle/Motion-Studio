@@ -224,88 +224,88 @@ impl PreviewQuality {
 /// Central application editor state managing the active project, playback clock,
 /// layer selection, active tool, and composition evaluation.
 pub struct EditorState {
-    pub project: Arc<Project>,
-    pub active_comp_id: String,
-    pub clock: PlaybackClock,
-    pub selected_layer_id: Option<String>,
-    pub is_playing: bool,
-    pub active_tool: EditorTool,
+    pub(crate) project: Arc<Project>,
+    pub(crate) active_comp_id: String,
+    pub(crate) clock: PlaybackClock,
+    pub(crate) selected_layer_id: Option<String>,
+    pub(crate) is_playing: bool,
+    pub(crate) active_tool: EditorTool,
     /// Remembered shape-group variant (rectangle/ellipse/triangle/polygon/
     /// star): the grouped slot in both toolbars shows this when a non-shape
     /// tool is active. Synced by [`Self::set_tool`].
-    pub last_shape_tool: EditorTool,
+    pub(crate) last_shape_tool: EditorTool,
     /// Whether the shape-group flyout (right-click tool variants) is open.
     /// Shared by the top toolbar and the viewer tool strip.
-    pub tool_flyout: bool,
-    pub timeline_full_width: bool,
+    pub(crate) tool_flyout: bool,
+    pub(crate) timeline_full_width: bool,
     /// Viewport snapping toggle (top toolbar magnet).
-    pub snapping: bool,
+    pub(crate) snapping: bool,
     /// Scrub key currently open for After Effects-style keyboard entry.
-    pub value_edit_key: Option<String>,
+    pub(crate) value_edit_key: Option<String>,
     /// Live single-line editor for `value_edit_key` (created on demand).
-    pub value_editor: Option<Entity<InputState>>,
-    pub value_editor_sub: Option<Subscription>,
+    pub(crate) value_editor: Option<Entity<InputState>>,
+    pub(crate) value_editor_sub: Option<Subscription>,
     evaluator: LayerStackEvaluator,
     /// Toolbar tool defaults (edited in Properties > Tool Settings, used by
     /// new layers so tools behave consistently across the app).
-    pub tool_font_size: f32,
-    pub tool_text_color: Color,
-    pub tool_shape_fill: Color,
-    pub tool_solid_color: Color,
+    pub(crate) tool_font_size: f32,
+    pub(crate) tool_text_color: Color,
+    pub(crate) tool_shape_fill: Color,
+    pub(crate) tool_solid_color: Color,
     /// Pen path paint mode + stroke width for newly drawn paths.
-    pub tool_path_mode: PathDrawMode,
-    pub tool_path_width: f32,
+    pub(crate) tool_path_mode: PathDrawMode,
+    pub(crate) tool_path_width: f32,
     /// Degrees per click for the Rotate tool.
-    pub tool_rotate_step: f32,
+    pub(crate) tool_rotate_step: f32,
     /// True while a drag/scrub gesture is active anywhere. The viewport
     /// rasterizer uses it to pick the cheap Shader Lab probe wash instead
     /// of the full per-pixel interpreter, so scrubbing stays fluid and
     /// full quality lands on release.
-    pub preview_fast: bool,
+    pub(crate) preview_fast: bool,
     /// While true, `checkpoint()` is a no-op: gesture owners (color drags)
     /// take one undo step on press and suppress per-packet checkpoints.
-    pub suppress_checkpoint: bool,
+    pub(crate) suppress_checkpoint: bool,
     /// Sticky preview resolution (View menu). Combined with `preview_fast`
     /// (gestures/playback) to pick raster sizes.
-    pub preview_quality: PreviewQuality,
+    pub(crate) preview_quality: PreviewQuality,
     /// On-disk path of the open project, if it was saved/loaded.
-    pub project_path: Option<PathBuf>,
+    pub(crate) project_path: Option<PathBuf>,
     /// Session recent-file list for the File menu (newest first, cap 8).
-    pub recent_projects: Vec<PathBuf>,
+    pub(crate) recent_projects: Vec<PathBuf>,
     /// Undo history (project snapshots with selection context).
     undo_stack: Vec<HistoryEntry>,
     /// Redo history, cleared by every new checkpoint.
     redo_stack: Vec<HistoryEntry>,
     /// True when Timeline Graph / Spline Editor view is toggled open.
-    pub spline_editor_open: bool,
+    pub(crate) spline_editor_open: bool,
     /// Property path currently targeted in the Spline Editor (e.g. "transform.position.y").
-    pub spline_prop_path: String,
+    pub(crate) spline_prop_path: String,
     /// Mask node-edit target `(layer_id, mask_id)` for the viewport Path
     /// Editor. Pen clicks append to it while set (UI state, not undoable).
-    pub active_mask_edit: Option<(String, String)>,
+    pub(crate) active_mask_edit: Option<(String, String)>,
     /// Last timestamp 'M' was pressed in timeline for M / MM double-tap detection.
-    pub last_m_press_time: Option<std::time::Instant>,
+    pub(crate) last_m_press_time: Option<std::time::Instant>,
     /// True when MM shortcut expanded all mask properties.
-    pub timeline_masks_reveal_all: bool,
+    pub(crate) timeline_masks_reveal_all: bool,
     /// True when M shortcut toggled mask path visibility.
-    pub timeline_masks_reveal_path: bool,
+    pub(crate) timeline_masks_reveal_path: bool,
     /// Copied property link `(layer_id, prop_path)` for Copy Link / Paste Link.
-    pub copied_property_link: Option<(String, String)>,
+    pub(crate) copied_property_link: Option<(String, String)>,
     /// Brief highlight toast when property link is copied or pasted.
-    pub property_link_toast: Option<String>,
+    pub(crate) property_link_toast: Option<String>,
     /// Copied layer snapshot for Copy / Paste Layer (context menus).
-    pub layer_clipboard: Option<Layer>,
+    pub(crate) layer_clipboard: Option<Layer>,
     /// Copied asset id for Copy / Paste Asset (project panel menus).
-    pub asset_clipboard: Option<String>,
+    pub(crate) asset_clipboard: Option<String>,
     /// User-saved animation presets (captured from a layer's keyframes and
     /// persisted to disk so they survive restarts).
-    pub user_animation_presets: Vec<UserAnimationPreset>,
+    pub(crate) user_animation_presets: Vec<UserAnimationPreset>,
     /// Effect packages installed in the app config folder.
-    pub installed_effects: Vec<project::plugin::InstalledEffect>,
+    pub(crate) installed_effects: Vec<project::plugin::InstalledEffect>,
     /// Registered OpenFX bundles (metadata only; this host has no runtime).
-    pub ofx_bundles: Vec<project::plugin::OfxBundle>,
+    pub(crate) ofx_bundles: Vec<project::plugin::OfxBundle>,
     /// Bumped on install/enable/remove/scan so panels repaint.
-    pub plugins_rev: u64,
+    pub(crate) plugins_rev: u64,
     /// Workspace dock and the single retargetable node-graph panel, both weak:
     /// the view tree owns them and the editor only borrows. Set by `AppView`.
     dock_area: Option<WeakEntity<DockArea>>,
