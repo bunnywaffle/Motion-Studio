@@ -3,11 +3,10 @@ use super::*;
 use crate::state::EditorState;
 use crate::AppView;
 use gpui_kit::component::dock::{DockPlacement, PanelId};
-use gpui_kit::component::{ActiveTheme, Root, Theme, ThemeMode};
+use gpui_kit::component::{Root, Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{px, size, Action as _, AppContext as _, Entity, SharedString, TestAppContext};
+use gpui_kit::{px, size, Entity, SharedString, TestAppContext};
 use project::modifier::ConstantMode;
-use project::Vec2;
 
 #[gpui_kit::test]
 fn test_modifier_graph_opens_docked_and_retargets(cx: &mut TestAppContext) {

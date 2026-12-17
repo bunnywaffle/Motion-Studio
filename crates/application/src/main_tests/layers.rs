@@ -2,12 +2,9 @@
 use super::*;
 use crate::state::EditorState;
 use crate::AppView;
-use gpui_kit::component::dock::{DockPlacement, PanelId};
-use gpui_kit::component::{ActiveTheme, Root, Theme, ThemeMode};
+use gpui_kit::component::{Root, Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{px, size, Action as _, AppContext as _, Entity, SharedString, TestAppContext};
-use project::modifier::ConstantMode;
-use project::Vec2;
+use gpui_kit::{px, size, Entity, SharedString, TestAppContext};
 
 #[gpui_kit::test]
 fn test_layer_selection_and_inspector_sync(cx: &mut TestAppContext) {

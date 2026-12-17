@@ -5,8 +5,7 @@ use crate::AppView;
 use gpui_kit::component::dock::{DockPlacement, PanelId};
 use gpui_kit::component::{ActiveTheme, Root, Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{px, size, Action as _, AppContext as _, Entity, SharedString, TestAppContext};
-use project::modifier::ConstantMode;
+use gpui_kit::{px, size, Entity, SharedString, TestAppContext};
 use project::Vec2;
 
 #[gpui_kit::test]

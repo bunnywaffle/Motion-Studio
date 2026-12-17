@@ -229,6 +229,9 @@ pub struct GpuCompositor {
     bind_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
+    targets: std::sync::Mutex<Vec<DoubleBufferedTarget>>,
+    layer_textures: std::sync::Mutex<Vec<(u32, u32, wgpu::Texture)>>,
+    serial: std::sync::Mutex<()>,
 }
 
 impl GpuCompositor {
@@ -325,7 +328,62 @@ impl GpuCompositor {
             bind_layout,
             sampler,
             uniform_buffer,
+            targets: std::sync::Mutex::new(Vec::new()),
+            layer_textures: std::sync::Mutex::new(Vec::new()),
+            serial: std::sync::Mutex::new(()),
         })
+    }
+
+    fn take_targets(
+        &self,
+        gpu: &GpuContext,
+        w: u32,
+        h: u32,
+    ) -> Result<DoubleBufferedTarget, GpuError> {
+        if let Ok(mut pool) = self.targets.lock() {
+            if let Some(pos) = pool.iter().position(|t| t.width() == w && t.height() == h) {
+                return Ok(pool.swap_remove(pos));
+            }
+        }
+        DoubleBufferedTarget::with_format(gpu, w, h, wgpu::TextureFormat::Rgba8Unorm)
+    }
+
+    fn put_targets(&self, t: DoubleBufferedTarget) {
+        if let Ok(mut pool) = self.targets.lock() {
+            if pool.len() < 4 {
+                pool.push(t);
+            }
+        }
+    }
+
+    fn take_layer_texture(&self, gpu: &GpuContext, w: u32, h: u32) -> wgpu::Texture {
+        if let Ok(mut pool) = self.layer_textures.lock() {
+            if let Some(pos) = pool.iter().position(|(pw, ph, _)| *pw == w && *ph == h) {
+                return pool.swap_remove(pos).2;
+            }
+        }
+        gpu.device().create_texture(&wgpu::TextureDescriptor {
+            label: Some("gpu_compositor layer"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        })
+    }
+
+    fn put_layer_texture(&self, w: u32, h: u32, tex: wgpu::Texture) {
+        if let Ok(mut pool) = self.layer_textures.lock() {
+            if pool.len() < 32 {
+                pool.push((w, h, tex));
+            }
+        }
     }
 
     /// Composite `layers` (painter's order) over `bg` at `width`x`height`.
@@ -338,12 +396,8 @@ impl GpuCompositor {
         bg: [f32; 4],
         layers: &[GpuCompositeLayer<'_>],
     ) -> Result<Vec<u8>, GpuError> {
-        let mut targets = DoubleBufferedTarget::with_format(
-            gpu,
-            width.max(1),
-            height.max(1),
-            wgpu::TextureFormat::Rgba8Unorm,
-        )?;
+        let _serial = self.serial.lock().unwrap_or_else(|e| e.into_inner());
+        let mut targets = self.take_targets(gpu, width.max(1), height.max(1))?;
         targets.read_target().clear(
             gpu,
             wgpu::Color {
@@ -359,20 +413,7 @@ impl GpuCompositor {
             if layer.width == 0 || layer.height == 0 || layer.pixels.is_empty() {
                 continue;
             }
-            let src_tex = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("gpu_compositor layer"),
-                size: wgpu::Extent3d {
-                    width: layer.width,
-                    height: layer.height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
+            let src_tex = self.take_layer_texture(gpu, layer.width, layer.height);
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &src_tex,
@@ -447,8 +488,11 @@ impl GpuCompositor {
             }
             queue.submit(Some(encoder.finish()));
             targets.swap();
+            self.put_layer_texture(layer.width, layer.height, src_tex);
         }
-        targets.read_active_to_cpu(gpu)
+        let result = targets.read_active_to_cpu(gpu);
+        self.put_targets(targets);
+        result
     }
 }
 

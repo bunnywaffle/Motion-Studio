@@ -2,13 +2,9 @@
 // #[path] so super::* still refers to the crate root).
 
 use super::AppView;
-use crate::state::EditorState;
-use gpui_kit::component::dock::{DockPlacement, PanelId};
 use gpui_kit::component::{ActiveTheme, Root, Theme, ThemeMode};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{px, size, Action as _, AppContext as _, Entity, SharedString, TestAppContext};
+use gpui_kit::{Action as _, AppContext as _, Entity, TestAppContext};
 use project::modifier::ConstantMode;
-use project::Vec2;
 
 fn setup_test_window(cx: &mut TestAppContext) -> (Entity<Root>, Entity<AppView>) {
     cx.update(gpui_kit::init);

@@ -44,6 +44,129 @@ fn dst_to_src_uv(map: Aff, ww: f32, wh: f32, ow: f32, oh: f32) -> Option<[[f32; 
     ])
 }
 
+/// Push under-layers replicating the CPU aura stages (Outer Glow then
+/// Drop Shadow, drawn under the content) into the GPU segment. Buffers
+/// are built in work-buffer space with the layer opacity baked into
+/// their alpha; the shadow layer's map is translated in output px.
+fn push_aura_gpu_layers(
+    segment: &mut Vec<GpuSegmentLayer>,
+    layer: &compositor::EvaluatedLayer,
+    work: &FloatBuf,
+    map: Aff,
+    k: f32,
+    ow: f32,
+    oh: f32,
+) {
+    let op = layer.effective_opacity.clamp(0.0, 1.0);
+    let ww = work.w.max(1) as f32;
+    let wh = work.h.max(1) as f32;
+    // Outer glow: blurred, spread-boosted silhouette tinted by color.
+    for eff in &layer.effects {
+        if !eff.enabled {
+            continue;
+        }
+        if let EvaluatedEffectType::OuterGlow {
+            size,
+            spread,
+            opacity,
+            color,
+            ..
+        } = &eff.effect_type
+        {
+            let glow_radius = (size * k).clamp(0.5, 2048.0);
+            let glow_opacity = (opacity / 100.0).clamp(0.0, 1.0);
+            if glow_opacity > 0.01 && glow_radius > 0.5 {
+                let mut sil = FloatBuf::clear(work.w, work.h);
+                for (d, s) in sil.px.iter_mut().zip(work.px.iter()) {
+                    let a = if *spread > 5.0 {
+                        (s.a * (1.0 + *spread / 20.0)).clamp(0.0, 1.0)
+                    } else {
+                        s.a
+                    };
+                    *d = Px {
+                        r: 0.0,
+                        g: 0.0,
+                        b: 0.0,
+                        a,
+                    };
+                }
+                blur_buffer(&mut sil, glow_radius);
+                let mut buf = FloatBuf::clear(work.w, work.h);
+                for (d, s) in buf.px.iter_mut().zip(sil.px.iter()) {
+                    let a = (s.a * glow_opacity * op).clamp(0.0, 1.0);
+                    *d = Px {
+                        r: color.r * a,
+                        g: color.g * a,
+                        b: color.b * a,
+                        a,
+                    };
+                }
+                if let Some(uv) = dst_to_src_uv(map, ww, wh, ow, oh) {
+                    segment.push(GpuSegmentLayer {
+                        bytes: buf.to_rgba8(),
+                        w: work.w,
+                        h: work.h,
+                        map,
+                        uv,
+                        opacity: 1.0,
+                        blend: BlendMode::Normal,
+                    });
+                }
+            }
+            break;
+        }
+    }
+    // Drop shadow: sharp silhouette tinted, offset in output px.
+    for eff in &layer.effects {
+        if !eff.enabled {
+            continue;
+        }
+        if let EvaluatedEffectType::DropShadow {
+            distance,
+            angle,
+            opacity,
+            color,
+            ..
+        } = &eff.effect_type
+        {
+            let rad = angle.to_radians();
+            let sh_alpha = (opacity / 100.0).clamp(0.0, 1.0) * 0.75;
+            if sh_alpha * op > 0.01 {
+                let mut buf = FloatBuf::clear(work.w, work.h);
+                for (d, s) in buf.px.iter_mut().zip(work.px.iter()) {
+                    let a = (s.a * sh_alpha * op).clamp(0.0, 1.0);
+                    *d = Px {
+                        r: color.r * a,
+                        g: color.g * a,
+                        b: color.b * a,
+                        a,
+                    };
+                }
+                let shifted = Aff {
+                    a: map.a,
+                    b: map.b,
+                    c: map.c,
+                    d: map.d,
+                    tx: map.tx + distance * rad.cos() * k,
+                    ty: map.ty + distance * rad.sin() * k,
+                };
+                if let Some(uv) = dst_to_src_uv(shifted, ww, wh, ow, oh) {
+                    segment.push(GpuSegmentLayer {
+                        bytes: buf.to_rgba8(),
+                        w: work.w,
+                        h: work.h,
+                        map: shifted,
+                        uv,
+                        opacity: 1.0,
+                        blend: BlendMode::Normal,
+                    });
+                }
+            }
+            break;
+        }
+    }
+}
+
 /// Composite the accumulated segment over dst on the GPU; on any miss,
 /// replay the segment through the CPU blit+blend path.
 fn flush_gpu_segment(dst: &mut FloatBuf, segment: &mut Vec<GpuSegmentLayer>, ow: u32, oh: u32) {
@@ -378,18 +501,10 @@ pub fn rasterize_comp(
                     apply_bloom(&mut work, intensity, radius * k.max(0.5));
                 }
             }
-            // GPU segment: layers without pending CPU aura stages ride
-            // the GPU compositor (content/fx above already applied).
-            let pending_aura = !aura_handled
-                && layer.effects.iter().any(|e| {
-                    e.enabled
-                        && matches!(
-                            e.effect_type,
-                            EvaluatedEffectType::DropShadow { .. }
-                                | EvaluatedEffectType::OuterGlow { .. }
-                        )
-                });
-            if gpu_ok && !pending_aura {
+            // GPU segment: layers ride the GPU compositor (content/fx
+            // above already applied); aura stages the fx chain did not
+            // bake become under-layers in the same segment.
+            if gpu_ok {
                 if let Some(uv) = dst_to_src_uv(
                     map,
                     work.w.max(1) as f32,
@@ -397,6 +512,17 @@ pub fn rasterize_comp(
                     ow as f32,
                     oh as f32,
                 ) {
+                    if !aura_handled {
+                        push_aura_gpu_layers(
+                            &mut gpu_segment,
+                            layer,
+                            &work,
+                            map,
+                            k,
+                            ow as f32,
+                            oh as f32,
+                        );
+                    }
                     gpu_segment.push(GpuSegmentLayer {
                         bytes: work.to_rgba8(),
                         w: work.w,
@@ -608,6 +734,66 @@ mod tests {
         assert!(
             right.r < 0.08 && right.b < 0.08 && right.a > 0.9,
             "right multiply red*blue is black: {right:?}"
+        );
+    }
+    #[test]
+    fn rasterize_comp_shadow_lands_beside_layer_on_either_path() {
+        let mut comp = Composition::new("c2", "C2", 64, 48, 30.0, TimeCode::from_frames(150, 30.0));
+        let mut red = Layer::solid(
+            "r",
+            "red",
+            Color::rgb(1.0, 0.0, 0.0),
+            64,
+            48,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(150, 30.0),
+        );
+        red.transform.position.set_value(Vec2::ZERO);
+        red.transform.anchor_point.set_value(Vec2::new(32.0, 24.0));
+        let mut blue = Layer::solid(
+            "b",
+            "blue",
+            Color::rgb(0.0, 0.0, 1.0),
+            16,
+            48,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(150, 30.0),
+        );
+        blue.transform.position.set_value(Vec2::new(8.0, 0.0));
+        blue.transform.anchor_point.set_value(Vec2::new(8.0, 24.0));
+        blue.effects.push(project::Effect::drop_shadow(
+            "sh",
+            8.0,
+            0.0,
+            0.0,
+            100.0,
+            Color::BLACK,
+        ));
+        // Stack order is top-first: shadowed blue over the red base.
+        comp.add_layer(blue).unwrap();
+        comp.add_layer(red).unwrap();
+        let graph = SceneGraph::from_composition(&comp).expect("graph");
+        let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
+        let mut assets = HashMap::new();
+        let out = rasterize_comp(
+            &stack,
+            64.0,
+            48.0,
+            Color::BLACK,
+            64,
+            48,
+            0.0,
+            0,
+            false,
+            5.0,
+            &mut assets,
+        );
+        let inside = out.px[(24 * 64 + 44) as usize];
+        assert!(inside.b > 0.9, "inside the blue layer: {inside:?}");
+        let shaded = out.px[(24 * 64 + 52) as usize];
+        assert!(
+            shaded.r > 0.05 && shaded.r < 0.5 && shaded.b < 0.08,
+            "east of the layer the shadow darkens red to ~0.25: {shaded:?}"
         );
     }
 }

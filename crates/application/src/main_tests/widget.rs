@@ -1,13 +1,8 @@
 // Split from main_tests.rs (shared helpers + uses stay in the parent).
 use super::*;
-use crate::state::EditorState;
 use crate::AppView;
-use gpui_kit::component::dock::{DockPlacement, PanelId};
-use gpui_kit::component::{ActiveTheme, Root, Theme, ThemeMode};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::{px, size, Action as _, AppContext as _, Entity, SharedString, TestAppContext};
-use project::modifier::ConstantMode;
-use project::Vec2;
+use gpui_kit::component::Root;
+use gpui_kit::{px, size, SharedString, TestAppContext};
 
 #[test]
 fn test_widget_state_commits() {
