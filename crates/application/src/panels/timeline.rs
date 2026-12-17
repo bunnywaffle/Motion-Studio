@@ -174,17 +174,28 @@ pub(crate) fn font_style_index(weight: u16) -> usize {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn timeline_stopwatch_nav(
-    state: &Entity<EditorState>,
-    layer_id: &str,
-    prop_path: &str,
+struct TimelineStopwatchNavArgs<'a> {
+    state: &'a Entity<EditorState>,
+    layer_id: &'a str,
+    prop_path: &'a str,
     is_animated: bool,
     has_kf_at_playhead: bool,
     has_prev_kf: bool,
     has_next_kf: bool,
-    cx: &App,
-) -> Div {
+    cx: &'a App,
+}
+
+fn timeline_stopwatch_nav(args: TimelineStopwatchNavArgs<'_>) -> Div {
+    let TimelineStopwatchNavArgs {
+        state,
+        layer_id,
+        prop_path,
+        is_animated,
+        has_kf_at_playhead,
+        has_prev_kf,
+        has_next_kf,
+        cx,
+    } = args;
     let s_toggle = state.clone();
     let s_prev = state.clone();
     let s_kf = state.clone();
@@ -299,22 +310,38 @@ fn timeline_stopwatch_nav(
         .child(nav)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn timeline_keyframe_lane(
-    layer_id: &str,
-    prop_path: &str,
-    keyframe_times: &[f64],
+struct TimelineKeyframeLaneArgs<'a> {
+    layer_id: &'a str,
+    prop_path: &'a str,
+    keyframe_times: &'a [f64],
     visible_span: (f64, f64),
     current_time_secs: f64,
     fps: f64,
     playhead_percent: f32,
-    panel_entity: &Entity<TimelinePanel>,
-    _state: &Entity<EditorState>,
-    sel_keys: &[(String, String, f64)],
+    panel_entity: &'a Entity<TimelinePanel>,
+    _state: &'a Entity<EditorState>,
+    sel_keys: &'a [(String, String, f64)],
     tl_marquee: Option<TlMarquee>,
     tl_geom: (f32, f32),
-    cx: &App,
-) -> impl IntoElement {
+    cx: &'a App,
+}
+
+fn timeline_keyframe_lane(args: TimelineKeyframeLaneArgs<'_>) -> impl IntoElement {
+    let TimelineKeyframeLaneArgs {
+        layer_id,
+        prop_path,
+        keyframe_times,
+        visible_span,
+        current_time_secs,
+        fps,
+        playhead_percent,
+        panel_entity,
+        _state,
+        sel_keys,
+        tl_marquee,
+        tl_geom,
+        cx,
+    } = args;
     let (t_start, visible_duration) = visible_span;
     let p_lane_geom = panel_entity.clone();
     let p_lane_down = panel_entity.clone();
@@ -535,19 +562,32 @@ fn timeline_keyframe_lane(
     lane
 }
 
-#[allow(clippy::too_many_arguments)]
-fn timeline_scrub(
-    id: impl Into<ElementId>,
+struct TimelineScrubArgs<'a> {
+    id: ElementId,
     label: &'static str,
     val_str: String,
     layer_id: String,
     value_key: String,
     drag_factor: f32,
     wheel_step: f32,
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<TimelinePanel>,
-    cx: &App,
-) -> Div {
+    state: &'a Entity<EditorState>,
+    panel_entity: &'a Entity<TimelinePanel>,
+    cx: &'a App,
+}
+
+fn timeline_scrub(args: TimelineScrubArgs<'_>) -> Div {
+    let TimelineScrubArgs {
+        id,
+        label,
+        val_str,
+        layer_id,
+        value_key,
+        drag_factor,
+        wheel_step,
+        state,
+        panel_entity,
+        cx,
+    } = args;
     let prop_path_static: &'static str = match value_key.as_str() {
         "anchor_x" => "transform.anchor_point.x",
         "anchor_y" => "transform.anchor_point.y",
@@ -587,7 +627,7 @@ fn timeline_scrub(
     let edit_state = state.read(cx);
     let editor_opt = edit_state.value_editor.clone();
     let is_editing = !is_linked && edit_state.value_edit_key.as_deref() == Some(edit_key.as_str());
-    let edit_id = id.into();
+    let edit_id = id;
     let value_child: AnyElement = match (is_editing, editor_opt) {
         (true, Some(editor)) => div()
             .w_full()
@@ -1180,7 +1220,6 @@ const GRAPH_PLOT_H: f32 = 180.0;
 /// (legend eye + isolate + focus respected). Time is always boxed; value
 /// is boxed on the Value tab and ignored on the Speed tab (speeds live in
 /// a different unit space than the box).
-#[allow(clippy::too_many_arguments)]
 fn marquee_pick_graph_keys(
     series: &[GraphSeries],
     layer_id: &str,
@@ -4256,16 +4295,16 @@ impl Render for TimelinePanel {
                                 h_flex()
                                     .gap_1()
                                     .items_center()
-                                    .child(timeline_stopwatch_nav(
-                                        &self.state,
-                                        &layer.id,
-                                        "transform.anchor_point",
-                                        ap_anim,
-                                        ap_has_kf,
-                                        ap_prev,
-                                        ap_next,
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &self.state,
+                                        layer_id: &layer.id,
+                                        prop_path: "transform.anchor_point",
+                                        is_animated: ap_anim,
+                                        has_kf_at_playhead: ap_has_kf,
+                                        has_prev_kf: ap_prev,
+                                        has_next_kf: ap_next,
                                         cx,
-                                    ))
+                                    }))
                                     .child(
                                         div()
                                             .w(px(80.))
@@ -4276,52 +4315,54 @@ impl Render for TimelinePanel {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!(
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
                                             "tl_scrub_{}_anchor_x",
                                             layer.id
-                                        )),
-                                        "X",
-                                        format!("{:.0}", ap.x),
-                                        layer.id.clone(),
-                                        "anchor_x".to_string(),
-                                        1.0,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                        )))
+                                        .into(),
+                                        label: "X",
+                                        val_str: format!("{:.0}", ap.x),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "anchor_x".to_string(),
+                                        drag_factor: 1.0,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    ))
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!(
+                                    }))
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
                                             "tl_scrub_{}_anchor_y",
                                             layer.id
-                                        )),
-                                        "Y",
-                                        format!("{:.0}", ap.y),
-                                        layer.id.clone(),
-                                        "anchor_y".to_string(),
-                                        1.0,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                        )))
+                                        .into(),
+                                        label: "Y",
+                                        val_str: format!("{:.0}", ap.y),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "anchor_y".to_string(),
+                                        drag_factor: 1.0,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    )),
+                                    })),
                             );
-                        let ap_lane = timeline_keyframe_lane(
-                            &layer.id,
-                            "transform.anchor_point",
-                            &ap_times,
-                            (t_start, visible_duration),
+                        let ap_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: "transform.anchor_point",
+                            keyframe_times: &ap_times,
+                            visible_span: (t_start, visible_duration),
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            &panel_entity,
-                            &self.state,
-                            &self.graph_sel_keys,
-                            self.tl_marquee.clone(),
-                            (self.tl_lane_x, self.tl_lane_w),
+                            panel_entity: &panel_entity,
+                            _state: &self.state,
+                            sel_keys: &self.graph_sel_keys,
+                            tl_marquee: self.tl_marquee.clone(),
+                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
                             cx,
-                        );
+                        });
                         timeline_rows.push(
                             h_flex()
                                 .h(px(24.))
@@ -4382,16 +4423,16 @@ impl Render for TimelinePanel {
                                 h_flex()
                                     .gap_1()
                                     .items_center()
-                                    .child(timeline_stopwatch_nav(
-                                        &self.state,
-                                        &layer.id,
-                                        "transform.position",
-                                        pos_anim,
-                                        pos_has_kf,
-                                        pos_prev,
-                                        pos_next,
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &self.state,
+                                        layer_id: &layer.id,
+                                        prop_path: "transform.position",
+                                        is_animated: pos_anim,
+                                        has_kf_at_playhead: pos_has_kf,
+                                        has_prev_kf: pos_prev,
+                                        has_next_kf: pos_next,
                                         cx,
-                                    ))
+                                    }))
                                     .child(
                                         div()
                                             .w(px(80.))
@@ -4402,46 +4443,54 @@ impl Render for TimelinePanel {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!("tl_scrub_{}_pos_x", layer.id)),
-                                        "X",
-                                        format!("{:.0}", pos.x),
-                                        layer.id.clone(),
-                                        "pos_x".to_string(),
-                                        1.0,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
+                                            "tl_scrub_{}_pos_x",
+                                            layer.id
+                                        )))
+                                        .into(),
+                                        label: "X",
+                                        val_str: format!("{:.0}", pos.x),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "pos_x".to_string(),
+                                        drag_factor: 1.0,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    ))
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!("tl_scrub_{}_pos_y", layer.id)),
-                                        "Y",
-                                        format!("{:.0}", pos.y),
-                                        layer.id.clone(),
-                                        "pos_y".to_string(),
-                                        1.0,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                    }))
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
+                                            "tl_scrub_{}_pos_y",
+                                            layer.id
+                                        )))
+                                        .into(),
+                                        label: "Y",
+                                        val_str: format!("{:.0}", pos.y),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "pos_y".to_string(),
+                                        drag_factor: 1.0,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    )),
+                                    })),
                             );
-                        let pos_lane = timeline_keyframe_lane(
-                            &layer.id,
-                            "transform.position",
-                            &pos_times,
-                            (t_start, visible_duration),
+                        let pos_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: "transform.position",
+                            keyframe_times: &pos_times,
+                            visible_span: (t_start, visible_duration),
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            &panel_entity,
-                            &self.state,
-                            &self.graph_sel_keys,
-                            self.tl_marquee.clone(),
-                            (self.tl_lane_x, self.tl_lane_w),
+                            panel_entity: &panel_entity,
+                            _state: &self.state,
+                            sel_keys: &self.graph_sel_keys,
+                            tl_marquee: self.tl_marquee.clone(),
+                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
                             cx,
-                        );
+                        });
                         timeline_rows.push(
                             h_flex()
                                 .h(px(24.))
@@ -4502,16 +4551,16 @@ impl Render for TimelinePanel {
                                 h_flex()
                                     .gap_1()
                                     .items_center()
-                                    .child(timeline_stopwatch_nav(
-                                        &self.state,
-                                        &layer.id,
-                                        "transform.scale",
-                                        sc_anim,
-                                        sc_has_kf,
-                                        sc_prev,
-                                        sc_next,
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &self.state,
+                                        layer_id: &layer.id,
+                                        prop_path: "transform.scale",
+                                        is_animated: sc_anim,
+                                        has_kf_at_playhead: sc_has_kf,
+                                        has_prev_kf: sc_prev,
+                                        has_next_kf: sc_next,
                                         cx,
-                                    ))
+                                    }))
                                     .child(
                                         div()
                                             .w(px(80.))
@@ -4522,52 +4571,54 @@ impl Render for TimelinePanel {
                             .child(
                                 h_flex()
                                     .gap_1p5()
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!(
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
                                             "tl_scrub_{}_scale_x",
                                             layer.id
-                                        )),
-                                        "X",
-                                        format!("{:.0}%", sc.x),
-                                        layer.id.clone(),
-                                        "scale_x".to_string(),
-                                        0.5,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                        )))
+                                        .into(),
+                                        label: "X",
+                                        val_str: format!("{:.0}%", sc.x),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "scale_x".to_string(),
+                                        drag_factor: 0.5,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    ))
-                                    .child(timeline_scrub(
-                                        SharedString::from(format!(
+                                    }))
+                                    .child(timeline_scrub(TimelineScrubArgs {
+                                        id: (SharedString::from(format!(
                                             "tl_scrub_{}_scale_y",
                                             layer.id
-                                        )),
-                                        "Y",
-                                        format!("{:.0}%", sc.y),
-                                        layer.id.clone(),
-                                        "scale_y".to_string(),
-                                        0.5,
-                                        1.0,
-                                        &self.state,
-                                        &panel_entity,
+                                        )))
+                                        .into(),
+                                        label: "Y",
+                                        val_str: format!("{:.0}%", sc.y),
+                                        layer_id: layer.id.clone(),
+                                        value_key: "scale_y".to_string(),
+                                        drag_factor: 0.5,
+                                        wheel_step: 1.0,
+                                        state: &self.state,
+                                        panel_entity: &panel_entity,
                                         cx,
-                                    )),
+                                    })),
                             );
-                        let sc_lane = timeline_keyframe_lane(
-                            &layer.id,
-                            "transform.scale",
-                            &sc_times,
-                            (t_start, visible_duration),
+                        let sc_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: "transform.scale",
+                            keyframe_times: &sc_times,
+                            visible_span: (t_start, visible_duration),
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            &panel_entity,
-                            &self.state,
-                            &self.graph_sel_keys,
-                            self.tl_marquee.clone(),
-                            (self.tl_lane_x, self.tl_lane_w),
+                            panel_entity: &panel_entity,
+                            _state: &self.state,
+                            sel_keys: &self.graph_sel_keys,
+                            tl_marquee: self.tl_marquee.clone(),
+                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
                             cx,
-                        );
+                        });
                         timeline_rows.push(
                             h_flex()
                                 .h(px(24.))
@@ -4628,16 +4679,16 @@ impl Render for TimelinePanel {
                                 h_flex()
                                     .gap_1()
                                     .items_center()
-                                    .child(timeline_stopwatch_nav(
-                                        &self.state,
-                                        &layer.id,
-                                        "transform.rotation",
-                                        rot_anim,
-                                        rot_has_kf,
-                                        rot_prev,
-                                        rot_next,
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &self.state,
+                                        layer_id: &layer.id,
+                                        prop_path: "transform.rotation",
+                                        is_animated: rot_anim,
+                                        has_kf_at_playhead: rot_has_kf,
+                                        has_prev_kf: rot_prev,
+                                        has_next_kf: rot_next,
                                         cx,
-                                    ))
+                                    }))
                                     .child(
                                         div()
                                             .w(px(80.))
@@ -4645,33 +4696,34 @@ impl Render for TimelinePanel {
                                             .child("Rotation"),
                                     ),
                             )
-                            .child(timeline_scrub(
-                                SharedString::from(format!("tl_scrub_{}_rotation", layer.id)),
-                                "Angle",
-                                format!("{:.1}°", rot),
-                                layer.id.clone(),
-                                "rotation".to_string(),
-                                0.25,
-                                1.0,
-                                &self.state,
-                                &panel_entity,
+                            .child(timeline_scrub(TimelineScrubArgs {
+                                id: (SharedString::from(format!("tl_scrub_{}_rotation", layer.id)))
+                                    .into(),
+                                label: "Angle",
+                                val_str: format!("{:.1}°", rot),
+                                layer_id: layer.id.clone(),
+                                value_key: "rotation".to_string(),
+                                drag_factor: 0.25,
+                                wheel_step: 1.0,
+                                state: &self.state,
+                                panel_entity: &panel_entity,
                                 cx,
-                            ));
-                        let rot_lane = timeline_keyframe_lane(
-                            &layer.id,
-                            "transform.rotation",
-                            &rot_times,
-                            (t_start, visible_duration),
+                            }));
+                        let rot_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: "transform.rotation",
+                            keyframe_times: &rot_times,
+                            visible_span: (t_start, visible_duration),
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            &panel_entity,
-                            &self.state,
-                            &self.graph_sel_keys,
-                            self.tl_marquee.clone(),
-                            (self.tl_lane_x, self.tl_lane_w),
+                            panel_entity: &panel_entity,
+                            _state: &self.state,
+                            sel_keys: &self.graph_sel_keys,
+                            tl_marquee: self.tl_marquee.clone(),
+                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
                             cx,
-                        );
+                        });
                         timeline_rows.push(
                             h_flex()
                                 .h(px(24.))
@@ -4723,16 +4775,16 @@ impl Render for TimelinePanel {
                                 h_flex()
                                     .gap_1()
                                     .items_center()
-                                    .child(timeline_stopwatch_nav(
-                                        &self.state,
-                                        &layer.id,
-                                        "opacity",
-                                        op_anim,
-                                        op_has_kf,
-                                        op_prev,
-                                        op_next,
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &self.state,
+                                        layer_id: &layer.id,
+                                        prop_path: "opacity",
+                                        is_animated: op_anim,
+                                        has_kf_at_playhead: op_has_kf,
+                                        has_prev_kf: op_prev,
+                                        has_next_kf: op_next,
                                         cx,
-                                    ))
+                                    }))
                                     .child(
                                         div()
                                             .w(px(80.))
@@ -4740,33 +4792,34 @@ impl Render for TimelinePanel {
                                             .child("Opacity"),
                                     ),
                             )
-                            .child(timeline_scrub(
-                                SharedString::from(format!("tl_scrub_{}_opacity", layer.id)),
-                                "Op",
-                                format!("{:.0}%", op),
-                                layer.id.clone(),
-                                "opacity".to_string(),
-                                0.25,
-                                1.0,
-                                &self.state,
-                                &panel_entity,
+                            .child(timeline_scrub(TimelineScrubArgs {
+                                id: (SharedString::from(format!("tl_scrub_{}_opacity", layer.id)))
+                                    .into(),
+                                label: "Op",
+                                val_str: format!("{:.0}%", op),
+                                layer_id: layer.id.clone(),
+                                value_key: "opacity".to_string(),
+                                drag_factor: 0.25,
+                                wheel_step: 1.0,
+                                state: &self.state,
+                                panel_entity: &panel_entity,
                                 cx,
-                            ));
-                        let op_lane = timeline_keyframe_lane(
-                            &layer.id,
-                            "opacity",
-                            &op_times,
-                            (t_start, visible_duration),
+                            }));
+                        let op_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: "opacity",
+                            keyframe_times: &op_times,
+                            visible_span: (t_start, visible_duration),
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            &panel_entity,
-                            &self.state,
-                            &self.graph_sel_keys,
-                            self.tl_marquee.clone(),
-                            (self.tl_lane_x, self.tl_lane_w),
+                            panel_entity: &panel_entity,
+                            _state: &self.state,
+                            sel_keys: &self.graph_sel_keys,
+                            tl_marquee: self.tl_marquee.clone(),
+                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
                             cx,
-                        );
+                        });
                         timeline_rows.push(
                             h_flex()
                                 .h(px(24.))
@@ -5079,14 +5132,16 @@ impl Render for TimelinePanel {
                                                     .gap_1()
                                                     .items_center()
                                                     .child(timeline_stopwatch_nav(
-                                                        &self.state,
-                                                        &layer.id,
-                                                        &fx_prop_path,
-                                                        is_anim,
-                                                        has_kf,
-                                                        prev_kf,
-                                                        next_kf,
-                                                        cx,
+                                                        TimelineStopwatchNavArgs {
+                                                            state: &self.state,
+                                                            layer_id: &layer.id,
+                                                            prop_path: &fx_prop_path,
+                                                            is_animated: is_anim,
+                                                            has_kf_at_playhead: has_kf,
+                                                            has_prev_kf: prev_kf,
+                                                            has_next_kf: next_kf,
+                                                            cx,
+                                                        },
                                                     ))
                                                     .child(
                                                         div()
@@ -5096,37 +5151,39 @@ impl Render for TimelinePanel {
                                                             .child(p_label),
                                                     ),
                                             )
-                                            .child(timeline_scrub(
-                                                SharedString::from(format!(
+                                            .child(timeline_scrub(TimelineScrubArgs {
+                                                id: (SharedString::from(format!(
                                                     "tl_scrub_{}_{}_{}",
                                                     layer.id, effect.id, p_slug
-                                                )),
-                                                "Val",
-                                                format!("{:.1}", p_val),
-                                                layer.id.clone(),
-                                                fx_key,
-                                                fx_drag,
-                                                p_step,
-                                                &self.state,
-                                                &panel_entity,
+                                                )))
+                                                .into(),
+                                                label: "Val",
+                                                val_str: format!("{:.1}", p_val),
+                                                layer_id: layer.id.clone(),
+                                                value_key: fx_key,
+                                                drag_factor: fx_drag,
+                                                wheel_step: p_step,
+                                                state: &self.state,
+                                                panel_entity: &panel_entity,
                                                 cx,
-                                            ));
+                                            }));
 
-                                        let param_lane = timeline_keyframe_lane(
-                                            &layer.id,
-                                            &fx_prop_path,
-                                            &kf_times,
-                                            (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            &panel_entity,
-                                            &self.state,
-                                            &self.graph_sel_keys,
-                                            self.tl_marquee.clone(),
-                                            (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        );
+                                        let param_lane =
+                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                                layer_id: &layer.id,
+                                                prop_path: &fx_prop_path,
+                                                keyframe_times: &kf_times,
+                                                visible_span: (t_start, visible_duration),
+                                                current_time_secs,
+                                                fps,
+                                                playhead_percent,
+                                                panel_entity: &panel_entity,
+                                                _state: &self.state,
+                                                sel_keys: &self.graph_sel_keys,
+                                                tl_marquee: self.tl_marquee.clone(),
+                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                                cx,
+                                            });
 
                                         timeline_rows.push(
                                             h_flex()
@@ -5193,14 +5250,16 @@ impl Render for TimelinePanel {
                                                     .gap_1()
                                                     .items_center()
                                                     .child(timeline_stopwatch_nav(
-                                                        &self.state,
-                                                        &layer.id,
-                                                        &fx_prop_path,
-                                                        is_anim,
-                                                        has_kf,
-                                                        prev_kf,
-                                                        next_kf,
-                                                        cx,
+                                                        TimelineStopwatchNavArgs {
+                                                            state: &self.state,
+                                                            layer_id: &layer.id,
+                                                            prop_path: &fx_prop_path,
+                                                            is_animated: is_anim,
+                                                            has_kf_at_playhead: has_kf,
+                                                            has_prev_kf: prev_kf,
+                                                            has_next_kf: next_kf,
+                                                            cx,
+                                                        },
                                                     ))
                                                     .child(
                                                         div()
@@ -5211,21 +5270,22 @@ impl Render for TimelinePanel {
                                                     ),
                                             );
 
-                                        let swatch_lane = timeline_keyframe_lane(
-                                            &layer.id,
-                                            &fx_prop_path,
-                                            &kf_times,
-                                            (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            &panel_entity,
-                                            &self.state,
-                                            &self.graph_sel_keys,
-                                            self.tl_marquee.clone(),
-                                            (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        );
+                                        let swatch_lane =
+                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                                layer_id: &layer.id,
+                                                prop_path: &fx_prop_path,
+                                                keyframe_times: &kf_times,
+                                                visible_span: (t_start, visible_duration),
+                                                current_time_secs,
+                                                fps,
+                                                playhead_percent,
+                                                panel_entity: &panel_entity,
+                                                _state: &self.state,
+                                                sel_keys: &self.graph_sel_keys,
+                                                tl_marquee: self.tl_marquee.clone(),
+                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                                cx,
+                                            });
 
                                         timeline_rows.push(
                                             h_flex()
@@ -5625,14 +5685,16 @@ impl Render for TimelinePanel {
                                                 .gap_1()
                                                 .items_center()
                                                 .child(timeline_stopwatch_nav(
-                                                    &self.state,
-                                                    &layer.id,
-                                                    &path_prop_path,
-                                                    is_path_anim,
-                                                    path_has_kf,
-                                                    path_prev,
-                                                    path_next,
-                                                    cx,
+                                                    TimelineStopwatchNavArgs {
+                                                        state: &self.state,
+                                                        layer_id: &layer.id,
+                                                        prop_path: &path_prop_path,
+                                                        is_animated: is_path_anim,
+                                                        has_kf_at_playhead: path_has_kf,
+                                                        has_prev_kf: path_prev,
+                                                        has_next_kf: path_next,
+                                                        cx,
+                                                    },
                                                 ))
                                                 .child(
                                                     div()
@@ -5656,21 +5718,22 @@ impl Render for TimelinePanel {
                                                 )),
                                         );
 
-                                    let path_lane = timeline_keyframe_lane(
-                                        &layer.id,
-                                        &path_prop_path,
-                                        &path_kf_times,
-                                        (t_start, visible_duration),
-                                        current_time_secs,
-                                        fps,
-                                        playhead_percent,
-                                        &panel_entity,
-                                        &self.state,
-                                        &self.graph_sel_keys,
-                                        self.tl_marquee.clone(),
-                                        (self.tl_lane_x, self.tl_lane_w),
-                                        cx,
-                                    );
+                                    let path_lane =
+                                        timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                            layer_id: &layer.id,
+                                            prop_path: &path_prop_path,
+                                            keyframe_times: &path_kf_times,
+                                            visible_span: (t_start, visible_duration),
+                                            current_time_secs,
+                                            fps,
+                                            playhead_percent,
+                                            panel_entity: &panel_entity,
+                                            _state: &self.state,
+                                            sel_keys: &self.graph_sel_keys,
+                                            tl_marquee: self.tl_marquee.clone(),
+                                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                            cx,
+                                        });
 
                                     timeline_rows.push(
                                         h_flex()
@@ -5719,14 +5782,16 @@ impl Render for TimelinePanel {
                                                     .gap_1()
                                                     .items_center()
                                                     .child(timeline_stopwatch_nav(
-                                                        &self.state,
-                                                        &layer.id,
-                                                        &f_prop_path,
-                                                        f_anim,
-                                                        f_has_kf,
-                                                        f_prev,
-                                                        f_next,
-                                                        cx,
+                                                        TimelineStopwatchNavArgs {
+                                                            state: &self.state,
+                                                            layer_id: &layer.id,
+                                                            prop_path: &f_prop_path,
+                                                            is_animated: f_anim,
+                                                            has_kf_at_playhead: f_has_kf,
+                                                            has_prev_kf: f_prev,
+                                                            has_next_kf: f_next,
+                                                            cx,
+                                                        },
                                                     ))
                                                     .child(
                                                         div()
@@ -5735,36 +5800,38 @@ impl Render for TimelinePanel {
                                                             .child("Mask Feather"),
                                                     ),
                                             )
-                                            .child(timeline_scrub(
-                                                SharedString::from(format!(
+                                            .child(timeline_scrub(TimelineScrubArgs {
+                                                id: (SharedString::from(format!(
                                                     "tl_scrub_{}_{}_feather",
                                                     layer.id, mask.id
-                                                )),
-                                                "px",
-                                                format!("{:.1}", feather_val),
-                                                layer.id.clone(),
-                                                f_key,
-                                                0.5,
-                                                1.0,
-                                                &self.state,
-                                                &panel_entity,
+                                                )))
+                                                .into(),
+                                                label: "px",
+                                                val_str: format!("{:.1}", feather_val),
+                                                layer_id: layer.id.clone(),
+                                                value_key: f_key,
+                                                drag_factor: 0.5,
+                                                wheel_step: 1.0,
+                                                state: &self.state,
+                                                panel_entity: &panel_entity,
                                                 cx,
-                                            ));
-                                        let feather_lane = timeline_keyframe_lane(
-                                            &layer.id,
-                                            &f_prop_path,
-                                            &f_kf_times,
-                                            (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            &panel_entity,
-                                            &self.state,
-                                            &self.graph_sel_keys,
-                                            self.tl_marquee.clone(),
-                                            (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        );
+                                            }));
+                                        let feather_lane =
+                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                                layer_id: &layer.id,
+                                                prop_path: &f_prop_path,
+                                                keyframe_times: &f_kf_times,
+                                                visible_span: (t_start, visible_duration),
+                                                current_time_secs,
+                                                fps,
+                                                playhead_percent,
+                                                panel_entity: &panel_entity,
+                                                _state: &self.state,
+                                                sel_keys: &self.graph_sel_keys,
+                                                tl_marquee: self.tl_marquee.clone(),
+                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                                cx,
+                                            });
 
                                         timeline_rows.push(
                                             h_flex()
@@ -5810,14 +5877,16 @@ impl Render for TimelinePanel {
                                                     .gap_1()
                                                     .items_center()
                                                     .child(timeline_stopwatch_nav(
-                                                        &self.state,
-                                                        &layer.id,
-                                                        &o_prop_path,
-                                                        o_anim,
-                                                        o_has_kf,
-                                                        o_prev,
-                                                        o_next,
-                                                        cx,
+                                                        TimelineStopwatchNavArgs {
+                                                            state: &self.state,
+                                                            layer_id: &layer.id,
+                                                            prop_path: &o_prop_path,
+                                                            is_animated: o_anim,
+                                                            has_kf_at_playhead: o_has_kf,
+                                                            has_prev_kf: o_prev,
+                                                            has_next_kf: o_next,
+                                                            cx,
+                                                        },
                                                     ))
                                                     .child(
                                                         div()
@@ -5826,36 +5895,38 @@ impl Render for TimelinePanel {
                                                             .child("Mask Opacity"),
                                                     ),
                                             )
-                                            .child(timeline_scrub(
-                                                SharedString::from(format!(
+                                            .child(timeline_scrub(TimelineScrubArgs {
+                                                id: (SharedString::from(format!(
                                                     "tl_scrub_{}_{}_opacity",
                                                     layer.id, mask.id
-                                                )),
-                                                "%",
-                                                format!("{:.0}%", opacity_val),
-                                                layer.id.clone(),
-                                                o_key,
-                                                0.5,
-                                                1.0,
-                                                &self.state,
-                                                &panel_entity,
+                                                )))
+                                                .into(),
+                                                label: "%",
+                                                val_str: format!("{:.0}%", opacity_val),
+                                                layer_id: layer.id.clone(),
+                                                value_key: o_key,
+                                                drag_factor: 0.5,
+                                                wheel_step: 1.0,
+                                                state: &self.state,
+                                                panel_entity: &panel_entity,
                                                 cx,
-                                            ));
-                                        let opacity_lane = timeline_keyframe_lane(
-                                            &layer.id,
-                                            &o_prop_path,
-                                            &o_kf_times,
-                                            (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            &panel_entity,
-                                            &self.state,
-                                            &self.graph_sel_keys,
-                                            self.tl_marquee.clone(),
-                                            (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        );
+                                            }));
+                                        let opacity_lane =
+                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                                layer_id: &layer.id,
+                                                prop_path: &o_prop_path,
+                                                keyframe_times: &o_kf_times,
+                                                visible_span: (t_start, visible_duration),
+                                                current_time_secs,
+                                                fps,
+                                                playhead_percent,
+                                                panel_entity: &panel_entity,
+                                                _state: &self.state,
+                                                sel_keys: &self.graph_sel_keys,
+                                                tl_marquee: self.tl_marquee.clone(),
+                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                                cx,
+                                            });
 
                                         timeline_rows.push(
                                             h_flex()
@@ -5903,14 +5974,16 @@ impl Render for TimelinePanel {
                                                     .gap_1()
                                                     .items_center()
                                                     .child(timeline_stopwatch_nav(
-                                                        &self.state,
-                                                        &layer.id,
-                                                        &e_prop_path,
-                                                        e_anim,
-                                                        e_has_kf,
-                                                        e_prev,
-                                                        e_next,
-                                                        cx,
+                                                        TimelineStopwatchNavArgs {
+                                                            state: &self.state,
+                                                            layer_id: &layer.id,
+                                                            prop_path: &e_prop_path,
+                                                            is_animated: e_anim,
+                                                            has_kf_at_playhead: e_has_kf,
+                                                            has_prev_kf: e_prev,
+                                                            has_next_kf: e_next,
+                                                            cx,
+                                                        },
                                                     ))
                                                     .child(
                                                         div()
@@ -5919,36 +5992,38 @@ impl Render for TimelinePanel {
                                                             .child("Mask Expansion"),
                                                     ),
                                             )
-                                            .child(timeline_scrub(
-                                                SharedString::from(format!(
+                                            .child(timeline_scrub(TimelineScrubArgs {
+                                                id: (SharedString::from(format!(
                                                     "tl_scrub_{}_{}_expansion",
                                                     layer.id, mask.id
-                                                )),
-                                                "px",
-                                                format!("{:.1}", exp_val),
-                                                layer.id.clone(),
-                                                e_key,
-                                                0.5,
-                                                1.0,
-                                                &self.state,
-                                                &panel_entity,
+                                                )))
+                                                .into(),
+                                                label: "px",
+                                                val_str: format!("{:.1}", exp_val),
+                                                layer_id: layer.id.clone(),
+                                                value_key: e_key,
+                                                drag_factor: 0.5,
+                                                wheel_step: 1.0,
+                                                state: &self.state,
+                                                panel_entity: &panel_entity,
                                                 cx,
-                                            ));
-                                        let exp_lane = timeline_keyframe_lane(
-                                            &layer.id,
-                                            &e_prop_path,
-                                            &e_kf_times,
-                                            (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            &panel_entity,
-                                            &self.state,
-                                            &self.graph_sel_keys,
-                                            self.tl_marquee.clone(),
-                                            (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        );
+                                            }));
+                                        let exp_lane =
+                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                                layer_id: &layer.id,
+                                                prop_path: &e_prop_path,
+                                                keyframe_times: &e_kf_times,
+                                                visible_span: (t_start, visible_duration),
+                                                current_time_secs,
+                                                fps,
+                                                playhead_percent,
+                                                panel_entity: &panel_entity,
+                                                _state: &self.state,
+                                                sel_keys: &self.graph_sel_keys,
+                                                tl_marquee: self.tl_marquee.clone(),
+                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
+                                                cx,
+                                            });
 
                                         timeline_rows.push(
                                             h_flex()

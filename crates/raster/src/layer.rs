@@ -89,14 +89,14 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
         } = &inst.effect_type
         {
             return raster_instanced(RasterInstancedArgs {
-                layer: layer,
+                layer,
                 count: *count,
                 spread: *spread,
                 offset: *offset,
                 follow: *follow,
                 scale: *scale,
-                base_w: base_w,
-                base_h: base_h,
+                base_w,
+                base_h,
             });
         }
     }
@@ -236,12 +236,12 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathGradientArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
-                                        gradient: gradient,
+                                        nib,
+                                        gradient,
                                         origin: Vec2::ZERO,
                                         frame_size: (sw, sh),
-                                        style: style,
-                                        mask: mask,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -271,11 +271,11 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
+                                        nib,
                                         col: Px::from_color(sc),
                                         origin: Vec2::ZERO,
-                                        style: style,
-                                        mask: mask,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -367,12 +367,12 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathGradientArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
-                                        gradient: gradient,
+                                        nib,
+                                        gradient,
                                         origin: Vec2::ZERO,
                                         frame_size: (sw, sh),
-                                        style: style,
-                                        mask: mask,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -401,11 +401,11 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
+                                        nib,
                                         col: Px::from_color(sc),
                                         origin: Vec2::ZERO,
-                                        style: style,
-                                        mask: mask,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -482,12 +482,12 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathGradientArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
-                                        gradient: gradient,
-                                        origin: origin,
+                                        nib,
+                                        gradient,
+                                        origin,
                                         frame_size: (fw, fh),
-                                        style: style,
-                                        mask: mask,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -512,11 +512,11 @@ pub fn raster_content(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Optio
                                     &mut buf,
                                     StrokePathArgs {
                                         path_data: &shaped_svg,
-                                        nib: nib,
+                                        nib,
                                         col: Px::from_color(sc),
-                                        origin: origin,
-                                        style: style,
-                                        mask: mask,
+                                        origin,
+                                        style,
+                                        mask,
                                         profile: width_profile,
                                     },
                                 );
@@ -875,14 +875,14 @@ pub fn layer_cache_key(
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
                 shape_stroke_hash(ShapeStrokeHashArgs {
-                    stroke: stroke,
-                    stroke_width: stroke_width,
-                    stroke_position: stroke_position,
-                    line_cap: line_cap,
-                    line_join: line_join,
-                    dash: dash,
-                    dash_gap: dash_gap,
-                    dash_offset: dash_offset,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
                     profile: width_profile,
                     h: &mut h,
                 });
@@ -909,14 +909,14 @@ pub fn layer_cache_key(
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
                 shape_stroke_hash(ShapeStrokeHashArgs {
-                    stroke: stroke,
-                    stroke_width: stroke_width,
-                    stroke_position: stroke_position,
-                    line_cap: line_cap,
-                    line_join: line_join,
-                    dash: dash,
-                    dash_gap: dash_gap,
-                    dash_offset: dash_offset,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
                     profile: width_profile,
                     h: &mut h,
                 });
@@ -941,14 +941,14 @@ pub fn layer_cache_key(
                 color_hash(&fill.value, &mut h);
                 gradient_hash(fill_gradient, &mut h);
                 shape_stroke_hash(ShapeStrokeHashArgs {
-                    stroke: stroke,
-                    stroke_width: stroke_width,
-                    stroke_position: stroke_position,
-                    line_cap: line_cap,
-                    line_join: line_join,
-                    dash: dash,
-                    dash_gap: dash_gap,
-                    dash_offset: dash_offset,
+                    stroke,
+                    stroke_width,
+                    stroke_position,
+                    line_cap,
+                    line_join,
+                    dash,
+                    dash_gap,
+                    dash_offset,
                     profile: width_profile,
                     h: &mut h,
                 });
@@ -3021,8 +3021,8 @@ mod tests {
         // And the raster actually holds ink (not an empty/clipped buffer).
         let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
             layer: &layer,
-            base_w: base_w,
-            base_h: base_h,
+            base_w,
+            base_h,
             out_w: base_w.ceil() as u32,
             out_h: base_h.ceil() as u32,
             comp_w: 1920.0,
@@ -3494,8 +3494,8 @@ mod tests {
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
             layer: &layer,
-            base_w: base_w,
-            base_h: base_h,
+            base_w,
+            base_h,
             out_w: 64,
             out_h: 64,
             comp_w: 1920.0,
@@ -3565,8 +3565,8 @@ mod tests {
         );
         let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
             layer: &layer,
-            base_w: base_w,
-            base_h: base_h,
+            base_w,
+            base_h,
             out_w: 76,
             out_h: 76,
             comp_w: 1920.0,
@@ -3636,8 +3636,8 @@ mod tests {
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
             layer: &layer,
-            base_w: base_w,
-            base_h: base_h,
+            base_w,
+            base_h,
             out_w: 64,
             out_h: 64,
             comp_w: 1920.0,
@@ -3836,8 +3836,8 @@ mod tests {
             let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
             let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
                 layer: &layer,
-                base_w: base_w,
-                base_h: base_h,
+                base_w,
+                base_h,
                 out_w: 64,
                 out_h: 64,
                 comp_w: 1920.0,
@@ -3957,8 +3957,8 @@ mod tests {
         let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
         let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
             layer: &layer,
-            base_w: base_w,
-            base_h: base_h,
+            base_w,
+            base_h,
             out_w: 64,
             out_h: 32,
             comp_w: 1920.0,

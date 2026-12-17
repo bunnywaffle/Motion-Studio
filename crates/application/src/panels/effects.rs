@@ -153,17 +153,28 @@ fn effect_gpu_accelerated(plugin_id: &str) -> bool {
 }
 
 // Row needs both entity handles for its apply + highlight click handler.
-#[allow(clippy::too_many_arguments)]
-fn effect_item_row(
-    id_str: &str,
-    title: &str,
+struct EffectItemRowArgs<'a> {
+    id_str: &'a str,
+    title: &'a str,
     effect_type: EffectType,
-    state: &Option<Entity<EditorState>>,
-    panel: &Entity<EffectsPanel>,
-    plugin_id: &str,
+    state: &'a Option<Entity<EditorState>>,
+    panel: &'a Entity<EffectsPanel>,
+    plugin_id: &'a str,
     selected: bool,
-    cx: &App,
-) -> impl IntoElement {
+    cx: &'a App,
+}
+
+fn effect_item_row(args: EffectItemRowArgs<'_>) -> impl IntoElement {
+    let EffectItemRowArgs {
+        id_str,
+        title,
+        effect_type,
+        state,
+        panel,
+        plugin_id,
+        selected,
+        cx,
+    } = args;
     let mut row = h_flex()
         .id(SharedString::from(format!("effect_item_{id_str}")))
         .test_support()
@@ -622,16 +633,16 @@ impl Render for EffectsPanel {
             if open {
                 for (desc, template) in visible {
                     let slug = desc.id.rsplit('.').next().unwrap_or(desc.id);
-                    cats = cats.child(effect_item_row(
-                        slug,
-                        desc.label,
-                        template,
-                        &self.state,
-                        &panel,
-                        desc.id,
-                        last_applied.as_deref() == Some(desc.id),
+                    cats = cats.child(effect_item_row(EffectItemRowArgs {
+                        id_str: slug,
+                        title: desc.label,
+                        effect_type: template,
+                        state: &self.state,
+                        panel: &panel,
+                        plugin_id: desc.id,
+                        selected: last_applied.as_deref() == Some(desc.id),
                         cx,
-                    ));
+                    }));
                 }
             }
         }

@@ -1174,8 +1174,8 @@ fn test_shape_stroke_ui_drives_model(cx: &mut TestAppContext) {
         let (buf, _avg, _empty) =
             crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
                 layer: &layer,
-                base_w: base_w,
-                base_h: base_h,
+                base_w,
+                base_h,
                 out_w: 64,
                 out_h: 64,
                 comp_w: 1920.0,
@@ -1238,8 +1238,8 @@ fn test_shape_stroke_ui_drives_model(cx: &mut TestAppContext) {
         let (buf, _avg, _empty) =
             crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
                 layer: &layer,
-                base_w: base_w,
-                base_h: base_h,
+                base_w,
+                base_h,
                 out_w: 128,
                 out_h: 128,
                 comp_w: 1920.0,

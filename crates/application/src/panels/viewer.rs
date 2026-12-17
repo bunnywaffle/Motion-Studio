@@ -1057,19 +1057,19 @@ impl Render for CompositionViewerPanel {
 
                             let (buf, avg, empty) =
                                 crate::raster::rasterize_layer(crate::raster::RasterizeLayerArgs {
-                                    layer: layer,
-                                    base_w: base_w,
-                                    base_h: base_h,
+                                    layer,
+                                    base_w,
+                                    base_h,
                                     out_w: rw,
                                     out_h: rh,
-                                    comp_w: comp_w,
-                                    comp_h: comp_h,
+                                    comp_w,
+                                    comp_h,
                                     backdrop: sampled_backdrop,
                                     backdrop_buf: backdrop_buf.as_ref(),
-                                    time_s: time_s,
+                                    time_s,
                                     frame: current_frame,
                                     playing: fast_gesture,
-                                    duration_s: duration_s,
+                                    duration_s,
                                     assets: &self.asset_cache,
                                     stack: eval_stack.as_ref(),
                                 });

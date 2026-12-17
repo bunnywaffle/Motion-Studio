@@ -88,16 +88,16 @@ pub(crate) fn widget_scalar(args: WidgetScalarArgs<'_>) -> AnyElement {
             format!("sl:{eff_id}:{field}"),
         ),
     };
-    let field_el = panels::scrub_field(
-        id,
-        key,
-        display,
-        None,
-        None,
+    let field_el = panels::scrub_field(crate::panels::properties::ScrubFieldArgs {
+        id: (id).into(),
+        prop_key: key,
+        label: display,
+        _minus_id: None,
+        _plus_id: None,
         state,
-        panel,
+        panel_entity: panel,
         cx,
-        move |cx| {
+        _on_minus: Box::new(move |cx| {
             let (id_m, field_m) = (id_m.clone(), field_m.clone());
             s_m.update(cx, |s, cx| {
                 match commit {
@@ -110,8 +110,8 @@ pub(crate) fn widget_scalar(args: WidgetScalarArgs<'_>) -> AnyElement {
                 }
                 cx.notify();
             })
-        },
-        move |cx| {
+        }),
+        _on_plus: Box::new(move |cx| {
             let (id_p, field_p) = (id_p.clone(), field_p.clone());
             s_p.update(cx, |s, cx| {
                 match commit {
@@ -124,8 +124,8 @@ pub(crate) fn widget_scalar(args: WidgetScalarArgs<'_>) -> AnyElement {
                 }
                 cx.notify();
             })
-        },
-    );
+        }),
+    });
     let right_controls = match commit {
         ScalarCommit::Effect => h_flex()
             .gap_1p5()
@@ -338,16 +338,19 @@ pub(crate) fn widget_vec(args: WidgetVecArgs<'_>) -> AnyElement {
                         .child(format!("  {tag}")),
                 )
                 .child(panels::scrub_field(
-                    SharedString::from(format!("shader_param_{eff_id}_{field}_{i}")),
-                    key,
-                    format!("{v:.3}"),
-                    None,
-                    None,
-                    state,
-                    panel,
-                    cx,
-                    move |_| {},
-                    move |_| {},
+                    crate::panels::properties::ScrubFieldArgs {
+                        id: (SharedString::from(format!("shader_param_{eff_id}_{field}_{i}")))
+                            .into(),
+                        prop_key: key,
+                        label: format!("{v:.3}"),
+                        _minus_id: None,
+                        _plus_id: None,
+                        state,
+                        panel_entity: panel,
+                        cx,
+                        _on_minus: Box::new(move |_| {}),
+                        _on_plus: Box::new(move |_| {}),
+                    },
                 )),
         );
     }
@@ -791,17 +794,17 @@ pub(crate) fn widget_gradient(args: WidgetGradientArgs<'_>) -> AnyElement {
     };
     let stop_color = stops.get(sel).map(|s| s.color).unwrap_or(Color::WHITE);
     let stop_editor: AnyElement = match field {
-        Some(f) => panels::fx_swatch_row(
+        Some(f) => panels::fx_swatch_row(crate::panels::properties::FxSwatchRowArgs {
             state,
             layer_id,
             eff_id,
-            f,
-            "Stop",
-            stop_color,
-            wheels.get(&(eff_id.to_string(), f.to_string())),
+            field: f,
+            label: "Stop",
+            current: stop_color,
+            wheel: wheels.get(&(eff_id.to_string(), f.to_string())),
             panel,
             cx,
-        ),
+        }),
         None => div().into_any_element(),
     };
     gradient_editor(
@@ -1216,19 +1219,19 @@ pub(crate) fn widget_for_decl(args: WidgetForDeclArgs<'_>) -> AnyElement {
         | WidgetKind::Percentage
         | WidgetKind::Angle => match decl.value {
             PropValue::Float { value, animated } => widget_scalar(WidgetScalarArgs {
-                state: state,
-                panel: panel,
-                layer_id: layer_id,
-                eff_id: eff_id,
+                state,
+                panel,
+                layer_id,
+                eff_id,
                 field: &decl.field,
                 label: &decl.label,
                 display: decl.meta.display(value),
                 step: decl.meta.step,
                 mult100: decl.meta.mult100,
-                animated: animated,
+                animated,
                 commit: ScalarCommit::Effect,
                 id_prefix: "",
-                cx: cx,
+                cx,
             }),
             _ => div().into_any_element(),
         },
@@ -1245,15 +1248,17 @@ pub(crate) fn widget_for_decl(args: WidgetForDeclArgs<'_>) -> AnyElement {
                     cx,
                 ))
                 .child(panels::fx_swatch_row(
-                    state,
-                    layer_id,
-                    eff_id,
-                    &decl.field,
-                    &decl.label,
-                    c,
-                    wheels.get(&(eff_id.to_string(), decl.field.clone())),
-                    panel,
-                    cx,
+                    crate::panels::properties::FxSwatchRowArgs {
+                        state,
+                        layer_id,
+                        eff_id,
+                        field: &decl.field,
+                        label: &decl.label,
+                        current: c,
+                        wheel: wheels.get(&(eff_id.to_string(), decl.field.clone())),
+                        panel,
+                        cx,
+                    },
                 ))
                 .into_any_element(),
             _ => div().into_any_element(),

@@ -582,8 +582,8 @@ impl ComputeBoxPipeline {
                 DispatchArgs {
                     from: src,
                     to: intermediate,
-                    workgroups_x: workgroups_x,
-                    workgroups_y: workgroups_y,
+                    workgroups_x,
+                    workgroups_y,
                 },
             );
         }
@@ -599,8 +599,8 @@ impl ComputeBoxPipeline {
                 DispatchArgs {
                     from: intermediate,
                     to: dst,
-                    workgroups_x: workgroups_x,
-                    workgroups_y: workgroups_y,
+                    workgroups_x,
+                    workgroups_y,
                 },
             );
         }

@@ -774,8 +774,8 @@ pub fn apply_displacement(buf: &mut FloatBuf, max_horizontal: f32, max_vertical:
     apply_displacement_full(
         buf,
         DisplacementArgs {
-            max_horizontal: max_horizontal,
-            max_vertical: max_vertical,
+            max_horizontal,
+            max_vertical,
             source_mode: 0.0,
             channel_h: 4.0,
             channel_v: 4.0,

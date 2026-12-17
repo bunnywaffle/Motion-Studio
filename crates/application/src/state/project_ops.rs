@@ -736,10 +736,10 @@ impl EditorState {
             bg: comp.background_color,
             out_w: comp_w,
             out_h: comp_h,
-            time_s: time_s,
+            time_s,
             frame: current_frame,
             playing: false,
-            duration_s: duration_s,
+            duration_s,
             assets: &mut assets,
         });
 

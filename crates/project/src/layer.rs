@@ -976,8 +976,8 @@ impl Layer {
             id,
             name,
             LayerSource::Text {
-                text: Property::new("Source Text", text.into()),
-                font_family: font_family.into(),
+                text: Property::new("Source Text", text),
+                font_family,
                 font_size: Property::new("Font Size", font_size),
                 fill_color: Property::new("Fill Color", fill_color),
                 fill_gradient: None,

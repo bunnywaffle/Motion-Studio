@@ -550,19 +550,19 @@ pub(crate) fn render_color_editor(
 
     // --- sliders: H + A always visible; RGB bars live in the RGB tab ---
     let hue_bar = slider_row(SliderRowArgs {
-        editor: editor,
-        id: id,
+        editor,
+        id,
         ctl: DragCtl::Hue,
         label: "H",
         track: hue_track(),
         t: h / 360.0,
         readout: &format!("{h:.0}°"),
-        panel: panel,
-        cx: cx,
+        panel,
+        cx,
     });
     let alpha_bar = slider_row(SliderRowArgs {
-        editor: editor,
-        id: id,
+        editor,
+        id,
         ctl: DragCtl::Alpha,
         label: "A",
         track: div()
@@ -592,8 +592,8 @@ pub(crate) fn render_color_editor(
             .into_any_element(),
         t: current.a,
         readout: &format!("{:.0}%", current.a * 100.0),
-        panel: panel,
-        cx: cx,
+        panel,
+        cx,
     });
 
     // --- numeric section per format tab ---

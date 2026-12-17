@@ -754,23 +754,32 @@ impl PropertiesPanel {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn scrub_field<FMinus, FPlus>(
-    id: impl Into<ElementId>,
-    prop_key: String,
-    label: String,
-    _minus_id: Option<ElementId>,
-    _plus_id: Option<ElementId>,
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    cx: &App,
-    _on_minus: FMinus,
-    _on_plus: FPlus,
-) -> Div
-where
-    FMinus: Fn(&mut App) + 'static,
-    FPlus: Fn(&mut App) + 'static,
-{
+pub(crate) struct ScrubFieldArgs<'a> {
+    pub id: ElementId,
+    pub prop_key: String,
+    pub label: String,
+    pub _minus_id: Option<ElementId>,
+    pub _plus_id: Option<ElementId>,
+    pub state: &'a Entity<EditorState>,
+    pub panel_entity: &'a Entity<PropertiesPanel>,
+    pub cx: &'a App,
+    pub _on_minus: Box<dyn Fn(&mut App) + 'static>,
+    pub _on_plus: Box<dyn Fn(&mut App) + 'static>,
+}
+
+pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
+    let ScrubFieldArgs {
+        id,
+        prop_key,
+        label,
+        _minus_id,
+        _plus_id,
+        state,
+        panel_entity,
+        cx,
+        _on_minus,
+        _on_plus,
+    } = args;
     let panel_down = panel_entity.clone();
     let panel_rclick = panel_entity.clone();
     let state_scroll = state.clone();
@@ -783,7 +792,7 @@ where
     // After Effects-style keyboard entry: when this field is the open edit
     // target, render the live single-line editor instead of the value label.
     // (Drag-scrub and mouse-wheel still work on the label.)
-    let edit_id = id.into();
+    let edit_id = id;
     // Every scrub-keyed alias folds to the canonical dialect the graph,
     // link and base-value stores speak (one funnel, no per-site match).
     let canonical_path = crate::state::EditorState::canonical_modifier_path(prop_key.as_str());
@@ -1054,21 +1063,28 @@ where
 }
 
 /// After Effects-style blue numeric scrubbable value label with drag-scrubbing, scroll-wheel nudging, and click-to-type.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn ae_blue_scrub_field<FMinus, FPlus>(
-    id: impl Into<ElementId>,
-    prop_key: String,
-    label: String,
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    cx: &App,
-    _on_minus: FMinus,
-    _on_plus: FPlus,
-) -> Div
-where
-    FMinus: Fn(&mut App) + 'static,
-    FPlus: Fn(&mut App) + 'static,
-{
+pub(crate) struct AeBlueScrubFieldArgs<'a> {
+    pub id: ElementId,
+    pub prop_key: String,
+    pub label: String,
+    pub state: &'a Entity<EditorState>,
+    pub panel_entity: &'a Entity<PropertiesPanel>,
+    pub cx: &'a App,
+    pub _on_minus: Box<dyn Fn(&mut App) + 'static>,
+    pub _on_plus: Box<dyn Fn(&mut App) + 'static>,
+}
+
+pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
+    let AeBlueScrubFieldArgs {
+        id,
+        prop_key,
+        label,
+        state,
+        panel_entity,
+        cx,
+        _on_minus,
+        _on_plus,
+    } = args;
     let panel_down = panel_entity.clone();
     let panel_rclick = panel_entity.clone();
     let state_scroll = state.clone();
@@ -1078,7 +1094,7 @@ where
     let prop_for_edit = prop_key.clone();
     let prop_for_rclick = prop_key.clone();
 
-    let edit_id = id.into();
+    let edit_id = id;
     let canonical_path =
         crate::state::EditorState::canonical_modifier_path(prop_for_rclick.as_str());
     let sel_lid_opt = state.read(cx).selected_layer_id.clone();
@@ -1399,17 +1415,28 @@ where
 }
 
 /// Three-mode color picker dialog / popover: None, Color, Gradient.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn render_three_mode_color_picker(
-    key: &str,
-    current_color: Color,
-    panel_self: &PropertiesPanel,
-    panel_entity: &Entity<PropertiesPanel>,
-    state: &Entity<EditorState>,
-    fill_editor: &Entity<InspectorColorPicker>,
-    grad_editor: &Entity<InspectorColorPicker>,
-    cx: &App,
-) -> Div {
+pub(crate) struct RenderThreeModeColorPickerArgs<'a> {
+    pub key: &'a str,
+    pub current_color: Color,
+    pub panel_self: &'a PropertiesPanel,
+    pub panel_entity: &'a Entity<PropertiesPanel>,
+    pub state: &'a Entity<EditorState>,
+    pub fill_editor: &'a Entity<InspectorColorPicker>,
+    pub grad_editor: &'a Entity<InspectorColorPicker>,
+    pub cx: &'a App,
+}
+
+pub(crate) fn render_three_mode_color_picker(args: RenderThreeModeColorPickerArgs<'_>) -> Div {
+    let RenderThreeModeColorPickerArgs {
+        key,
+        current_color,
+        panel_self,
+        panel_entity,
+        state,
+        fill_editor,
+        grad_editor,
+        cx,
+    } = args;
     // Explicit mode wins; otherwise infer from the committed model
     // (a stored gradient means gradient mode even after undo/switch).
     let mode = panel_self
@@ -1778,14 +1805,14 @@ pub(crate) fn render_three_mode_color_picker(
                         .child(angle_row)
                         .child(crate::widgets::fill_gradient_editor(
                             crate::widgets::FillGradientEditorArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &lid,
-                                key: key,
+                                key,
                                 gradient: &gradient,
-                                sel: sel,
+                                sel,
                                 stop_color_editor: wheel.into_any_element(),
-                                cx: cx,
+                                cx,
                             },
                         ))
                         .into_any_element()
@@ -2701,18 +2728,30 @@ pub(crate) fn fx_color_modify_pill(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn fx_swatch_row(
-    state: &Entity<EditorState>,
-    layer_id: &str,
-    eff_id: &str,
-    field: &str,
-    label: &str,
-    current: Color,
-    wheel: Option<&Entity<InspectorColorPicker>>,
-    panel: &Entity<PropertiesPanel>,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct FxSwatchRowArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub layer_id: &'a str,
+    pub eff_id: &'a str,
+    pub field: &'a str,
+    pub label: &'a str,
+    pub current: Color,
+    pub wheel: Option<&'a Entity<InspectorColorPicker>>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub cx: &'a App,
+}
+
+pub(crate) fn fx_swatch_row(args: FxSwatchRowArgs<'_>) -> AnyElement {
+    let FxSwatchRowArgs {
+        state,
+        layer_id,
+        eff_id,
+        field,
+        label,
+        current,
+        wheel,
+        panel,
+        cx,
+    } = args;
     let cur_hex = format!(
         "#{:02X}{:02X}{:02X}",
         (current.r * 255.0).round() as u8,
@@ -3334,18 +3373,30 @@ where
 /// Shared Fill row (three-mode None/Color/Gradient picker + stopwatch)
 /// for the Rectangle / Ellipse / Path shape inspectors. Returns
 /// `[fill_row, dialog?]` for `.children()`.
-#[allow(clippy::too_many_arguments)]
-fn shape_fill_row(
-    fill: &project::Property<project::Color>,
-    layer_id: &str,
+struct ShapeFillRowArgs<'a> {
+    fill: &'a project::Property<project::Color>,
+    layer_id: &'a str,
     swatch_id: &'static str,
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    panel: &PropertiesPanel,
+    state: &'a Entity<EditorState>,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    panel: &'a PropertiesPanel,
     fill_editor: Entity<InspectorColorPicker>,
-    grad_editor: &Entity<InspectorColorPicker>,
-    cx: &App,
-) -> Vec<AnyElement> {
+    grad_editor: &'a Entity<InspectorColorPicker>,
+    cx: &'a App,
+}
+
+fn shape_fill_row(args: ShapeFillRowArgs<'_>) -> Vec<AnyElement> {
+    let ShapeFillRowArgs {
+        fill,
+        layer_id,
+        swatch_id,
+        state,
+        panel_entity,
+        panel,
+        fill_editor,
+        grad_editor,
+        cx,
+    } = args;
     let fill_col = fill.value;
     let lid_fill = layer_id.to_string();
     let shape_hex = format!(
@@ -3432,16 +3483,16 @@ fn shape_fill_row(
     let mut rows = vec![row];
     if is_shape_active {
         rows.push(
-            render_three_mode_color_picker(
-                "shape_fill",
-                fill_col,
-                panel,
+            render_three_mode_color_picker(RenderThreeModeColorPickerArgs {
+                key: "shape_fill",
+                current_color: fill_col,
+                panel_self: panel,
                 panel_entity,
                 state,
-                &fill_editor,
+                fill_editor: &fill_editor,
                 grad_editor,
                 cx,
-            )
+            })
             .into_any_element(),
         );
     }
@@ -3579,18 +3630,18 @@ fn shape_stroke_rows(
                         .child("Stroke Width"),
                 ),
         )
-        .child(scrub_field(
-            SharedString::from("shape_stroke_w_field"),
-            "shape_stroke_width".to_string(),
-            format!("{sw:.1}px"),
-            None,
-            None,
+        .child(scrub_field(ScrubFieldArgs {
+            id: (SharedString::from("shape_stroke_w_field")).into(),
+            prop_key: "shape_stroke_width".to_string(),
+            label: format!("{sw:.1}px"),
+            _minus_id: None,
+            _plus_id: None,
             state,
             panel_entity,
             cx,
-            move |_| {},
-            move |_| {},
-        ))
+            _on_minus: Box::new(move |_| {}),
+            _on_plus: Box::new(move |_| {}),
+        }))
         .into_any_element();
     let mut rows = vec![stroke_row];
     if open {
@@ -3608,17 +3659,28 @@ fn shape_stroke_rows(
 
 /// Cycle pill for a shape stroke enum (Stroke Ends / Stroke Joints):
 /// shows the current value, click advances to the next option.
-#[allow(clippy::too_many_arguments)]
-fn shape_enum_pill(
-    state: &Entity<EditorState>,
-    layer_id: &str,
+struct ShapeEnumPillArgs<'a> {
+    state: &'a Entity<EditorState>,
+    layer_id: &'a str,
     id: SharedString,
-    label: &str,
-    current: &str,
-    options: &[&str],
+    label: &'a str,
+    current: &'a str,
+    options: &'a [&'a str],
     set: fn(&mut EditorState, &str, &str) -> Result<(), String>,
-    cx: &App,
-) -> AnyElement {
+    cx: &'a App,
+}
+
+fn shape_enum_pill(args: ShapeEnumPillArgs<'_>) -> AnyElement {
+    let ShapeEnumPillArgs {
+        state,
+        layer_id,
+        id,
+        label,
+        current,
+        options,
+        set,
+        cx,
+    } = args;
     let s_set = state.clone();
     let lid = layer_id.to_string();
     let cur = current.to_lowercase();
@@ -3702,57 +3764,69 @@ fn add_trim_path_row(state: &Entity<EditorState>, cx: &App) -> AnyElement {
 /// Trim rows edit the layer's Trim Path effect in place (same widgets as
 /// the Effects panel — no duplicated state); without the effect an
 /// "Add Trim Path" button shows instead.
-#[allow(clippy::too_many_arguments)]
-fn shape_stroke_section<F>(
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    layer: &project::Layer,
-    line_cap: &str,
-    line_join: &str,
-    stroke_position: &str,
-    dash: &project::Property<f32>,
-    dash_gap: &project::Property<f32>,
-    dash_offset: &project::Property<f32>,
+struct ShapeStrokeSectionArgs<'a> {
+    state: &'a Entity<EditorState>,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    layer: &'a project::Layer,
+    line_cap: &'a str,
+    line_join: &'a str,
+    stroke_position: &'a str,
+    dash: &'a project::Property<f32>,
+    dash_gap: &'a project::Property<f32>,
+    dash_offset: &'a project::Property<f32>,
     expanded: bool,
-    on_toggle: F,
-    cx: &App,
-) -> AnyElement
-where
-    F: Fn(&mut App) + 'static,
-{
+    on_toggle: Box<dyn Fn(&mut App) + 'static>,
+    cx: &'a App,
+}
+
+fn shape_stroke_section(args: ShapeStrokeSectionArgs<'_>) -> AnyElement {
+    let ShapeStrokeSectionArgs {
+        state,
+        panel_entity,
+        layer,
+        line_cap,
+        line_join,
+        stroke_position,
+        dash,
+        dash_gap,
+        dash_offset,
+        expanded,
+        on_toggle,
+        cx,
+    } = args;
     let lid = layer.id.clone();
     let mut body = v_flex()
         .gap_2()
-        .child(shape_enum_pill(
+        .child(shape_enum_pill(ShapeEnumPillArgs {
             state,
-            &lid,
-            SharedString::from("shape_stroke_position"),
-            "Stroke Position",
-            stroke_position,
-            &["inner", "center", "outer"],
-            EditorState::set_layer_shape_stroke_position,
+            layer_id: &lid,
+            id: SharedString::from("shape_stroke_position"),
+            label: "Stroke Position",
+            current: stroke_position,
+            options: &["inner", "center", "outer"],
+            set: EditorState::set_layer_shape_stroke_position,
             cx,
-        ))
-        .child(shape_enum_pill(
+        }))
+        .child(shape_enum_pill(ShapeEnumPillArgs {
             state,
-            &lid,
-            SharedString::from("shape_line_cap"),
-            "Stroke Ends",
-            line_cap,
-            &["butt", "round", "square"],
-            EditorState::set_layer_shape_line_cap,
+            layer_id: &lid,
+            id: SharedString::from("shape_line_cap"),
+            label: "Stroke Ends",
+            current: line_cap,
+            options: &["butt", "round", "square"],
+            set: EditorState::set_layer_shape_line_cap,
             cx,
-        ))
-        .child(shape_enum_pill(
+        }))
+        .child(shape_enum_pill(ShapeEnumPillArgs {
             state,
-            &lid,
-            SharedString::from("shape_line_join"),
-            "Stroke Joints",
-            line_join,
-            &["miter", "round", "bevel"],
-            EditorState::set_layer_shape_line_join,
+            layer_id: &lid,
+            id: SharedString::from("shape_line_join"),
+            label: "Stroke Joints",
+            current: line_join,
+            options: &["miter", "round", "bevel"],
+            set: EditorState::set_layer_shape_line_join,
             cx,
-        ));
+        }));
     // Trim Start/End/Offset (bound to the Trim Path effect when present).
     let trim = layer
         .effects
@@ -3771,19 +3845,19 @@ where
                     .unwrap_or((0.0, false));
                 body = body.child(crate::widgets::widget_scalar(
                     crate::widgets::WidgetScalarArgs {
-                        state: state,
+                        state,
                         panel: panel_entity,
                         layer_id: &lid,
                         eff_id: &eff.id,
-                        field: field,
-                        label: label,
+                        field,
+                        label,
                         display: format!("{val:.1}%"),
                         step: 1.0,
                         mult100: 100.0,
                         animated: anim,
                         commit: crate::widgets::ScalarCommit::Effect,
                         id_prefix: "stroke_",
-                        cx: cx,
+                        cx,
                     },
                 ));
             }
@@ -3823,18 +3897,18 @@ where
                         ))
                         .child(div().text_color(cx.theme().muted_foreground).child(label)),
                 )
-                .child(scrub_field(
-                    SharedString::from(format!("{key}_field")),
-                    key.to_string(),
-                    format!("{:.1}", prop.value),
-                    None,
-                    None,
+                .child(scrub_field(ScrubFieldArgs {
+                    id: (SharedString::from(format!("{key}_field"))).into(),
+                    prop_key: key.to_string(),
+                    label: format!("{:.1}", prop.value),
+                    _minus_id: None,
+                    _plus_id: None,
                     state,
                     panel_entity,
                     cx,
-                    move |_| {},
-                    move |_| {},
-                )),
+                    _on_minus: Box::new(move |_| {}),
+                    _on_plus: Box::new(move |_| {}),
+                })),
         );
     }
     prop_section(
@@ -3863,20 +3937,28 @@ pub(crate) fn stroke_editor_seed(current: Color) -> Color {
 /// Width Profile (taper) group for shape layers: the reusable curve
 /// editor over the layer's profile points, plus reset. Empty profile =
 /// uniform stroke (the editor still renders so points can be added).
-#[allow(clippy::too_many_arguments)]
-fn shape_profile_section<F>(
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    panel: &PropertiesPanel,
-    layer: &project::Layer,
-    profile: &[project::ProfilePoint],
+struct ShapeProfileSectionArgs<'a> {
+    state: &'a Entity<EditorState>,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    panel: &'a PropertiesPanel,
+    layer: &'a project::Layer,
+    profile: &'a [project::ProfilePoint],
     expanded: bool,
-    on_toggle: F,
-    cx: &App,
-) -> AnyElement
-where
-    F: Fn(&mut App) + 'static,
-{
+    on_toggle: Box<dyn Fn(&mut App) + 'static>,
+    cx: &'a App,
+}
+
+fn shape_profile_section(args: ShapeProfileSectionArgs<'_>) -> AnyElement {
+    let ShapeProfileSectionArgs {
+        state,
+        panel_entity,
+        panel,
+        layer,
+        profile,
+        expanded,
+        on_toggle,
+        cx,
+    } = args;
     let lid = layer.id.clone();
     let key = format!("stroke_profile_{lid}");
     let sel = panel
@@ -3889,8 +3971,8 @@ where
         .gap_2()
         .child(crate::widgets::curve_editor(
             crate::widgets::CurveEditorArgs {
-                state: state,
-                panel_entity: panel_entity,
+                state,
+                panel_entity,
                 key: &key,
                 target: CurveTarget::StrokeProfile {
                     layer_id: lid.clone(),
@@ -3898,7 +3980,7 @@ where
                 points: profile,
                 selected: sel,
                 spec: crate::widgets::CurveSpec::WIDTH_PROFILE,
-                cx: cx,
+                cx,
             },
         ))
         .child(
@@ -3968,18 +4050,30 @@ where
 
 /// Compact scalar row for mask params: stopwatch, label, drag/wheel/type
 /// scrub field. Param keys route through the `mask:` scrub prefix.
-#[allow(clippy::too_many_arguments)]
-fn mask_param_row(
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    layer_id: &str,
-    mask_id: &str,
+struct MaskParamRowArgs<'a> {
+    state: &'a Entity<EditorState>,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    layer_id: &'a str,
+    mask_id: &'a str,
     param_name: &'static str,
-    label: &str,
+    label: &'a str,
     display: String,
     step: f32,
-    cx: &App,
-) -> AnyElement {
+    cx: &'a App,
+}
+
+fn mask_param_row(args: MaskParamRowArgs<'_>) -> AnyElement {
+    let MaskParamRowArgs {
+        state,
+        panel_entity,
+        layer_id,
+        mask_id,
+        param_name,
+        label,
+        display,
+        step,
+        cx,
+    } = args;
     let animated = state
         .read(cx)
         .active_composition()
@@ -4027,18 +4121,18 @@ fn mask_param_row(
                         .child(label.to_string()),
                 ),
         )
-        .child(scrub_field(
-            SharedString::from(format!("param_mask_{param_name}_{mask_id}")),
-            format!("mask:{layer_id}:{mask_id}:{param_name}:{mult}"),
-            display,
-            None,
-            None,
+        .child(scrub_field(ScrubFieldArgs {
+            id: (SharedString::from(format!("param_mask_{param_name}_{mask_id}"))).into(),
+            prop_key: format!("mask:{layer_id}:{mask_id}:{param_name}:{mult}"),
+            label: display,
+            _minus_id: None,
+            _plus_id: None,
             state,
             panel_entity,
             cx,
-            move |_| {},
-            move |_| {},
-        ))
+            _on_minus: Box::new(move |_| {}),
+            _on_plus: Box::new(move |_| {}),
+        }))
         .into_any_element()
 }
 
@@ -4079,18 +4173,18 @@ fn mask_transform_rows(
     };
     // Single-component scrub field.
     let field = |id: String, param: &'static str, display: String, mult: i64| {
-        scrub_field(
-            SharedString::from(id),
-            format!("mask:{layer_id}:{mask_id}:{param}:{mult}"),
-            display,
-            None,
-            None,
+        scrub_field(ScrubFieldArgs {
+            id: (SharedString::from(id)).into(),
+            prop_key: format!("mask:{layer_id}:{mask_id}:{param}:{mult}"),
+            label: display,
+            _minus_id: None,
+            _plus_id: None,
             state,
             panel_entity,
             cx,
-            move |_| {},
-            move |_| {},
-        )
+            _on_minus: Box::new(move |_| {}),
+            _on_plus: Box::new(move |_| {}),
+        })
     };
     let pos = mask.transform.position.value;
     let rot = mask.transform.rotation.value;
@@ -4227,18 +4321,18 @@ fn text_param_row(
                         .child(label.to_string()),
                 ),
         )
-        .child(scrub_field(
-            SharedString::from(format!("text_param_{scrub_key}")),
-            format!("{scrub_key}:{mult}"),
-            display,
-            None,
-            None,
+        .child(scrub_field(ScrubFieldArgs {
+            id: (SharedString::from(format!("text_param_{scrub_key}"))).into(),
+            prop_key: format!("{scrub_key}:{mult}"),
+            label: display,
+            _minus_id: None,
+            _plus_id: None,
             state,
             panel_entity,
             cx,
-            move |_| {},
-            move |_| {},
-        ))
+            _on_minus: Box::new(move |_| {}),
+            _on_plus: Box::new(move |_| {}),
+        }))
         .into_any_element()
 }
 
@@ -4246,20 +4340,34 @@ fn text_param_row(
 /// numeric shapes, full-layer, shape/motion/text/trace sources), per-mask
 /// enable, lock, rename, combine mode, invert, edit target, path keyframe
 /// nav, scalar rows, shape dialog, delete.
-#[allow(clippy::too_many_arguments)]
-fn render_masks_section(
-    state: &Entity<EditorState>,
-    layer: &project::Layer,
-    panel_entity: &Entity<PropertiesPanel>,
-    combos: &HashMap<String, Entity<ComboboxState<SearchableVec<String>>>>,
+struct RenderMasksSectionArgs<'a> {
+    state: &'a Entity<EditorState>,
+    layer: &'a project::Layer,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    combos: &'a HashMap<String, Entity<ComboboxState<SearchableVec<String>>>>,
     shape_view: Option<MaskShapeView>,
     rename_view: Option<MaskRenameView>,
     trace_open: bool,
-    trace_opts: &project::AutoTraceOptions,
+    trace_opts: &'a project::AutoTraceOptions,
     trace_error: Option<String>,
     shape_clipboard: Option<String>,
-    cx: &App,
-) -> AnyElement {
+    cx: &'a App,
+}
+
+fn render_masks_section(args: RenderMasksSectionArgs<'_>) -> AnyElement {
+    let RenderMasksSectionArgs {
+        state,
+        layer,
+        panel_entity,
+        combos,
+        shape_view,
+        rename_view,
+        trace_open,
+        trace_opts,
+        trace_error,
+        shape_clipboard,
+        cx,
+    } = args;
     let lid = layer.id.clone();
     let mut col = v_flex().gap_2();
     if layer.masks.is_empty() {
@@ -4592,16 +4700,28 @@ fn render_masks_section(
         let opts_run = trace_opts.clone();
         // Small -/value/+ stepper (mutates panel.trace_opts directly).
         #[allow(clippy::too_many_arguments)]
-        fn trace_stepper(
-            _id_prefix: &str,
-            label: &str,
+        struct TraceStepperArgs<'a> {
+            _id_prefix: &'a str,
+            label: &'a str,
             value: String,
             minus: Entity<PropertiesPanel>,
             plus: Entity<PropertiesPanel>,
             apply: fn(&mut project::AutoTraceOptions, f32),
             step: f32,
-            cx: &App,
-        ) -> AnyElement {
+            cx: &'a App,
+        }
+
+        fn trace_stepper(args: TraceStepperArgs<'_>) -> AnyElement {
+            let TraceStepperArgs {
+                _id_prefix,
+                label,
+                value,
+                minus,
+                plus,
+                apply,
+                step,
+                cx,
+            } = args;
             let m = minus.clone();
             let p = plus.clone();
             h_flex()
@@ -4725,46 +4845,46 @@ fn render_masks_section(
                 ),
         );
         tcol = tcol
-            .child(trace_stepper(
-                "thr",
-                "Threshold",
-                format!("{:.0}%", trace_opts.threshold_pct),
-                p_thr_m,
-                p_thr_p,
-                |o, d| o.threshold_pct = (o.threshold_pct + d).clamp(0.0, 100.0),
-                5.0,
+            .child(trace_stepper(TraceStepperArgs {
+                _id_prefix: "thr",
+                label: "Threshold",
+                value: format!("{:.0}%", trace_opts.threshold_pct),
+                minus: p_thr_m,
+                plus: p_thr_p,
+                apply: |o, d| o.threshold_pct = (o.threshold_pct + d).clamp(0.0, 100.0),
+                step: 5.0,
                 cx,
-            ))
-            .child(trace_stepper(
-                "tol",
-                "Tolerance",
-                format!("{:.1} px", trace_opts.tolerance_px),
-                p_tol_m,
-                p_tol_p,
-                |o, d| o.tolerance_px = (o.tolerance_px + d).max(0.0),
-                0.5,
+            }))
+            .child(trace_stepper(TraceStepperArgs {
+                _id_prefix: "tol",
+                label: "Tolerance",
+                value: format!("{:.1} px", trace_opts.tolerance_px),
+                minus: p_tol_m,
+                plus: p_tol_p,
+                apply: |o, d| o.tolerance_px = (o.tolerance_px + d).max(0.0),
+                step: 0.5,
                 cx,
-            ))
-            .child(trace_stepper(
-                "area",
-                "Min Area",
-                format!("{:.0} px", trace_opts.min_area_px),
-                p_area_m,
-                p_area_p,
-                |o, d| o.min_area_px = (o.min_area_px + d).max(0.0),
-                4.0,
+            }))
+            .child(trace_stepper(TraceStepperArgs {
+                _id_prefix: "area",
+                label: "Min Area",
+                value: format!("{:.0} px", trace_opts.min_area_px),
+                minus: p_area_m,
+                plus: p_area_p,
+                apply: |o, d| o.min_area_px = (o.min_area_px + d).max(0.0),
+                step: 4.0,
                 cx,
-            ))
-            .child(trace_stepper(
-                "rnd",
-                "Roundness",
-                format!("{:.0}%", trace_opts.corner_roundness),
-                p_rnd_m,
-                p_rnd_p,
-                |o, d| o.corner_roundness = (o.corner_roundness + d).clamp(0.0, 100.0),
-                10.0,
+            }))
+            .child(trace_stepper(TraceStepperArgs {
+                _id_prefix: "rnd",
+                label: "Roundness",
+                value: format!("{:.0}%", trace_opts.corner_roundness),
+                minus: p_rnd_m,
+                plus: p_rnd_p,
+                apply: |o, d| o.corner_roundness = (o.corner_roundness + d).clamp(0.0, 100.0),
+                step: 10.0,
                 cx,
-            ));
+            }));
         tcol = tcol.child(
             h_flex()
                 .gap_1()
@@ -5324,39 +5444,39 @@ fn render_masks_section(
         // Scalar rows: opacity / feather / expansion, then the mask's own
         // transform (Position / Rotation / Scale).
         box_el = box_el
-            .child(mask_param_row(
+            .child(mask_param_row(MaskParamRowArgs {
                 state,
                 panel_entity,
-                &lid,
-                &mid,
-                "opacity",
-                "Opacity",
-                format!("{:.0}%", mask.opacity.value),
-                1.0,
+                layer_id: &lid,
+                mask_id: &mid,
+                param_name: "opacity",
+                label: "Opacity",
+                display: format!("{:.0}%", mask.opacity.value),
+                step: 1.0,
                 cx,
-            ))
-            .child(mask_param_row(
+            }))
+            .child(mask_param_row(MaskParamRowArgs {
                 state,
                 panel_entity,
-                &lid,
-                &mid,
-                "feather",
-                "Feather",
-                format!("{:.1} px", mask.feather.value),
-                0.5,
+                layer_id: &lid,
+                mask_id: &mid,
+                param_name: "feather",
+                label: "Feather",
+                display: format!("{:.1} px", mask.feather.value),
+                step: 0.5,
                 cx,
-            ))
-            .child(mask_param_row(
+            }))
+            .child(mask_param_row(MaskParamRowArgs {
                 state,
                 panel_entity,
-                &lid,
-                &mid,
-                "expansion",
-                "Expansion",
-                format!("{:+.1} px", mask.expansion.value),
-                0.5,
+                layer_id: &lid,
+                mask_id: &mid,
+                param_name: "expansion",
+                label: "Expansion",
+                display: format!("{:+.1} px", mask.expansion.value),
+                step: 0.5,
                 cx,
-            ))
+            }))
             .children(mask_transform_rows(
                 state,
                 panel_entity,
@@ -5493,11 +5613,11 @@ fn render_masks_section(
                                                                 crate::state::masks::MaskShapeNumericArgs {
                                                                     layer_id: &lid_a,
                                                                     mask_id: &mid_a,
-                                                                    kind: kind,
-                                                                    x: x,
-                                                                    y: y,
-                                                                    w: w,
-                                                                    h: h,
+                                                                    kind,
+                                                                    x,
+                                                                    y,
+                                                                    w,
+                                                                    h,
                                                                 },
                                                             );
                                                             cx.notify();
@@ -5543,28 +5663,50 @@ fn render_masks_section(
     col.into_any_element()
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_applied_effects(
-    state: &Entity<EditorState>,
-    layer: &project::Layer,
-    panel_entity: &Entity<PropertiesPanel>,
-    chroma_color_picker: &Entity<InspectorColorPicker>,
-    tint_black_color_picker: &Entity<InspectorColorPicker>,
-    tint_white_color_picker: &Entity<InspectorColorPicker>,
-    shadow_color_picker: &Entity<InspectorColorPicker>,
+struct RenderAppliedEffectsArgs<'a> {
+    state: &'a Entity<EditorState>,
+    layer: &'a project::Layer,
+    panel_entity: &'a Entity<PropertiesPanel>,
+    chroma_color_picker: &'a Entity<InspectorColorPicker>,
+    tint_black_color_picker: &'a Entity<InspectorColorPicker>,
+    tint_white_color_picker: &'a Entity<InspectorColorPicker>,
+    shadow_color_picker: &'a Entity<InspectorColorPicker>,
     shader_editor_open: Option<String>,
     shader_editor: Option<Entity<TextareaState>>,
-    wheels: &HashMap<(String, String), Entity<InspectorColorPicker>>,
-    ui: &PropUi,
-    selects: &HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
-    enums: &HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
-    balance_cats: &HashMap<String, Entity<ComboboxState<SearchableVec<String>>>>,
-    collapsed: &HashSet<String>,
-    group_collapsed: &HashSet<String>,
-    fx_drag: &Option<(String, usize)>,
-    fx_hover: &Option<usize>,
-    cx: &App,
-) -> AnyElement {
+    wheels: &'a HashMap<(String, String), Entity<InspectorColorPicker>>,
+    ui: &'a PropUi,
+    selects: &'a HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
+    enums: &'a HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
+    balance_cats: &'a HashMap<String, Entity<ComboboxState<SearchableVec<String>>>>,
+    collapsed: &'a HashSet<String>,
+    group_collapsed: &'a HashSet<String>,
+    fx_drag: &'a Option<(String, usize)>,
+    fx_hover: &'a Option<usize>,
+    cx: &'a App,
+}
+
+fn render_applied_effects(args: RenderAppliedEffectsArgs<'_>) -> AnyElement {
+    let RenderAppliedEffectsArgs {
+        state,
+        layer,
+        panel_entity,
+        chroma_color_picker,
+        tint_black_color_picker,
+        tint_white_color_picker,
+        shadow_color_picker,
+        shader_editor_open,
+        shader_editor,
+        wheels,
+        ui,
+        selects,
+        enums,
+        balance_cats,
+        collapsed,
+        group_collapsed,
+        fx_drag,
+        fx_hover,
+        cx,
+    } = args;
     if layer.effects.is_empty() {
         div()
             .id("no_effects_applied")
@@ -5727,14 +5869,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -5880,14 +6022,14 @@ fn render_applied_effects(
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: &decl,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -5899,14 +6041,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6016,14 +6158,14 @@ fn render_applied_effects(
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: &decl,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6071,14 +6213,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6179,7 +6321,7 @@ fn render_applied_effects(
                                     ""
                                 };
                                 crate::widgets::widget_scalar(crate::widgets::WidgetScalarArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_key,
@@ -6191,7 +6333,7 @@ fn render_applied_effects(
                                     animated: false,
                                     commit: crate::widgets::ScalarCommit::ShaderLab,
                                     id_prefix: "",
-                                    cx: cx,
+                                    cx,
                                 })
                             }
                             project::widget::WidgetKind::Checkbox => {
@@ -6263,15 +6405,15 @@ fn render_applied_effects(
                                     };
                                 }
                                 crate::widgets::widget_vec(crate::widgets::WidgetVecArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     eff_id: &eff_key,
                                     field: &pname,
                                     label: &plabel,
-                                    tags: tags,
+                                    tags,
                                     values: &values,
                                     linked: ui.vec_link.contains(&format!("{eff_key}:{pname}")),
-                                    cx: cx,
+                                    cx,
                                 })
                             }
                             // Slider-family fallthrough is handled above;
@@ -6541,14 +6683,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6665,14 +6807,14 @@ fn render_applied_effects(
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: &decl,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6683,14 +6825,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6700,14 +6842,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6717,14 +6859,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6735,8 +6877,8 @@ fn render_applied_effects(
                     let sel = ui.curve_selected.get(&key).copied().unwrap_or(0);
                     effect_box = effect_box.child(crate::widgets::curve_editor(
                         crate::widgets::CurveEditorArgs {
-                            state: state,
-                            panel_entity: panel_entity,
+                            state,
+                            panel_entity,
                             key: &key,
                             target: CurveTarget::EffectCurve {
                                 layer_id: layer.id.clone(),
@@ -6745,7 +6887,7 @@ fn render_applied_effects(
                             points: curve,
                             selected: sel,
                             spec: crate::widgets::CurveSpec::TONE,
-                            cx: cx,
+                            cx,
                         },
                     ));
                 }
@@ -6762,27 +6904,27 @@ fn render_applied_effects(
                     });
                     effect_box = effect_box.child(crate::widgets::widget_gradient(
                         crate::widgets::WidgetGradientArgs {
-                            state: state,
+                            state,
                             panel: panel_entity,
                             layer_id: &layer.id,
                             eff_id: &eff_id,
-                            stops: stops,
+                            stops,
                             sel: ui.gradient_stop.get(&eff_id).copied().unwrap_or(0),
-                            wheels: wheels,
-                            cx: cx,
+                            wheels,
+                            cx,
                         },
                     ));
                     if let Some(angle) = find("angle") {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &angle,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -6792,14 +6934,14 @@ fn render_applied_effects(
                         if let Some(decl) = find(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: &decl,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6827,14 +6969,14 @@ fn render_applied_effects(
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: d,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6846,14 +6988,14 @@ fn render_applied_effects(
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: d,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6865,14 +7007,14 @@ fn render_applied_effects(
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: d,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -6884,14 +7026,14 @@ fn render_applied_effects(
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: d,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -7021,14 +7163,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -7048,14 +7190,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -7102,14 +7244,14 @@ fn render_applied_effects(
                         if decl.field.starts_with(prefix) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
                                 crate::widgets::WidgetForDeclArgs {
-                                    state: state,
+                                    state,
                                     panel: panel_entity,
                                     layer_id: &layer.id,
                                     eff_id: &eff_id,
                                     decl: &decl,
-                                    wheels: wheels,
-                                    enums: enums,
-                                    cx: cx,
+                                    wheels,
+                                    enums,
+                                    cx,
                                 },
                             ));
                         }
@@ -7119,14 +7261,14 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
                             crate::widgets::WidgetForDeclArgs {
-                                state: state,
+                                state,
                                 panel: panel_entity,
                                 layer_id: &layer.id,
                                 eff_id: &eff_id,
                                 decl: &decl,
-                                wheels: wheels,
-                                enums: enums,
-                                cx: cx,
+                                wheels,
+                                enums,
+                                cx,
                             },
                         ));
                     }
@@ -8762,31 +8904,11 @@ impl Render for PropertiesPanel {
                         let shadow_picker_state = shadow_color_picker.clone();
                         // Applied-effect cards start expanded; explicit user
                         // collapse choices stick via fx_collapsed.
-                        let effects_list = render_applied_effects(
-                            &self.state,
-                            layer,
-                            &panel_entity,
-                            &chroma_picker_state,
-                            &tint_black_picker_state,
-                            &tint_white_picker_state,
-                            &shadow_picker_state,
-                            self.shader_editor_open.clone(),
-                            self.shader_editor.clone(),
-                            &fx_wheels,
-                            &PropUi {
+                        let effects_list = render_applied_effects(RenderAppliedEffectsArgs { state: &self.state, layer, panel_entity: &panel_entity, chroma_color_picker: &chroma_picker_state, tint_black_color_picker: &tint_black_picker_state, tint_white_color_picker: &tint_white_picker_state, shadow_color_picker: &shadow_picker_state, shader_editor_open: self.shader_editor_open.clone(), shader_editor: self.shader_editor.clone(), wheels: &fx_wheels, ui: &PropUi {
                                 vec_link: self.vec_link.clone(),
                                 gradient_stop: self.gradient_stop.clone(),
                                 curve_selected: self.curve_selected.clone(),
-                            },
-                            &fx_selects,
-                            &fx_enums,
-                            &stock_bal_cats,
-                            &self.fx_collapsed,
-                            &self.fx_group_collapsed,
-                            &self.fx_drag,
-                            &self.fx_hover,
-                            cx,
-                        );
+                            }, selects: &fx_selects, enums: &fx_enums, balance_cats: &stock_bal_cats, collapsed: &self.fx_collapsed, group_collapsed: &self.fx_group_collapsed, fx_drag: &self.fx_drag, fx_hover: &self.fx_hover, cx });
 
                         let mut props_items: Vec<AnyElement> = Vec::new();
 
@@ -8843,7 +8965,7 @@ impl Render for PropertiesPanel {
                                 let p_src = panel_entity.clone();
 
                                 let solid_dialog: Option<AnyElement> = if is_solid_active {
-                                    Some(render_three_mode_color_picker("solid_color", c, self, &panel_entity, &self.state, &solid_color_editor, &grad_stop_editor, cx).into_any_element())
+                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "solid_color", current_color: c, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &solid_color_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
                                 } else {
                                     None
                                 };
@@ -8936,30 +9058,8 @@ impl Render for PropertiesPanel {
                                                 h_flex()
                                                     .gap_1()
                                                     .items_center()
-                                                    .child(scrub_field(
-                                                        "solid_dim_w",
-                                                        "solid_w".to_string(),
-                                                        format!("{w} px"),
-                                                        None,
-                                                        None,
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    ))
-                                                    .child(scrub_field(
-                                                        "solid_dim_h",
-                                                        "solid_h".to_string(),
-                                                        format!("{h} px"),
-                                                        None,
-                                                        None,
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(scrub_field(ScrubFieldArgs { id: ("solid_dim_w").into(), prop_key: "solid_w".to_string(), label: format!("{w} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
+                                                    .child(scrub_field(ScrubFieldArgs { id: ("solid_dim_h").into(), prop_key: "solid_h".to_string(), label: format!("{h} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             ),
                                     );
 
@@ -9207,16 +9307,7 @@ impl Render for PropertiesPanel {
                                                     .gap_1p5()
                                                     .items_center()
                                                     .child(div().font_bold().text_xs().text_color(cx.theme().muted_foreground).child("T"))
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_font_size_scrub",
-                                                        "font_size".to_string(),
-                                                        format!("{cur_fs:.1}"),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    ))
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_font_size_scrub").into(), prop_key: "font_size".to_string(), label: format!("{cur_fs:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
                                                     .child(
                                                         div()
                                                             .id("text_font_size_48")
@@ -9240,16 +9331,7 @@ impl Render for PropertiesPanel {
                                                     .gap_1p5()
                                                     .items_center()
                                                     .child(div().text_xs().text_color(cx.theme().muted_foreground).child("↕"))
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_leading_scrub",
-                                                        "text_leading:50".to_string(),
-                                                        format!("{:.1}", if cur_leading <= 0.0 { 1.2 } else { cur_leading / cur_fs.max(1.0) }),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_leading_scrub").into(), prop_key: "text_leading:50".to_string(), label: format!("{:.1}", if cur_leading <= 0.0 { 1.2 } else { cur_leading / cur_fs.max(1.0) }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             ),
                                     )
                                     .child(
@@ -9262,32 +9344,14 @@ impl Render for PropertiesPanel {
                                                     .gap_1p5()
                                                     .items_center()
                                                     .child(div().text_xs().text_color(cx.theme().muted_foreground).child("↔"))
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_tracking_scrub",
-                                                        "text_tracking:50".to_string(),
-                                                        format!("{cur_tracking:.1}"),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_tracking_scrub").into(), prop_key: "text_tracking:50".to_string(), label: format!("{cur_tracking:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             )
                                             .child(
                                                 h_flex()
                                                     .gap_1p5()
                                                     .items_center()
                                                     .child(div().text_xs().text_color(cx.theme().muted_foreground).child("≡"))
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_box_w_scrub_grid",
-                                                        "text_box_w:100".to_string(),
-                                                        format!("{:.1}%", if cur_box <= 0.0 { 100.0 } else { cur_box / 6.0 }),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_w_scrub_grid").into(), prop_key: "text_box_w:100".to_string(), label: format!("{:.1}%", if cur_box <= 0.0 { 100.0 } else { cur_box / 6.0 }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             ),
                                     );
 
@@ -9319,16 +9383,7 @@ impl Render for PropertiesPanel {
                                                 .justify_between()
                                                 .text_xs()
                                                 .child(div().text_color(cx.theme().muted_foreground).child("Weight"))
-                                                .child(ae_blue_scrub_field(
-                                                    "text_font_weight_scrub",
-                                                    "font_weight".to_string(),
-                                                    format!("{:.1}", cur_weight as f32),
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |_| {},
-                                                    move |_| {},
-                                                )),
+                                                .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_font_weight_scrub").into(), prop_key: "font_weight".to_string(), label: format!("{:.1}", cur_weight as f32), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                         )
                                         .child(style_row)
                                         .child(numeric_grid)
@@ -9414,9 +9469,9 @@ impl Render for PropertiesPanel {
                                     });
 
                                 let color_dialog: Option<AnyElement> = if is_fill_active {
-                                    Some(render_three_mode_color_picker("text_fill", cur_col, self, &panel_entity, &self.state, &text_fill_editor, &grad_stop_editor, cx).into_any_element())
+                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "text_fill", current_color: cur_col, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &text_fill_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
                                 } else if is_stroke_active {
-                                    Some(render_three_mode_color_picker("text_stroke", cur_stroke, self, &panel_entity, &self.state, &text_stroke_editor, &grad_stop_editor, cx).into_any_element())
+                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "text_stroke", current_color: cur_stroke, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &text_stroke_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
                                 } else {
                                     None
                                 };
@@ -9464,16 +9519,7 @@ impl Render for PropertiesPanel {
                                                     h_flex()
                                                         .gap_2()
                                                         .items_center()
-                                                        .child(ae_blue_scrub_field(
-                                                            "text_stroke_w_scrub",
-                                                            "text_stroke_w:50".to_string(),
-                                                            format!("{cur_stroke_w:.1}"),
-                                                            &self.state,
-                                                            &panel_entity,
-                                                            cx,
-                                                            move |_| {},
-                                                            move |_| {},
-                                                        ))
+                                                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_stroke_w_scrub").into(), prop_key: "text_stroke_w:50".to_string(), label: format!("{cur_stroke_w:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
                                                         .child(
                                                             div()
                                                                 .id("text_stroke_2")
@@ -9651,26 +9697,8 @@ impl Render for PropertiesPanel {
                                                 h_flex()
                                                     .gap_2()
                                                     .items_center()
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_box_w_scrub",
-                                                        "text_box_w:100".to_string(),
-                                                        format!("{:.1}", if cur_box <= 0.0 { 600.0 } else { cur_box }),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    ))
-                                                    .child(ae_blue_scrub_field(
-                                                        "text_box_h_scrub",
-                                                        "text_box_h:100".to_string(),
-                                                        format!("{:.1}", if cur_box_h <= 0.0 { 200.0 } else { cur_box_h }),
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_w_scrub").into(), prop_key: "text_box_w:100".to_string(), label: format!("{:.1}", if cur_box <= 0.0 { 600.0 } else { cur_box }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
+                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_h_scrub").into(), prop_key: "text_box_h:100".to_string(), label: format!("{:.1}", if cur_box_h <= 0.0 { 200.0 } else { cur_box_h }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             ),
                                     )
                                     // FONT group
@@ -9745,61 +9773,18 @@ impl Render for PropertiesPanel {
                                                         h_flex()
                                                             .gap_1()
                                                             .items_center()
-                                                            .child(scrub_field(
-                                                                "rect_w_field",
-                                                                "rect_w".to_string(),
-                                                                format!("{w:.1}"),
-                                                                None,
-                                                                None,
-                                                                &self.state,
-                                                                &panel_entity,
-                                                                cx,
-                                                                move |_| {},
-                                                                move |_| {},
-                                                            ))
-                                                            .child(scrub_field(
-                                                                "rect_h_field",
-                                                                "rect_h".to_string(),
-                                                                format!("{h:.1}"),
-                                                                None,
-                                                                None,
-                                                                &self.state,
-                                                                &panel_entity,
-                                                                cx,
-                                                                move |_| {},
-                                                                move |_| {},
-                                                            )),
+                                                            .child(scrub_field(ScrubFieldArgs { id: ("rect_w_field").into(), prop_key: "rect_w".to_string(), label: format!("{w:.1}"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
+                                                            .child(scrub_field(ScrubFieldArgs { id: ("rect_h_field").into(), prop_key: "rect_h".to_string(), label: format!("{h:.1}"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                                     ),
                                             )
-                                            .children(shape_fill_row(
-                                                fill,
-                                                &layer.id,
-                                                "shape_fill_swatch",
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                shape_fill_editor.clone(),
-                                                &grad_stop_editor,
-                                                cx,
-                                            ))
+                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "shape_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }))
                                             .child(
                                                 h_flex()
                                                     .items_center()
                                                     .justify_between()
                                                     .text_xs()
                                                     .child(div().text_color(cx.theme().muted_foreground).child("Corner Radius"))
-                                                    .child(scrub_field(
-                                                        "rect_cr_field",
-                                                        "rect_cr".to_string(),
-                                                        format!("{cr:.0} px"),
-                                                        None,
-                                                        None,
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |_| {},
-                                                        move |_| {},
-                                                    )),
+                                                    .child(scrub_field(ScrubFieldArgs { id: ("rect_cr_field").into(), prop_key: "rect_cr".to_string(), label: format!("{cr:.0} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                             )
                                             .children(shape_stroke_rows(
                                                 stroke,
@@ -9829,43 +9814,21 @@ impl Render for PropertiesPanel {
                                         props_items.push(rect_section);
                                         {
                                             let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                layer,
-                                                line_cap,
-                                                line_join,
-                                                stroke_position,
-                                                dash,
-                                                dash_gap,
-                                                dash_offset,
-                                                self.stroke_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_stroke.update(cx, |this, cx| {
                                                         this.stroke_section_expanded = !this.stroke_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                         {
                                             let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                layer,
-                                                width_profile,
-                                                self.profile_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_prof.update(cx, |this, cx| {
                                                         this.profile_section_expanded = !this.profile_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                     }
                                     ShapeType::Ellipse { radius_x, radius_y, fill, stroke, stroke_width, size_linked, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
@@ -9912,43 +9875,11 @@ impl Render for PropertiesPanel {
                                                         h_flex()
                                                             .gap_1()
                                                             .items_center()
-                                                            .child(scrub_field(
-                                                                "ellipse_sw_field",
-                                                                "ellipse_sw".to_string(),
-                                                                format!("{:.1}", rx * 2.0),
-                                                                None,
-                                                                None,
-                                                                &self.state,
-                                                                &panel_entity,
-                                                                cx,
-                                                                move |_| {},
-                                                                move |_| {},
-                                                            ))
-                                                            .child(scrub_field(
-                                                                "ellipse_sh_field",
-                                                                "ellipse_sh".to_string(),
-                                                                format!("{:.1}", ry * 2.0),
-                                                                None,
-                                                                None,
-                                                                &self.state,
-                                                                &panel_entity,
-                                                                cx,
-                                                                move |_| {},
-                                                                move |_| {},
-                                                            )),
+                                                            .child(scrub_field(ScrubFieldArgs { id: ("ellipse_sw_field").into(), prop_key: "ellipse_sw".to_string(), label: format!("{:.1}", rx * 2.0), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
+                                                            .child(scrub_field(ScrubFieldArgs { id: ("ellipse_sh_field").into(), prop_key: "ellipse_sh".to_string(), label: format!("{:.1}", ry * 2.0), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
                                                     ),
                                             )
-                                            .children(shape_fill_row(
-                                                fill,
-                                                &layer.id,
-                                                "ellipse_fill_swatch",
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                shape_fill_editor.clone(),
-                                                &grad_stop_editor,
-                                                cx,
-                                            ))
+                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "ellipse_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }))
                                             .children(shape_stroke_rows(
                                                 stroke,
                                                 stroke_width,
@@ -9977,43 +9908,21 @@ impl Render for PropertiesPanel {
                                         props_items.push(ellipse_section);
                                         {
                                             let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                layer,
-                                                line_cap,
-                                                line_join,
-                                                stroke_position,
-                                                dash,
-                                                dash_gap,
-                                                dash_offset,
-                                                self.stroke_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_stroke.update(cx, |this, cx| {
                                                         this.stroke_section_expanded = !this.stroke_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                         {
                                             let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                layer,
-                                                width_profile,
-                                                self.profile_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_prof.update(cx, |this, cx| {
                                                         this.profile_section_expanded = !this.profile_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                     }
                                     ShapeType::Path { path_data, fill, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
@@ -10027,17 +9936,7 @@ impl Render for PropertiesPanel {
                                                     .text_color(cx.theme().muted_foreground)
                                                     .child(format!("Path: {}", if path_data.len() > 40 { format!("{}...", &path_data[..40]) } else { path_data.clone() })),
                                             )
-                                            .children(shape_fill_row(
-                                                fill,
-                                                &layer.id,
-                                                "path_fill_swatch",
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                shape_fill_editor.clone(),
-                                                &grad_stop_editor,
-                                                cx,
-                                            ));
+                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "path_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }));
                                         let path_body = path_body.children(shape_stroke_rows(
                                             stroke,
                                             stroke_width,
@@ -10068,43 +9967,21 @@ impl Render for PropertiesPanel {
                                         props_items.push(path_section);
                                         {
                                             let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                layer,
-                                                line_cap,
-                                                line_join,
-                                                stroke_position,
-                                                dash,
-                                                dash_gap,
-                                                dash_offset,
-                                                self.stroke_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_stroke.update(cx, |this, cx| {
                                                         this.stroke_section_expanded = !this.stroke_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                         {
                                             let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(
-                                                &self.state,
-                                                &panel_entity,
-                                                self,
-                                                layer,
-                                                width_profile,
-                                                self.profile_section_expanded,
-                                                move |cx| {
+                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
                                                     p_prof.update(cx, |this, cx| {
                                                         this.profile_section_expanded = !this.profile_section_expanded;
                                                         cx.notify();
                                                     });
-                                                },
-                                                cx,
-                                            ));
+                                                }), cx }));
                                         }
                                     }
                                 }
@@ -10238,17 +10115,7 @@ impl Render for PropertiesPanel {
                                             .child("Control layer: no pixels. Parent layers to it and link its transform from graphs."),
                                     )
                                     .child(picker)
-                                    .child(fx_swatch_row(
-                                        &self.state,
-                                        &layer.id,
-                                        "null_gizmo",
-                                        "gizmo_color",
-                                        "Gizmo Color",
-                                        gcol,
-                                        null_gizmo_wheel.as_ref().map(|e| e as &Entity<InspectorColorPicker>),
-                                        &panel_entity,
-                                        cx,
-                                    ));
+                                    .child(fx_swatch_row(FxSwatchRowArgs { state: &self.state, layer_id: &layer.id, eff_id: "null_gizmo", field: "gizmo_color", label: "Gizmo Color", current: gcol, wheel: null_gizmo_wheel.as_ref().map(|e| e as &Entity<InspectorColorPicker>), panel: &panel_entity, cx }));
                                 let p_src = panel_entity.clone();
                                 let null_section = prop_section(
                                     "null_source",
@@ -10331,30 +10198,8 @@ impl Render for PropertiesPanel {
                                             h_flex()
                                                 .gap_1()
                                                 .items_center()
-                                                .child(scrub_field(
-                                                    "prop_anchor_x",
-                                                    "anchor_x".to_string(),
-                                                    format!("X {:.1}", anchor.x),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_anchor_mx.update(cx, |s, cx| { s.nudge_anchor(-10.0, 0.0); cx.notify(); }),
-                                                    move |cx| s_anchor_px.update(cx, |s, cx| { s.nudge_anchor(10.0, 0.0); cx.notify(); }),
-                                                ))
-                                                .child(scrub_field(
-                                                    "prop_anchor_y",
-                                                    "anchor_y".to_string(),
-                                                    format!("Y {:.1}", anchor.y),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_anchor_my.update(cx, |s, cx| { s.nudge_anchor(0.0, -10.0); cx.notify(); }),
-                                                    move |cx| s_anchor_py.update(cx, |s, cx| { s.nudge_anchor(0.0, 10.0); cx.notify(); }),
-                                                ))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_x").into(), prop_key: "anchor_x".to_string(), label: format!("X {:.1}", anchor.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_mx.update(cx, |s, cx| { s.nudge_anchor(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_px.update(cx, |s, cx| { s.nudge_anchor(10.0, 0.0); cx.notify(); }))}))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_y").into(), prop_key: "anchor_y".to_string(), label: format!("Y {:.1}", anchor.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_my.update(cx, |s, cx| { s.nudge_anchor(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_py.update(cx, |s, cx| { s.nudge_anchor(0.0, 10.0); cx.notify(); }))}))
                                                 .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_point", layer.transform.anchor_point.is_animated(), cx)),
                                         ),
                                 )
@@ -10369,30 +10214,8 @@ impl Render for PropertiesPanel {
                                             h_flex()
                                                 .gap_1()
                                                 .items_center()
-                                                .child(scrub_field(
-                                                    "prop_pos_x",
-                                                    "pos_x".to_string(),
-                                                    format!("X {:.1}", pos.x),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_pos_mx.update(cx, |s, cx| { s.nudge_position(-10.0, 0.0); cx.notify(); }),
-                                                    move |cx| s_pos_px.update(cx, |s, cx| { s.nudge_position(10.0, 0.0); cx.notify(); }),
-                                                ))
-                                                .child(scrub_field(
-                                                    "prop_pos_y",
-                                                    "pos_y".to_string(),
-                                                    format!("Y {:.1}", pos.y),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_pos_my.update(cx, |s, cx| { s.nudge_position(0.0, -10.0); cx.notify(); }),
-                                                    move |cx| s_pos_py.update(cx, |s, cx| { s.nudge_position(0.0, 10.0); cx.notify(); }),
-                                                ))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_x").into(), prop_key: "pos_x".to_string(), label: format!("X {:.1}", pos.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_mx.update(cx, |s, cx| { s.nudge_position(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_px.update(cx, |s, cx| { s.nudge_position(10.0, 0.0); cx.notify(); }))}))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_y").into(), prop_key: "pos_y".to_string(), label: format!("Y {:.1}", pos.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_my.update(cx, |s, cx| { s.nudge_position(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_py.update(cx, |s, cx| { s.nudge_position(0.0, 10.0); cx.notify(); }))}))
                                                 .child(property_stopwatch(&self.state, &layer.id, "transform.position", layer.transform.position.is_animated(), cx)),
                                         ),
                                 )
@@ -10428,46 +10251,13 @@ impl Render for PropertiesPanel {
                                                         .child(icon_box(if linked { IconName::Link } else { IconName::Unlink }))
                                                 })
                                                 .child(if layer.transform.scale_uniform {
-                                                    scrub_field(
-                                                        "prop_scale_u",
-                                                        "scale_u".to_string(),
-                                                        format!("{:.1}%", sc.x),
-                                                        None,
-                                                        None,
-                                                        &self.state,
-                                                        &panel_entity,
-                                                        cx,
-                                                        move |cx| s_scale_mx.update(cx, |s, cx| { s.nudge_scale(-10.0, 0.0); cx.notify(); }),
-                                                        move |cx| s_scale_px.update(cx, |s, cx| { s.nudge_scale(10.0, 0.0); cx.notify(); }),
-                                                    ).into_any_element()
+                                                    scrub_field(ScrubFieldArgs { id: ("prop_scale_u").into(), prop_key: "scale_u".to_string(), label: format!("{:.1}%", sc.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_scale_mx.update(cx, |s, cx| { s.nudge_scale(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_scale_px.update(cx, |s, cx| { s.nudge_scale(10.0, 0.0); cx.notify(); }))}).into_any_element()
                                                 } else {
                                                     h_flex()
                                                         .gap_1()
                                                         .items_center()
-                                                        .child(scrub_field(
-                                                            "prop_scale_x",
-                                                            "scale_x".to_string(),
-                                                            format!("{:.1}%", sc.x),
-                                                            None,
-                                                            None,
-                                                            &self.state,
-                                                            &panel_entity,
-                                                            cx,
-                                                            move |cx| s_scale_mx.update(cx, |s, cx| { s.nudge_scale(-10.0, 0.0); cx.notify(); }),
-                                                            move |cx| s_scale_px.update(cx, |s, cx| { s.nudge_scale(10.0, 0.0); cx.notify(); }),
-                                                        ))
-                                                        .child(scrub_field(
-                                                            "prop_scale_y",
-                                                            "scale_y".to_string(),
-                                                            format!("{:.1}%", sc.y),
-                                                            None,
-                                                            None,
-                                                            &self.state,
-                                                            &panel_entity,
-                                                            cx,
-                                                            move |cx| s_scale_my.update(cx, |s, cx| { s.nudge_scale(0.0, -10.0); cx.notify(); }),
-                                                            move |cx| s_scale_py.update(cx, |s, cx| { s.nudge_scale(0.0, 10.0); cx.notify(); }),
-                                                        ))
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_scale_x").into(), prop_key: "scale_x".to_string(), label: format!("{:.1}%", sc.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_scale_mx.update(cx, |s, cx| { s.nudge_scale(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_scale_px.update(cx, |s, cx| { s.nudge_scale(10.0, 0.0); cx.notify(); }))}))
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_scale_y").into(), prop_key: "scale_y".to_string(), label: format!("{:.1}%", sc.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_scale_my.update(cx, |s, cx| { s.nudge_scale(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_scale_py.update(cx, |s, cx| { s.nudge_scale(0.0, 10.0); cx.notify(); }))}))
                                                         .into_any_element()
                                                 })
                                                 .child(property_stopwatch(&self.state, &layer.id, "transform.scale", layer.transform.scale.is_animated(), cx)),
@@ -10484,18 +10274,7 @@ impl Render for PropertiesPanel {
                                             h_flex()
                                                 .gap_1()
                                                 .items_center()
-                                                .child(scrub_field(
-                                                    "prop_rotation",
-                                                    "rotation".to_string(),
-                                                    format!("{:.1}°", rot),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_rot_m.update(cx, |s, cx| { s.nudge_rotation(-15.0); cx.notify(); }),
-                                                    move |cx| s_rot_p.update(cx, |s, cx| { s.nudge_rotation(15.0); cx.notify(); }),
-                                                ))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation").into(), prop_key: "rotation".to_string(), label: format!("{:.1}°", rot), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rot_m.update(cx, |s, cx| { s.nudge_rotation(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rot_p.update(cx, |s, cx| { s.nudge_rotation(15.0); cx.notify(); }))}))
                                                 .child(property_stopwatch(&self.state, &layer.id, "transform.rotation", layer.transform.rotation.is_animated(), cx)),
                                         ),
                                 )
@@ -10510,18 +10289,7 @@ impl Render for PropertiesPanel {
                                             h_flex()
                                                 .gap_1()
                                                 .items_center()
-                                                .child(scrub_field(
-                                                    "prop_opacity",
-                                                    "opacity".to_string(),
-                                                    format!("{:.1}%", op),
-                                                    None,
-                                                    None,
-                                                    &self.state,
-                                                    &panel_entity,
-                                                    cx,
-                                                    move |cx| s_op_m.update(cx, |s, cx| { s.nudge_opacity(-10.0); cx.notify(); }),
-                                                    move |cx| s_op_p.update(cx, |s, cx| { s.nudge_opacity(10.0); cx.notify(); }),
-                                                ))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_opacity").into(), prop_key: "opacity".to_string(), label: format!("{:.1}%", op), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_op_m.update(cx, |s, cx| { s.nudge_opacity(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_op_p.update(cx, |s, cx| { s.nudge_opacity(10.0); cx.notify(); }))}))
                                                 .child(property_stopwatch(&self.state, &layer.id, "opacity", layer.opacity.is_animated(), cx)),
                                         ),
                                 );
@@ -10728,19 +10496,7 @@ impl Render for PropertiesPanel {
                                 target: e.target.clone(),
                                 editor: e.editor.clone(),
                             });
-                            let masks_list = render_masks_section(
-                                &self.state,
-                                layer,
-                                &panel_entity,
-                                &self.combobox_states,
-                                shape_view,
-                                rename_view,
-                                self.trace_open,
-                                &self.trace_opts,
-                                self.trace_error.clone(),
-                                self.shape_clipboard.clone(),
-                                cx,
-                            );
+                            let masks_list = render_masks_section(RenderMasksSectionArgs { state: &self.state, layer, panel_entity: &panel_entity, combos: &self.combobox_states, shape_view, rename_view, trace_open: self.trace_open, trace_opts: &self.trace_opts, trace_error: self.trace_error.clone(), shape_clipboard: self.shape_clipboard.clone(), cx });
                             let masks_card = prop_section(
                                 "masks",
                                 format!("Masks ({})", layer.masks.len()),
