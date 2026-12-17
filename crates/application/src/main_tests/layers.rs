@@ -2516,7 +2516,7 @@ fn test_layer_and_asset_clipboard_round_trip() {
 
     // Asset copy/paste: pastes the copied asset as a new layer.
     let aid = "clip_asset";
-    s.project
+    s.project_mut()
         .add_asset(project::Asset::from_path(aid, "Clip", "/tmp/clip.png"))
         .unwrap();
     s.copy_asset(aid).unwrap();
@@ -2609,9 +2609,11 @@ fn test_layer_context_menu_copy_paste_add_mask(cx: &mut TestAppContext) {
     let aid = "menu_asset";
     app_view.update(cx, |view, cx| {
         view.state().update(cx, |s, _| {
-            let _ =
-                s.project
-                    .add_asset(project::Asset::from_path(aid, "Menu Clip", "/tmp/menu.png"));
+            let _ = s.project_mut().add_asset(project::Asset::from_path(
+                aid,
+                "Menu Clip",
+                "/tmp/menu.png",
+            ));
         });
     });
     let open_asset_menu = |app_view: &gpui_kit::Entity<AppView>, cx: &mut TestAppContext| {

@@ -721,7 +721,7 @@ fn request_export_run(app: &Entity<AppView>, state: &Entity<EditorState>, cx: &m
                     return;
                 }
             };
-            let project = s_run.read_with(&cx, |s, _| s.project.clone());
+            let project = s_run.read_with(&cx, |s, _| (*s.project).clone());
             let comp_id = s_run.read_with(&cx, |s, _| s.active_comp_id.clone());
             let render = cx
                 .background_executor()

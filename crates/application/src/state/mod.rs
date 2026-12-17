@@ -10,6 +10,7 @@ use project::{
     TraceRange, TrackMatteMode, Vec2, WarpPin,
 };
 use std::path::{Path as StdPath, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::modifier_graph_view::ModifierGraphView;
@@ -223,7 +224,7 @@ impl PreviewQuality {
 /// Central application editor state managing the active project, playback clock,
 /// layer selection, active tool, and composition evaluation.
 pub struct EditorState {
-    pub project: Project,
+    pub project: Arc<Project>,
     pub active_comp_id: String,
     pub clock: PlaybackClock,
     pub selected_layer_id: Option<String>,
@@ -312,6 +313,11 @@ pub struct EditorState {
 }
 
 impl EditorState {
+    /// Mutable project access; clone-on-write keeps undo snapshots intact.
+    pub fn project_mut(&mut self) -> &mut Project {
+        Arc::make_mut(&mut self.project)
+    }
+
     pub fn dock_area(&self) -> Option<WeakEntity<DockArea>> {
         self.dock_area.clone()
     }
@@ -536,7 +542,7 @@ pub(crate) fn save_presets_to(path: &StdPath, list: &[UserAnimationPreset]) -> R
 /// to extend (new mutating methods just call `checkpoint()` first).
 #[derive(Debug, Clone)]
 struct HistoryEntry {
-    project: Project,
+    project: Arc<Project>,
     active_comp_id: String,
     selected_layer_id: Option<String>,
 }

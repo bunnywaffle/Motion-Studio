@@ -36,7 +36,7 @@ impl EditorState {
         let (installed_effects, ofx_bundles) = load_plugin_state();
 
         Self {
-            project,
+            project: Arc::new(project),
             active_comp_id,
             clock,
             selected_layer_id,
@@ -643,7 +643,10 @@ impl EditorState {
 
     /// Return mutable reference to the active composition.
     pub fn active_composition_mut(&mut self) -> Option<&mut Composition> {
-        self.project.get_composition_mut(&self.active_comp_id)
+        {
+            let id = self.active_comp_id.clone();
+            self.project_mut().get_composition_mut(&id)
+        }
     }
 
     /// Return reference to the currently selected layer.

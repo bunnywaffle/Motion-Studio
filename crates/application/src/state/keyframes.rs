@@ -2433,7 +2433,7 @@ impl EditorState {
         self.checkpoint();
         let trimmed = name.trim();
         if !trimmed.is_empty() {
-            self.project.name = trimmed.to_string();
+            self.project_mut().name = trimmed.to_string();
         }
         if let Some(comp) = self.active_composition_mut() {
             if !trimmed.is_empty() {
@@ -2475,7 +2475,7 @@ impl EditorState {
             fps,
             duration,
         );
-        let _ = self.project.add_composition(comp);
+        let _ = self.project_mut().add_composition(comp);
         self.active_comp_id = id.clone();
         self.selected_layer_id = None;
         self.sync_clock_to_active_composition();
@@ -2497,7 +2497,7 @@ impl EditorState {
             return Err("Cannot delete the only composition in the project".to_string());
         }
         self.checkpoint();
-        self.project.remove_composition(comp_id);
+        self.project_mut().remove_composition(comp_id);
         if self.active_comp_id == comp_id {
             if let Some(first) = self.project.compositions.first() {
                 self.active_comp_id = first.id.clone();

@@ -17,8 +17,8 @@ impl EditorState {
         // Coalesce: skip when identical to the last checkpoint (bursty
         // wheel ticks and drag frames share one undo step). Compare
         // against self before cloning so a coalesced repeat is free.
-        // shortcut: full-project snapshots (one clone per checkpoint);
-        // switch to Arc<Project> if profiles show checkpoint cost.
+        // Snapshots share the Arc<Project> (clone-on-write on mutation),
+        // so a checkpoint is a refcount bump, not a deep clone.
         if self
             .undo_stack
             .last()
@@ -75,10 +75,10 @@ impl EditorState {
         } else {
             name.trim()
         };
-        self.project = Project::new(
+        self.project = Arc::new(Project::new(
             format!("proj_{}", clean.to_lowercase().replace(' ', "_")),
             clean,
-        );
+        ));
         let mut comp = Composition::hd_1080p_30fps("comp_main", "Main Composition", 5.0);
         // Seed the same starter layers as a fresh session so a new
         // project never opens empty.
@@ -97,7 +97,7 @@ impl EditorState {
         bg.transform.position.set_value(Vec2::ZERO);
         bg.transform.anchor_point.set_value(Vec2::new(960.0, 540.0));
         let _ = comp.add_layer(bg);
-        self.project.add_composition(comp).ok();
+        self.project_mut().add_composition(comp).ok();
         self.active_comp_id = "comp_main".to_string();
         self.selected_layer_id = None;
         self.is_playing = false;
@@ -140,7 +140,7 @@ impl EditorState {
             return Err("Project has no compositions".to_string());
         };
         self.active_comp_id = first.id.clone();
-        self.project = project;
+        self.project = Arc::new(project);
         self.selected_layer_id = None;
         self.is_playing = false;
         self.clock = PlaybackClock::from_composition(
@@ -360,7 +360,7 @@ impl EditorState {
             TimeCode::from_seconds(duration_secs.max(1.0), fps),
         );
         comp.background_color = background;
-        self.project
+        self.project_mut()
             .add_composition(comp)
             .map_err(|e| format!("Failed to add composition: {e:?}"))?;
         self.active_comp_id = id.clone();
@@ -565,7 +565,7 @@ impl EditorState {
 
         let asset = Asset::from_path(&asset_id, &file_stem, &path);
         let is_image = asset.is_image();
-        self.project.assets.push(asset);
+        self.project_mut().assets.push(asset);
 
         let layer_id = {
             let comp = self
@@ -982,7 +982,7 @@ impl EditorState {
             .iter()
             .position(|a| a.id == asset_id)
             .ok_or_else(|| format!("Asset {asset_id} not found"))?;
-        self.project.assets.remove(idx);
+        self.project_mut().assets.remove(idx);
         Ok(())
     }
 
