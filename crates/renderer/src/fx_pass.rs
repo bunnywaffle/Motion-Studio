@@ -9,6 +9,7 @@
 
 use crate::device::{GpuContext, RenderTarget};
 use bytemuck::{Pod, Zeroable};
+pub use project::stock::CHAIN_SAFE_STOCK;
 use project::StockPlugin;
 
 /// Uniform block shared by every stock WGSL twin: 16 param floats, 4 RGBA
@@ -1845,81 +1846,6 @@ struct FxUniforms {
     }
 }
 
-/// Stock plug-ins whose native pass reproduces the CPU kernel within u8
-/// rounding (gentle point/rect math, no time seeds, plus the bilinear-
-/// exact resampling twins): the set the live GPU chain may take without
-/// visual change. Excluded despite compiling: FilmGrain (frame-seeded CPU
-/// vs time-seeded twin), Threshold (steep smoothstep transfer curves
-/// amplify u8 rounding through cascades), and Halftone (luminance-
-/// thresholded binary dots flip on u8-quantized smooth gradients â€” the
-/// twin is exact, but the chain cannot bound it); those stay on the exact
-/// CPU path, as does export. Saber is excluded too: its twin is a fixed
-/// beam generator while the CPU kernel is mask-driven with a blur-based
-/// glow, so the two cannot agree â€” it needs a multi-stage (blur + merge)
-/// pass before it can rejoin this set. Stock Glow is excluded as well:
-/// threshold presence flips across the u8 boundary while the white
-/// screen amplifies any nonzero mask to full strength â€” unboundable in
-/// a u8 chain for the same reason as Threshold.
-///
-/// Blur family: Directional/Motion/Radial/Zoom/Bilateral have exact
-/// fragment twins (premultiplied gather, unpremultiplied output;
-/// bilateral fuses both range-weighted passes in one evaluation so no
-/// u8 intermediate ever carries the alpha-normalized luminance the
-/// weights read). Box and Defocus run the separable box compute path
-/// (`ComputeBoxPipeline`) â€” no fragment twins, so they are members here
-/// but stay out of [`stock_wgsl_plugins`]. Bokeh stays on the exact CPU
-/// path: its blurred-highlight alpha tail below 1/255 carries
-/// full-strength screen presence on the CPU but quantizes to zero in any
-/// u8 chain (same family as the Glow decline).
-pub const CHAIN_SAFE_STOCK: [StockPlugin; 46] = [
-    StockPlugin::Posterize,
-    StockPlugin::TemperatureTint,
-    StockPlugin::SpillSuppress,
-    StockPlugin::Crop,
-    StockPlugin::Scanlines,
-    StockPlugin::DifferenceKey,
-    StockPlugin::Wave,
-    StockPlugin::Ripple,
-    StockPlugin::Twirl,
-    StockPlugin::Bulge,
-    StockPlugin::Spherize,
-    StockPlugin::LensDistortion,
-    StockPlugin::Mirror,
-    StockPlugin::Repeat,
-    StockPlugin::Offset,
-    StockPlugin::Pixelate,
-    StockPlugin::Mosaic,
-    StockPlugin::ChromaticAberration,
-    StockPlugin::RgbSplit,
-    StockPlugin::Emboss,
-    StockPlugin::EdgeDetect,
-    StockPlugin::Cartoon,
-    StockPlugin::Card3d,
-    StockPlugin::Curves,
-    StockPlugin::ColorBalance,
-    StockPlugin::ColorWheels,
-    StockPlugin::LightLeak,
-    StockPlugin::Solid,
-    StockPlugin::GridGen,
-    StockPlugin::Shapes,
-    StockPlugin::CornerPin,
-    StockPlugin::Reframe,
-    StockPlugin::Liquify,
-    StockPlugin::LongShadow,
-    StockPlugin::Halo,
-    StockPlugin::Streaks,
-    StockPlugin::LightRays,
-    StockPlugin::GodRays,
-    StockPlugin::LensFlare,
-    StockPlugin::DirectionalBlur,
-    StockPlugin::MotionBlur,
-    StockPlugin::RadialBlur,
-    StockPlugin::ZoomBlur,
-    StockPlugin::BoxBlur,
-    StockPlugin::Defocus,
-    StockPlugin::Bilateral,
-];
-
 /// Built-in (non-stock) evaluated effects whose WGSL twin reproduces the
 /// CPU kernel within u8 rounding (gentle point math, no time seeds, no
 /// spatial resampling): the set the live GPU chain may take without
@@ -1982,54 +1908,7 @@ pub fn builtin_gpu_id(effect: &compositor::EvaluatedEffectType) -> Option<&'stat
 /// Which stock plug-ins have native WGSL twins (the rest are multi-tap
 /// spatial passes that run on the CPU convolution path, like blur).
 pub fn stock_wgsl_plugins() -> Vec<StockPlugin> {
-    use StockPlugin as S;
-    vec![
-        S::Curves,
-        S::ColorBalance,
-        S::ColorWheels,
-        S::TemperatureTint,
-        S::Posterize,
-        S::Threshold,
-        S::DifferenceKey,
-        S::SpillSuppress,
-        S::LightLeak,
-        S::Scanlines,
-        S::FilmGrain,
-        S::FractalNoise,
-        S::Dust,
-        S::Scratches,
-        S::Flicker,
-        S::Halftone,
-        S::Solid,
-        S::FractalGen,
-        S::GridGen,
-        S::Shapes,
-        S::PlasmaGen,
-        S::Particles,
-        S::Crop,
-        S::Mosaic,
-        S::Mirror,
-        S::Repeat,
-        S::Offset,
-        S::Wave,
-        S::Ripple,
-        S::Twirl,
-        S::Bulge,
-        S::Spherize,
-        S::LensDistortion,
-        S::Pixelate,
-        S::CornerPin,
-        S::MeshWarp,
-        S::Reframe,
-        S::Liquify,
-        S::Card3d,
-        S::Saber,
-        S::DirectionalBlur,
-        S::MotionBlur,
-        S::RadialBlur,
-        S::ZoomBlur,
-        S::Bilateral,
-    ]
+    project::stock::STOCK_WGSL_TWINS.to_vec()
 }
 
 #[cfg(test)]

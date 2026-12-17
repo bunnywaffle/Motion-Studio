@@ -115,6 +115,177 @@ pub enum StockPlugin {
     Particles,
 }
 
+/// Stock plug-ins with single-pass WGSL fragment twins in the renderer
+/// (`renderer::fx_pass::stock_wgsl_plugins` derives from this list).
+pub const STOCK_WGSL_TWINS: &[StockPlugin] = &[
+    StockPlugin::Curves,
+    StockPlugin::ColorBalance,
+    StockPlugin::ColorWheels,
+    StockPlugin::TemperatureTint,
+    StockPlugin::Posterize,
+    StockPlugin::Threshold,
+    StockPlugin::DifferenceKey,
+    StockPlugin::SpillSuppress,
+    StockPlugin::LightLeak,
+    StockPlugin::Scanlines,
+    StockPlugin::FilmGrain,
+    StockPlugin::FractalNoise,
+    StockPlugin::Dust,
+    StockPlugin::Scratches,
+    StockPlugin::Flicker,
+    StockPlugin::Halftone,
+    StockPlugin::Solid,
+    StockPlugin::FractalGen,
+    StockPlugin::GridGen,
+    StockPlugin::Shapes,
+    StockPlugin::PlasmaGen,
+    StockPlugin::Particles,
+    StockPlugin::Crop,
+    StockPlugin::Mosaic,
+    StockPlugin::Mirror,
+    StockPlugin::Repeat,
+    StockPlugin::Offset,
+    StockPlugin::Wave,
+    StockPlugin::Ripple,
+    StockPlugin::Twirl,
+    StockPlugin::Bulge,
+    StockPlugin::Spherize,
+    StockPlugin::LensDistortion,
+    StockPlugin::Pixelate,
+    StockPlugin::CornerPin,
+    StockPlugin::MeshWarp,
+    StockPlugin::Reframe,
+    StockPlugin::Liquify,
+    StockPlugin::Card3d,
+    StockPlugin::Saber,
+    StockPlugin::DirectionalBlur,
+    StockPlugin::MotionBlur,
+    StockPlugin::RadialBlur,
+    StockPlugin::ZoomBlur,
+    StockPlugin::Bilateral,
+];
+
+/// Stock plug-ins the Node Graph may embed as GPU `StockOp` twins.
+/// Superset of [`STOCK_WGSL_TWINS`] by the UV-resample and multi-stage
+/// kernels the graph path can still evaluate in one pass.
+pub const STOCK_GRAPH_CAPABLE: &[StockPlugin] = &[
+    StockPlugin::Posterize,
+    StockPlugin::Threshold,
+    StockPlugin::FilmGrain,
+    StockPlugin::Scanlines,
+    StockPlugin::Crop,
+    StockPlugin::TemperatureTint,
+    StockPlugin::SpillSuppress,
+    StockPlugin::DifferenceKey,
+    StockPlugin::Wave,
+    StockPlugin::Ripple,
+    StockPlugin::Twirl,
+    StockPlugin::Bulge,
+    StockPlugin::Spherize,
+    StockPlugin::LensDistortion,
+    StockPlugin::Mirror,
+    StockPlugin::Repeat,
+    StockPlugin::Offset,
+    StockPlugin::Pixelate,
+    StockPlugin::Mosaic,
+    StockPlugin::ChromaticAberration,
+    StockPlugin::RgbSplit,
+    StockPlugin::Emboss,
+    StockPlugin::EdgeDetect,
+    StockPlugin::Cartoon,
+    StockPlugin::Halftone,
+    StockPlugin::Card3d,
+    StockPlugin::CornerPin,
+    StockPlugin::Reframe,
+    StockPlugin::Liquify,
+    StockPlugin::Halo,
+    StockPlugin::Streaks,
+    StockPlugin::Curves,
+    StockPlugin::ColorBalance,
+    StockPlugin::ColorWheels,
+    StockPlugin::LightLeak,
+    StockPlugin::DirectionalBlur,
+    StockPlugin::MotionBlur,
+    StockPlugin::RadialBlur,
+    StockPlugin::ZoomBlur,
+    StockPlugin::Bilateral,
+];
+
+/// Stock plug-ins whose native pass reproduces the CPU kernel within u8
+/// rounding (gentle point/rect math, no time seeds, plus the bilinear-
+/// exact resampling twins): the set the live GPU chain may take without
+/// visual change. Excluded despite compiling: FilmGrain (frame-seeded CPU
+/// vs time-seeded twin), Threshold (steep smoothstep transfer curves
+/// amplify u8 rounding through cascades), and Halftone (luminance-
+/// thresholded binary dots flip on u8-quantized smooth gradients â€” the
+/// twin is exact, but the chain cannot bound it); those stay on the exact
+/// CPU path, as does export. Saber is excluded too: its twin is a fixed
+/// beam generator while the CPU kernel is mask-driven with a blur-based
+/// glow, so the two cannot agree â€” it needs a multi-stage (blur + merge)
+/// pass before it can rejoin this set. Stock Glow is excluded as well:
+/// threshold presence flips across the u8 boundary while the white
+/// screen amplifies any nonzero mask to full strength â€” unboundable in
+/// a u8 chain for the same reason as Threshold.
+///
+/// Blur family: Directional/Motion/Radial/Zoom/Bilateral have exact
+/// fragment twins (premultiplied gather, unpremultiplied output;
+/// bilateral fuses both range-weighted passes in one evaluation so no
+/// u8 intermediate ever carries the alpha-normalized luminance the
+/// weights read). Box and Defocus run the separable box compute path
+/// (`ComputeBoxPipeline`) â€” no fragment twins, so they are members here
+/// but stay out of [`stock_wgsl_plugins`]. Bokeh stays on the exact CPU
+/// path: its blurred-highlight alpha tail below 1/255 carries
+/// full-strength screen presence on the CPU but quantizes to zero in any
+/// u8 chain (same family as the Glow decline).
+pub const CHAIN_SAFE_STOCK: [StockPlugin; 46] = [
+    StockPlugin::Posterize,
+    StockPlugin::TemperatureTint,
+    StockPlugin::SpillSuppress,
+    StockPlugin::Crop,
+    StockPlugin::Scanlines,
+    StockPlugin::DifferenceKey,
+    StockPlugin::Wave,
+    StockPlugin::Ripple,
+    StockPlugin::Twirl,
+    StockPlugin::Bulge,
+    StockPlugin::Spherize,
+    StockPlugin::LensDistortion,
+    StockPlugin::Mirror,
+    StockPlugin::Repeat,
+    StockPlugin::Offset,
+    StockPlugin::Pixelate,
+    StockPlugin::Mosaic,
+    StockPlugin::ChromaticAberration,
+    StockPlugin::RgbSplit,
+    StockPlugin::Emboss,
+    StockPlugin::EdgeDetect,
+    StockPlugin::Cartoon,
+    StockPlugin::Card3d,
+    StockPlugin::Curves,
+    StockPlugin::ColorBalance,
+    StockPlugin::ColorWheels,
+    StockPlugin::LightLeak,
+    StockPlugin::Solid,
+    StockPlugin::GridGen,
+    StockPlugin::Shapes,
+    StockPlugin::CornerPin,
+    StockPlugin::Reframe,
+    StockPlugin::Liquify,
+    StockPlugin::LongShadow,
+    StockPlugin::Halo,
+    StockPlugin::Streaks,
+    StockPlugin::LightRays,
+    StockPlugin::GodRays,
+    StockPlugin::LensFlare,
+    StockPlugin::DirectionalBlur,
+    StockPlugin::MotionBlur,
+    StockPlugin::RadialBlur,
+    StockPlugin::ZoomBlur,
+    StockPlugin::BoxBlur,
+    StockPlugin::Defocus,
+    StockPlugin::Bilateral,
+];
+
 impl StockPlugin {
     /// All plug-ins in suite order.
     pub const fn all() -> &'static [StockPlugin] {
@@ -311,50 +482,7 @@ impl StockPlugin {
     /// Mirrors the twin table in `renderer::fx_pass` — a renderer test keeps
     /// the two in sync.
     pub fn graph_capable(self) -> bool {
-        use StockPlugin as S;
-        matches!(
-            self,
-            S::Posterize
-                | S::Threshold
-                | S::FilmGrain
-                | S::Scanlines
-                | S::Crop
-                | S::TemperatureTint
-                | S::SpillSuppress
-                | S::DifferenceKey
-                | S::Wave
-                | S::Ripple
-                | S::Twirl
-                | S::Bulge
-                | S::Spherize
-                | S::LensDistortion
-                | S::Mirror
-                | S::Repeat
-                | S::Offset
-                | S::Pixelate
-                | S::Mosaic
-                | S::ChromaticAberration
-                | S::RgbSplit
-                | S::Emboss
-                | S::EdgeDetect
-                | S::Cartoon
-                | S::Halftone
-                | S::Card3d
-                | S::CornerPin
-                | S::Reframe
-                | S::Liquify
-                | S::Halo
-                | S::Streaks
-                | S::Curves
-                | S::ColorBalance
-                | S::ColorWheels
-                | S::LightLeak
-                | S::DirectionalBlur
-                | S::MotionBlur
-                | S::RadialBlur
-                | S::ZoomBlur
-                | S::Bilateral
-        )
+        STOCK_GRAPH_CAPABLE.contains(&self)
     }
 }
 
