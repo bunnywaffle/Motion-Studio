@@ -1,7 +1,6 @@
 use compositor::{
     AffineTransform2D, BoundingBox2D, EvaluatedEffect, EvaluatedEffectType, EvaluatedLayer,
 };
-use gpui_kit::gpui::RenderImage;
 use image::RgbaImage;
 use project::{BlendMode, Color, LayerSource, ShapeType, StockPlugin, Vec2};
 use std::collections::hash_map::DefaultHasher;
@@ -1538,21 +1537,6 @@ fn shader_value_hash(v: &project::ShaderParamValue, h: &mut DefaultHasher) {
             color_hash(c, h);
         }
     }
-}
-
-/// Cached per-layer raster for the viewport.
-#[derive(Clone)]
-pub struct RasterEntry {
-    pub key: u64,
-    /// Straight-alpha BGRA8 bytes sized w*h (feeds `RenderImage` directly —
-    /// no PNG encode/decode round-trip on the display path).
-    pub bgra: Arc<Vec<u8>>,
-    /// Cached GPUI RenderImage (avoids cloning multi-megabyte vectors per frame).
-    pub render_image: Option<Arc<RenderImage>>,
-    pub w: u32,
-    pub h: u32,
-    pub avg: Color,
-    pub empty: bool,
 }
 
 /// Rasterize one layer into its AABB box (`out_w` x `out_h`, canvas px).

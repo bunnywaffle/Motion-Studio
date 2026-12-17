@@ -2,6 +2,7 @@
 use super::*;
 use crate::state::EditorState;
 use gpui_kit::base::{h_flex, v_flex, StyledExt, TestSupportExt};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dock::{BasePanel, Panel, PanelEvent};
 use gpui_kit::component::ActiveTheme;
 

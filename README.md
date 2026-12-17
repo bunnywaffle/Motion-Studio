@@ -105,7 +105,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 ## Status
 - **Phase 0 (Repository & Build System)**: 100% Complete
 - **Phase 1 (Core Engine Architecture)**: 100% Complete
-- **Phase 2 (Hardware-Accelerated Rendering Architecture)**: In Progress
+- **Phase 2 (Hardware-Accelerated Rendering Architecture)**: Complete — GPU effect twins + GPU layer compositor wired into the viewport/export path (CPU fallback preserved)
 - **Composition export**: Complete — MP4 / WebM / GIF / PNG sequence / PNG still, background rendering with live progress
 
 ## License

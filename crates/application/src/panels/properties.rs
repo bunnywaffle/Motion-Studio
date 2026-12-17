@@ -20,6 +20,10 @@ use std::collections::HashSet;
 
 // --- 3. Properties Panel ---
 
+/// Retained ShaderLab enum combobox states, keyed by (effect, param).
+type ComboStatesMap =
+    HashMap<(String, String, usize), Entity<ComboboxState<SearchableVec<String>>>>;
+
 pub struct PropertiesPanel {
     focus_handle: FocusHandle,
     state: Entity<EditorState>,
@@ -76,9 +80,7 @@ pub struct PropertiesPanel {
     pub shape_clipboard: Option<String>,
     /// Retained Combobox states per ShaderLab enum param
     /// (`effect_id`, `param`, selected index).
-    #[allow(clippy::type_complexity)]
-    pub combo_states:
-        HashMap<(String, String, usize), Entity<ComboboxState<SearchableVec<String>>>>,
+    pub combo_states: ComboStatesMap,
     /// Confirm subscriptions for the retained Combobox states.
     pub combo_subs: HashMap<(String, String, usize), Subscription>,
     /// Linked vector widgets (`effect_id:param` present = linked).
@@ -10529,7 +10531,7 @@ impl Render for PropertiesPanel {
                                             .px_2()
                                             .py_0p5()
                                             .bg(if is_locked { ae::mist().into() } else { cx.theme().muted })
-                                            .text_color(if is_locked { rgb(0x000000).into() } else { cx.theme().muted_foreground })
+                                            .text_color(if is_locked { ae::c000000().into() } else { cx.theme().muted_foreground })
                                             .rounded_sm()
                                             .cursor_pointer()
                                             .flex()

@@ -1,6 +1,6 @@
 # Current State
 
-> Snapshot — October 2026 (`main` @ `747ab4f` and later). The sections below
+> Snapshot — December 2026 (`main` @ `49f8f6e` and later). The sections below
 > preserve the original build-up history; this snapshot describes reality now.
 
 ## Snapshot: What the App Is Today
@@ -14,7 +14,7 @@
 - GPU effect chain serves Drop Shadow / Outer Glow end-to-end (silhouette fill → compute blur → colorized under-merge), with the CPU blit-stage aura skipping via a handled flag and the effects panel badge marking all four aura-family plugins GPU-accelerated.
 - Animation presets: 20 built-ins plus user-authored presets captured from a layer's animated transform and persisted to `<config>/MotionStudio/animation_presets.json` (timeline animation dropdown + dedicated Presets dock tab with apply/export-to-`.json`/delete).
 - Plug-in manager (Plugins dock tab): install portable effect packages (`.fx`/`.wgsl`/`.glsl`/`.txt` with `// @meta name="..."` + `vec4 effect(vec2 uv, vec4 color)`), validate them through the shader compiler, enable/disable/remove; enabled packages show under **Installed** in the Effects tab and apply as Shader Lab effects with the source embedded in the project. "Scan OpenFX Folder…" registers `.ofx` bundles (name/ID from `Contents/Info.plist` when available) into `<config>/MotionStudio/plugins.json`, each clearly marked **Unsupported** — metadata only, since this host has no OFX runtime yet.
-- **Test suite:** `cargo test --workspace` (per-crate counts drift between snapshots — trust the run, not this line); `gpu_multistage_batch_matches_cpu_within_tolerance` is a known flaky GPU-parity test on this machine (fails identically on clean HEAD).
+- **622 tests passing** (224 application, 167 project, 72 compositor, 47 renderer, 104 raster, 8 export); clippy clean, fmt clean; `gpu_multistage_batch_matches_cpu_within_tolerance` is a known flaky GPU-parity test on this machine (fails identically on clean HEAD).
 - Imported videos play: the viewer and the export frame callback probe the stream (ffprobe) and decode the playhead-exact frame through ffmpeg (`-ss`, raw RGBA, ≤2048 px); frames are cached per-frame with a 16-frame FIFO ring for scrubbing, and the layer cache invalidates per frame for video layers. Undecodable footage keeps the slate placeholder.
 - Properties inspector density pass: flat normal-case section headers, tighter rows, right-aligned labels, compact value pills with dim axis prefixes (X/Y), no inert keyframe navigation arrows, and aligned Rotation / Opacity values.
 - Every color menu (tool defaults for text/shape/solid, all effect color slots including Outer Glow) opens the full RGB/HEX/HSV picker next to its preset swatches.

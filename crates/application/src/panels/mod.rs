@@ -1,7 +1,5 @@
 use gpui_kit::assets::IconName;
-use gpui_kit::base::{h_flex, ElementExt as _, StyledExt};
-#[allow(unused_imports)]
-use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
@@ -74,7 +72,6 @@ pub mod ae {
         rgb(0x8e8e98)
     }
     /// Dimmed tertiary text.
-    #[allow(dead_code)]
     pub fn dimmed() -> Rgba {
         rgb(0x52525b)
     }
@@ -82,22 +79,11 @@ pub mod ae {
     pub fn accent() -> Rgba {
         rgb(0x3b82f6)
     }
-    /// Pro Blue accent.
-    #[allow(dead_code)]
-    pub fn cyan() -> Rgba {
-        rgb(0x3b82f6)
-    }
-    /// Vivid Violet secondary accent.
-    #[allow(dead_code)]
-    pub fn violet() -> Rgba {
-        rgb(0x8b5cf6)
-    }
     /// Selected timeline row & span subtle slate-blue tint.
     pub fn span() -> Rgba {
         rgb(0x1c2432)
     }
     /// Autosaved / success emerald.
-    #[allow(dead_code)]
     pub fn green() -> Rgba {
         rgb(0x10b981)
     }
@@ -189,31 +175,81 @@ pub mod ae {
     pub fn dove() -> Rgba {
         rgb(0x6e6e76)
     }
-
-    /// Small-caps dim section header: `▾ TITLE ......... count`.
-    #[allow(dead_code)]
-    pub fn section_header(title: &str, count: Option<usize>) -> Div {
-        let mut row = h_flex()
-            .px_2()
-            .py_1()
-            .mt_1()
-            .items_center()
-            .gap_1p5()
-            .text_xs()
-            .font_semibold()
-            .text_color(dim());
-        row = row.child(div().child("▾")).child(title.to_string());
-        if let Some(n) = count {
-            row = row.child(
-                div()
-                    .px_1p5()
-                    .rounded_sm()
-                    .bg(control())
-                    .text_color(dim())
-                    .child(format!("{n}")),
-            );
-        }
-        row
+    /// One-off tone (exact hex kept).
+    pub fn c18181b() -> Rgba {
+        rgb(0x18181b)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c2b2b30() -> Rgba {
+        rgb(0x2b2b30)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c27272b() -> Rgba {
+        rgb(0x27272b)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c141416() -> Rgba {
+        rgb(0x141416)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c121214() -> Rgba {
+        rgb(0x121214)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c1a1a1e() -> Rgba {
+        rgb(0x1a1a1e)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c63636b() -> Rgba {
+        rgb(0x63636b)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c0e0e11() -> Rgba {
+        rgb(0x0e0e11)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c000000() -> Rgba {
+        rgb(0x000000)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c141414() -> Rgba {
+        rgb(0x141414)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c2e2e2e() -> Rgba {
+        rgb(0x2e2e2e)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c262626() -> Rgba {
+        rgb(0x262626)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c101013() -> Rgba {
+        rgb(0x101013)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c323238() -> Rgba {
+        rgb(0x323238)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c2563eb() -> Rgba {
+        rgb(0x2563eb)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c16161a() -> Rgba {
+        rgb(0x16161a)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c383840() -> Rgba {
+        rgb(0x383840)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn cc4c4cc() -> Rgba {
+        rgb(0xc4c4cc)
+    }
+    /// One-off tone (exact hex kept).
+    pub fn c36363c() -> Rgba {
+        rgb(0x36363c)
     }
 }
 

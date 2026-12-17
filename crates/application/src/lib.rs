@@ -844,13 +844,13 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
     let bar_bg: Hsla = panels::ae::onyx().into();
     let well_bg: Hsla = panels::ae::control().into();
     let hover_bg: Hsla = panels::ae::hover().into();
-    let active_bg: Hsla = rgb(0x323238).into();
+    let active_bg: Hsla = panels::ae::c323238().into();
     let border_col: Hsla = panels::ae::border().into();
     let text_col: Hsla = panels::ae::text().into();
     let muted_col: Hsla = panels::ae::dim().into();
     let cyan: Hsla = panels::ae::accent().into();
     let cyan_hover: Hsla = panels::ae::timecode().into();
-    let cyan_active: Hsla = rgb(0x2563eb).into();
+    let cyan_active: Hsla = panels::ae::c2563eb().into();
     let emerald: Hsla = panels::ae::green().into();
     let amber: Hsla = panels::ae::amber().into();
     let coral: Hsla = panels::ae::danger().into();
@@ -884,7 +884,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.accent = hover_bg;
         c.accent_foreground = gpui::white();
 
-        c.popover = rgb(0x16161a).into();
+        c.popover = panels::ae::c16161a().into();
         c.popover_foreground = text_col;
 
         c.tab_bar = bar_bg;
@@ -921,7 +921,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.accordion = panel_bg;
         c.scrollbar = bar_bg;
         c.scrollbar_thumb = border_col;
-        c.scrollbar_thumb_hover = rgb(0x383840).into();
+        c.scrollbar_thumb_hover = panels::ae::c383840().into();
         c.slider_bar = cyan;
         c.slider_thumb = gpui::white();
         c.switch = border_col;
@@ -1027,7 +1027,7 @@ fn render_menubar(
             .text_color(if is_open {
                 panels::ae::white()
             } else {
-                rgb(0xc4c4cc)
+                panels::ae::cc4c4cc()
             })
             .hover(|s| s.bg(panels::ae::hover()).text_color(panels::ae::white()))
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
@@ -2371,7 +2371,7 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                                     a: 1.0,
                                 })
                                 .border_1()
-                                .border_color(rgb(0x36363c)),
+                                .border_color(panels::ae::c36363c()),
                         )
                         .child(div().font_medium().text_color(txt_col).child(fill_hex)),
                 ),

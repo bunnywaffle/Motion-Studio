@@ -21,6 +21,22 @@ pub enum ViewerContextMenuTarget {
     Layer(String),
 }
 
+/// Snapshot supplier for gizmo drag-start math (Rc-shared handles).
+type GizmoLayerSnap = Rc<dyn Fn(&mut App) -> Option<compositor::EvaluatedLayer>>;
+
+/// Cached per-layer raster for the viewport (app-side: it holds a
+/// GPUI RenderImage, so the raster crate stays GPUI-free).
+#[derive(Clone)]
+pub struct RasterEntry {
+    pub key: u64,
+    pub bgra: std::sync::Arc<Vec<u8>>,
+    pub render_image: Option<std::sync::Arc<gpui::RenderImage>>,
+    pub w: u32,
+    pub h: u32,
+    pub avg: Color,
+    pub empty: bool,
+}
+
 pub struct CompositionViewerPanel {
     focus_handle: FocusHandle,
     state: Entity<EditorState>,
@@ -62,7 +78,7 @@ pub struct CompositionViewerPanel {
     /// the node kind instead).
     pub mask_down_moved: bool,
     /// Per-layer CPU raster cache (layer id -> last raster).
-    pub raster_cache: HashMap<String, crate::raster::RasterEntry>,
+    pub raster_cache: HashMap<String, RasterEntry>,
     /// Decoded gpui render images by (layer id, raster key). Pointer
     /// keys are unsafe here (freed Arcs reuse addresses and would serve
     /// stale frames); the content key cannot collide without the raster
@@ -1067,7 +1083,7 @@ impl Render for CompositionViewerPanel {
                                 None
                             };
                             let bgra = std::sync::Arc::new(bgra_vec);
-                            let e = crate::raster::RasterEntry {
+                            let e = RasterEntry {
                                 key: cache_key,
                                 bgra,
                                 render_image,
@@ -1458,10 +1474,7 @@ impl Render for CompositionViewerPanel {
                         // copies per handle: every mouse handler owns its own).
                         // Snapshot the evaluated layer for drag-start math.
                         // Rc-shared: every handle captures it without moves.
-                        #[allow(clippy::type_complexity)]
-                        let snap_layer: Rc<
-                            dyn Fn(&mut App) -> Option<compositor::EvaluatedLayer>,
-                        > = Rc::new({
+                        let snap_layer: GizmoLayerSnap = Rc::new({
                             let giz_state = giz_state.clone();
                             let giz_lid = giz_lid.clone();
                             move |cx: &mut App| {

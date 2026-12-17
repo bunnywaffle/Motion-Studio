@@ -1406,9 +1406,9 @@ impl ProjectPanel {
                     .w(px(380.))
                     .p_4()
                     .rounded_lg()
-                    .bg(rgb(0x18181b))
+                    .bg(ae::c18181b())
                     .border_1()
-                    .border_color(rgb(0x2b2b30))
+                    .border_color(ae::c2b2b30())
                     .shadow_xl()
                     .gap_3()
                     .child(
@@ -1434,7 +1434,7 @@ impl ProjectPanel {
                                     .p_1()
                                     .rounded_sm()
                                     .text_color(ae::smoke())
-                                    .hover(|s| s.bg(rgb(0x27272b)).text_color(ae::white()))
+                                    .hover(|s| s.bg(ae::c27272b()).text_color(ae::white()))
                                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                         p_close.update(cx, |this, cx| {
                                             this.show_interpret_dialog = false;
@@ -1449,7 +1449,7 @@ impl ProjectPanel {
                             .gap_2()
                             .p_3()
                             .rounded_md()
-                            .bg(rgb(0x141416))
+                            .bg(ae::c141416())
                             .border_1()
                             .border_color(ae::gunmetal())
                             .child(
@@ -1592,8 +1592,6 @@ fn project_grid_wrap(items: Vec<AnyElement>) -> AnyElement {
 }
 
 pub struct ProjectItemRow {
-    #[allow(dead_code)]
-    pub id: String,
     pub name: String,
     pub type_name: String,
     pub type_color: Rgba,
@@ -1667,7 +1665,7 @@ fn project_grid_card(
                     .w(px(56.))
                     .h(px(56.))
                     .rounded_sm()
-                    .bg(rgb(0x121214))
+                    .bg(ae::c121214())
                     .flex()
                     .items_center()
                     .justify_center()
@@ -1726,7 +1724,6 @@ impl Render for ProjectPanel {
                 "COMP".to_string()
             };
             all_rows.push(ProjectItemRow {
-                id: comp.id.clone(),
                 name: comp.name.clone(),
                 type_name: "Composition".to_string(),
                 type_color: ae::accent(),
@@ -1842,7 +1839,6 @@ impl Render for ProjectPanel {
                 };
 
             all_rows.push(ProjectItemRow {
-                id: asset.id.clone(),
                 name: display_name,
                 type_name,
                 type_color,
@@ -1870,7 +1866,6 @@ impl Render for ProjectPanel {
                 } = &layer.source
                 {
                     all_rows.push(ProjectItemRow {
-                        id: layer.id.clone(),
                         name: layer.name.clone(),
                         type_name: "Solid Footage".to_string(),
                         type_color: ae::pearl(),
@@ -1896,7 +1891,6 @@ impl Render for ProjectPanel {
                     });
                 } else if matches!(&layer.source, LayerSource::Procedural { .. }) {
                     all_rows.push(ProjectItemRow {
-                        id: layer.id.clone(),
                         name: layer.name.clone(),
                         type_name: "Adjustment".to_string(),
                         type_color: ae::pearl(),
@@ -2497,7 +2491,7 @@ impl Render for ProjectPanel {
                 } else {
                     rgba(0x00000000)
                 })
-                .hover(|s| if is_selected { s } else { s.bg(rgb(0x1a1a1e)) })
+                .hover(|s| if is_selected { s } else { s.bg(ae::c1a1a1e()) })
                 .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                     p_select.update(cx, |this, cx| {
                         this.selected_item = Some(sel_for_click.clone());
@@ -2634,7 +2628,7 @@ impl Render for ProjectPanel {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(0x63636b))
+                    .text_color(ae::c63636b())
                     .hover(|s| s.text_color(ae::smoke()))
                     .child("+ Drag media anywhere to import"),
             );
@@ -2820,7 +2814,7 @@ impl Render for ProjectPanel {
             .flex_col()
             .relative()
             .overflow_hidden()
-            .bg(rgb(0x0e0e11))
+            .bg(ae::c0e0e11())
             .text_color(cx.theme().foreground)
             .child(panel_header)
             .child(preview_card)

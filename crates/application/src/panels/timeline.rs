@@ -800,6 +800,16 @@ pub struct ContextMenuState {
     pub pos: Point<Pixels>,
 }
 
+/// Snapshot row for one timeline layer header.
+type TimelineLayerRow = (
+    String,
+    BlendMode,
+    TrackMatteMode,
+    Option<String>,
+    Vec<(String, String)>,
+    Vec<(String, project::MaskMode)>,
+);
+
 pub struct TimelinePanel {
     pub easing_dropdown_open: bool,
     pub animation_dropdown_open: bool,
@@ -2172,7 +2182,7 @@ fn render_graph_view(
         .flex_1()
         .min_h(px(GRAPH_PLOT_H))
         .relative()
-        .bg(rgb(0x141414));
+        .bg(ae::c141414());
 
     // Grid: horizontal quarters + per-second verticals across the VIEW.
     if show_grid {
@@ -2184,7 +2194,7 @@ fn render_graph_view(
                     .right_0()
                     .top(relative(frac))
                     .h(px(1.))
-                    .bg(rgb(0x2e2e2e)),
+                    .bg(ae::c2e2e2e()),
             );
         }
         let span_secs = (view.t1 - view.t0).max(0.5);
@@ -2202,7 +2212,7 @@ fn render_graph_view(
                     .bottom_0()
                     .left(relative(f))
                     .w(px(1.))
-                    .bg(rgb(0x262626)),
+                    .bg(ae::c262626()),
             );
             s += step;
         }
@@ -3319,15 +3329,7 @@ impl Render for TimelinePanel {
         // renames and add/remove never show stale picks.
         {
             // Owned snapshots (guard dropped before any `cx.new`).
-            #[allow(clippy::type_complexity)]
-            let rows: Vec<(
-                String,
-                BlendMode,
-                TrackMatteMode,
-                Option<String>,
-                Vec<(String, String)>,
-                Vec<(String, project::MaskMode)>,
-            )> = {
+            let rows: Vec<TimelineLayerRow> = {
                 let st = self.state.read(cx);
                 match st.active_composition() {
                     Some(comp) => comp
@@ -3631,7 +3633,7 @@ impl Render for TimelinePanel {
                         .bg(if idx % 2 == 0 {
                             ae::bg()
                         } else {
-                            rgb(0x101013)
+                            ae::c101013()
                         })
                         .text_color(ae::text())
                         .hover(|s| s.bg(ae::hover()));
