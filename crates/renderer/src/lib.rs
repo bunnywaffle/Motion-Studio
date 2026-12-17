@@ -21,7 +21,6 @@ pub use shader_lab::{
     ShaderLabPipeline, UniformField, RUNTIME_UNIFORMS,
 };
 
-
 /// Serialize tests that create a wgpu device: concurrent headless
 /// device creation intermittently stalls on some drivers.
 #[cfg(test)]
