@@ -5,6 +5,10 @@ built-in effect showing which implementations exist. CPU raster is the
 reference implementation; GPU twins must match it within u8 rounding to
 join a chain-safe list.
 
+The registries themselves live in one place: `project::stock`
+(`STOCK_WGSL_TWINS`, `STOCK_GRAPH_CAPABLE`, `CHAIN_SAFE_STOCK`);
+`renderer::fx_pass` derives/re-exports them.
+
 ## Stock plug-ins (`project::StockPlugin`, CPU: `crates/raster/src/stock.rs`)
 
 | Plug-in | WGSL twin (`stock_wgsl_plugins`) | u8 chain-safe (`CHAIN_SAFE_STOCK`) |
