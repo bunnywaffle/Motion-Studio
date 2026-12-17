@@ -856,8 +856,8 @@ where
             } else if has_modifier {
                 val_view = val_view
                     .bg(rgba(0x9a9aa218))
-                    .border_color(rgb(0x9a9aa2))
-                    .text_color(rgb(0xb2b2ba))
+                    .border_color(ae::haze())
+                    .text_color(ae::silver())
                     .hover(|s| s.bg(rgba(0x9a9aa230)))
                     .cursor_col_resize();
             } else {
@@ -1010,7 +1010,7 @@ where
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0x9a9aa2))
+                                    .text_color(ae::haze())
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.8))
                                     .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
@@ -1143,13 +1143,13 @@ where
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
-                    .text_color(rgb(0x9a9aa2))
+                    .text_color(ae::haze())
                     .bg(rgba(0x9a9aa220))
-                    .hover(|s| s.text_color(rgb(0xb2b2ba)).bg(rgba(0x9a9aa230)))
+                    .hover(|s| s.text_color(ae::silver()).bg(rgba(0x9a9aa230)))
                     .cursor_col_resize();
             } else {
                 val_view = val_view
-                    .text_color(rgb(0x9a9aa2))
+                    .text_color(ae::haze())
                     .hover(|s| s.text_color(rgb(0xa3a3ab)).bg(rgba(0x9a9aa220)))
                     .cursor_col_resize();
             }
@@ -1265,7 +1265,7 @@ where
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0x9a9aa2))
+                                    .text_color(ae::haze())
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.8))
                                     .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
@@ -2327,7 +2327,7 @@ fn property_keyframe_controls(
                 .cursor_pointer()
                 .p_0p5()
                 .rounded_sm()
-                .text_color(rgb(0x9a9aa2))
+                .text_color(ae::haze())
                 .hover(|s| s.bg(rgba(0x9a9aa220)))
                 .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
                     crate::modifier_graph_view::open_modifier_graph_window(
@@ -2523,7 +2523,7 @@ pub(crate) fn effect_param_keyframe_controls(
                 .cursor_pointer()
                 .p_0p5()
                 .rounded_sm()
-                .text_color(rgb(0x9a9aa2))
+                .text_color(ae::haze())
                 .hover(|s| s.bg(rgba(0x9a9aa220)))
                 .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
                     crate::modifier_graph_view::open_modifier_graph_window(
@@ -5666,8 +5666,8 @@ fn render_applied_effects(
                                     .rounded_sm()
                                     .bg(rgba(0x9a9aa220))
                                     .border_1()
-                                    .border_color(rgb(0x9a9aa2))
-                                    .text_color(rgb(0x9a9aa2))
+                                    .border_color(ae::haze())
+                                    .text_color(ae::haze())
                                     .text_xs()
                                     .font_medium()
                                     .flex()
@@ -7127,7 +7127,7 @@ fn render_applied_effects(
                                 .map(|(id, _)| id != &effect.id)
                                 .unwrap_or(false);
                         if show {
-                            rgb(0xb5b5bd)
+                            ae::fog()
                         } else {
                             cx.theme().secondary.into()
                         }
@@ -10528,7 +10528,7 @@ impl Render for PropertiesPanel {
                                         div()
                                             .px_2()
                                             .py_0p5()
-                                            .bg(if is_locked { rgb(0xd4d4d8).into() } else { cx.theme().muted })
+                                            .bg(if is_locked { ae::mist().into() } else { cx.theme().muted })
                                             .text_color(if is_locked { rgb(0x000000).into() } else { cx.theme().muted_foreground })
                                             .rounded_sm()
                                             .cursor_pointer()
@@ -10924,7 +10924,7 @@ impl Render for PropertiesPanel {
                         .py_1()
                         .rounded_sm()
                         .text_xs()
-                        .text_color(rgb(0x9a9aa2))
+                        .text_color(ae::haze())
                         .hover(|s| s.bg(cx.theme().accent))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_rm_mg.update(cx, |s, cx| {

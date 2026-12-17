@@ -198,27 +198,6 @@ fn write_straight_rgba8(buf: &mut FloatBuf, rgba: &[u8]) {
     }
 }
 
-/// Flag whether the current layer render may route the built-in aura
-/// (Drop Shadow / Outer Glow) through the GPU chain. Forwarded per raster
-/// (thread-local in the renderer, so parallel div renders never
-/// cross-talk); exotic blend modes composite the aura through their own
-/// math and keep the CPU path.
-pub fn set_aura_gpu_ok(ok: bool) {
-    renderer::set_aura_gpu_ok(ok);
-}
-
-/// Whether the last GPU chain pass served the aura stages itself: the
-/// rasterizer's CPU blit stage checks it right after `apply_layer_fx` and
-/// skips its own Drop Shadow / Outer Glow handling to avoid double-applying.
-pub fn aura_gpu_handled() -> bool {
-    renderer::aura_gpu_handled()
-}
-
-/// Clear the per-call handled marker (called at `apply_layer_fx` entry).
-pub fn reset_aura_gpu_handled() {
-    renderer::reset_aura_gpu_handled();
-}
-
 /// Run a layer's whole `apply_layer_fx` chain on the GPU when every
 /// enabled effect is in the parity-audited [`renderer::CHAIN_SAFE_STOCK`]
 /// / [`renderer::CHAIN_SAFE_BUILTIN`] sets (gentle point/rect twins; blur
@@ -227,18 +206,24 @@ pub fn reset_aura_gpu_handled() {
 /// Params are descriptor-resolved first so packed uniforms match exactly
 /// what the CPU kernels see. Returns false for the transparent CPU
 /// fallback (no hardware, unsupported chain, any GPU error).
-pub fn gpu_fx_chain(buf: &mut FloatBuf, effects: &[EvaluatedEffect], time_s: f32) -> bool {
+pub fn gpu_fx_chain(
+    buf: &mut FloatBuf,
+    effects: &[EvaluatedEffect],
+    time_s: f32,
+    aura_ok: bool,
+) -> (bool, bool) {
     if buf.w == 0 || buf.h == 0 {
-        return false;
+        return (false, false);
     }
     let Ok(mut lock) = get_gpu_engine().lock() else {
-        return false;
+        return (false, false);
     };
     let Some(engine) = lock.as_mut() else {
-        return false;
+        return (false, false);
     };
+    engine.set_aura_ok(aura_ok);
     if !engine.supports_fx_chain(effects) {
-        return false;
+        return (false, false);
     }
     let resolved: Vec<EvaluatedEffect> = effects
         .iter()
@@ -254,11 +239,13 @@ pub fn gpu_fx_chain(buf: &mut FloatBuf, effects: &[EvaluatedEffect], time_s: f32
         })
         .collect();
     let rgba = buf.to_rgba8();
+    engine.reset_aura_handled();
     let Ok(out) = engine.process_rgba_frame(&rgba, buf.w, buf.h, &resolved, time_s) else {
-        return false;
+        return (false, false);
     };
     write_straight_rgba8(buf, &out);
-    true
+    let handled = engine.aura_handled();
+    (true, handled)
 }
 
 /// Full spatial bloom (bright-pass -> blur -> screen) on the GPU.

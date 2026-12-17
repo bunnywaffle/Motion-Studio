@@ -3808,7 +3808,7 @@ impl Render for AppView {
                                 .rounded_full()
                                 .bg(rgb(0x1f1f24))
                                 .border_1()
-                                .border_color(rgb(0x9a9aa2))
+                                .border_color(panels::ae::haze())
                                 .shadow_lg()
                                 .child(
                                     div()
@@ -3823,14 +3823,14 @@ impl Render for AppView {
                                     div()
                                         .text_xs()
                                         .font_medium()
-                                        .text_color(rgb(0xfafafa))
+                                        .text_color(panels::ae::paper())
                                         .child(toast_text),
                                 )
                                 .child(
                                     div()
                                         .cursor_pointer()
                                         .text_xs()
-                                        .text_color(rgb(0x8f8f99))
+                                        .text_color(panels::ae::smoke())
                                         .hover(|s| s.text_color(panels::ae::white()))
                                         .child("✕")
                                         .on_mouse_down(

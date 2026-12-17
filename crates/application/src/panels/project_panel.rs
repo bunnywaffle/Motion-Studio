@@ -1419,12 +1419,12 @@ impl ProjectPanel {
                                 h_flex()
                                     .gap_2()
                                     .items_center()
-                                    .child(icon_box_color(IconName::Info, rgb(0xb5b5bd)))
+                                    .child(icon_box_color(IconName::Info, ae::fog()))
                                     .child(
                                         div()
                                             .font_bold()
                                             .text_sm()
-                                            .text_color(rgb(0xfafafa))
+                                            .text_color(ae::paper())
                                             .child("Footage Properties & Interpret"),
                                     ),
                             )
@@ -1433,7 +1433,7 @@ impl ProjectPanel {
                                     .cursor_pointer()
                                     .p_1()
                                     .rounded_sm()
-                                    .text_color(rgb(0x8f8f99))
+                                    .text_color(ae::smoke())
                                     .hover(|s| s.bg(rgb(0x27272b)).text_color(ae::white()))
                                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                         p_close.update(cx, |this, cx| {
@@ -1455,12 +1455,12 @@ impl ProjectPanel {
                             .child(
                                 h_flex()
                                     .justify_between()
-                                    .child(div().text_xs().text_color(rgb(0x8f8f99)).child("Name:"))
+                                    .child(div().text_xs().text_color(ae::smoke()).child("Name:"))
                                     .child(
                                         div()
                                             .text_xs()
                                             .font_semibold()
-                                            .text_color(rgb(0xfafafa))
+                                            .text_color(ae::paper())
                                             .child(title),
                                     ),
                             )
@@ -1468,14 +1468,9 @@ impl ProjectPanel {
                                 h_flex()
                                     .justify_between()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(0x8f8f99))
-                                            .child("File Size:"),
+                                        div().text_xs().text_color(ae::smoke()).child("File Size:"),
                                     )
-                                    .child(
-                                        div().text_xs().text_color(rgb(0xfafafa)).child(size_str),
-                                    ),
+                                    .child(div().text_xs().text_color(ae::paper()).child(size_str)),
                             )
                             .child(
                                 h_flex()
@@ -1483,12 +1478,10 @@ impl ProjectPanel {
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0x8f8f99))
+                                            .text_color(ae::smoke())
                                             .child("Dimensions:"),
                                     )
-                                    .child(
-                                        div().text_xs().text_color(rgb(0xfafafa)).child(dims_str),
-                                    ),
+                                    .child(div().text_xs().text_color(ae::paper()).child(dims_str)),
                             )
                             .child(
                                 h_flex()
@@ -1496,25 +1489,18 @@ impl ProjectPanel {
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0x8f8f99))
+                                            .text_color(ae::smoke())
                                             .child("Frame Rate:"),
                                     )
-                                    .child(
-                                        div().text_xs().text_color(rgb(0xfafafa)).child(fps_str),
-                                    ),
+                                    .child(div().text_xs().text_color(ae::paper()).child(fps_str)),
                             )
                             .child(
                                 h_flex()
                                     .justify_between()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(0x8f8f99))
-                                            .child("Duration:"),
+                                        div().text_xs().text_color(ae::smoke()).child("Duration:"),
                                     )
-                                    .child(
-                                        div().text_xs().text_color(rgb(0xfafafa)).child(dur_str),
-                                    ),
+                                    .child(div().text_xs().text_color(ae::paper()).child(dur_str)),
                             )
                             .child(
                                 h_flex()
@@ -1522,13 +1508,13 @@ impl ProjectPanel {
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0x8f8f99))
+                                            .text_color(ae::smoke())
                                             .child("Pixel Aspect Ratio:"),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0xfafafa))
+                                            .text_color(ae::paper())
                                             .child("1.00 (Square Pixels)"),
                                     ),
                             )
@@ -1538,13 +1524,13 @@ impl ProjectPanel {
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0x8f8f99))
+                                            .text_color(ae::smoke())
                                             .child("Alpha Channel:"),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0xfafafa))
+                                            .text_color(ae::paper())
                                             .child("Straight / Premultiplied"),
                                     ),
                             )
@@ -1552,15 +1538,12 @@ impl ProjectPanel {
                                 v_flex()
                                     .gap_0p5()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(0x8f8f99))
-                                            .child("File Path:"),
+                                        div().text_xs().text_color(ae::smoke()).child("File Path:"),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
-                                            .text_color(rgb(0x71717a))
+                                            .text_color(ae::steel())
                                             .truncate()
                                             .child(path_str),
                                     ),
@@ -1573,8 +1556,8 @@ impl ProjectPanel {
                             .px_3()
                             .py_1p5()
                             .rounded_md()
-                            .bg(rgb(0x9a9aa2))
-                            .text_color(rgb(0x09090b))
+                            .bg(ae::haze())
+                            .text_color(ae::void())
                             .text_xs()
                             .font_semibold()
                             .hover(|s| s.opacity(0.9))
@@ -1700,7 +1683,7 @@ fn project_grid_card(
                 .text_center()
                 .child(row.name.clone()),
         )
-        .child(div().text_color(rgb(0x8f8f99)).child(row.type_name.clone()))
+        .child(div().text_color(ae::smoke()).child(row.type_name.clone()))
         .into_any_element()
 }
 
@@ -1796,10 +1779,10 @@ impl Render for ProjectPanel {
                         };
                         (
                             type_str.to_string(),
-                            rgb(0xb5b5bd),
+                            ae::fog(),
                             badge.to_string(),
                             IconName::Film,
-                            rgb(0xb5b5bd),
+                            ae::fog(),
                             "25".to_string(),
                             Some((1920, 1080)),
                             Some("00:00:23:14 · 48.000 kHz / 16-bit / Stereo".to_string()),
@@ -1817,10 +1800,10 @@ impl Render for ProjectPanel {
                         };
                         (
                             type_str.to_string(),
-                            rgb(0xb2b2ba),
+                            ae::silver(),
                             badge.to_string(),
                             IconName::Image,
-                            rgb(0xb2b2ba),
+                            ae::silver(),
                             fps.to_string(),
                             Some((w, h)),
                             Some(format!("{w} × {h} · 32-bit RGBA · (1.00 PAR)")),
@@ -1828,30 +1811,30 @@ impl Render for ProjectPanel {
                     }
                     project::AssetType::Audio => (
                         "Wave Audio".to_string(),
-                        rgb(0xc9c9cf),
+                        ae::pearl(),
                         "WAV".to_string(),
                         IconName::Music,
-                        rgb(0xc9c9cf),
+                        ae::pearl(),
                         "48.0k".to_string(),
                         None,
                         Some("48.000 kHz / 16-bit / Stereo".to_string()),
                     ),
                     project::AssetType::Vector => (
                         "Vector Graphic".to_string(),
-                        rgb(0xc9c9cf),
+                        ae::pearl(),
                         "SVG".to_string(),
                         IconName::Pen,
-                        rgb(0xc9c9cf),
+                        ae::pearl(),
                         "Vector".to_string(),
                         None,
                         Some("Scalable Vector Graphic · (1.00 PAR)".to_string()),
                     ),
                     _ => (
                         "Media File".to_string(),
-                        rgb(0x8f8f99),
+                        ae::smoke(),
                         "FILE".to_string(),
                         IconName::Folder,
-                        rgb(0x8f8f99),
+                        ae::smoke(),
                         "—".to_string(),
                         None,
                         None,
@@ -1890,7 +1873,7 @@ impl Render for ProjectPanel {
                         id: layer.id.clone(),
                         name: layer.name.clone(),
                         type_name: "Solid Footage".to_string(),
-                        type_color: rgb(0xc9c9cf),
+                        type_color: ae::pearl(),
                         badge: "SOLID".to_string(),
                         size_bytes: 0,
                         size_formatted: "—".to_string(),
@@ -1916,7 +1899,7 @@ impl Render for ProjectPanel {
                         id: layer.id.clone(),
                         name: layer.name.clone(),
                         type_name: "Adjustment".to_string(),
-                        type_color: rgb(0xc9c9cf),
+                        type_color: ae::pearl(),
                         badge: "ADJUST".to_string(),
                         size_bytes: 0,
                         size_formatted: "—".to_string(),
@@ -1926,7 +1909,7 @@ impl Render for ProjectPanel {
                             format!("{:.2}", comp.frame_rate)
                         },
                         icon: IconName::SlidersHorizontal,
-                        icon_color: rgb(0xc9c9cf),
+                        icon_color: ae::pearl(),
                         selection: ProjectSelection::Adjustment(layer.id.clone()),
                         path: None,
                         dimensions: Some((comp.width, comp.height)),
@@ -2044,8 +2027,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .child(icon_box(IconName::Copy)),
                     )
                     .child(
@@ -2053,8 +2036,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                                 let pos = event.position;
                                 p_more_menu.update(cx, |this, cx| {
@@ -2145,7 +2128,7 @@ impl Render for ProjectPanel {
                                         .right(px(3.))
                                         .text_xs()
                                         .font_bold()
-                                        .text_color(rgb(0x71717a))
+                                        .text_color(ae::steel())
                                         .child(thumb_badge),
                                 ),
                         )
@@ -2184,7 +2167,7 @@ impl Render for ProjectPanel {
                                 .child(
                                     div()
                                         .text_xs()
-                                        .text_color(rgb(0x71717a))
+                                        .text_color(ae::steel())
                                         .truncate()
                                         .child(dims_line),
                                 )
@@ -2201,7 +2184,7 @@ impl Render for ProjectPanel {
                     div()
                         .text_xs()
                         .font_medium()
-                        .text_color(rgb(0x71717a))
+                        .text_color(ae::steel())
                         .child(item.size_formatted.clone()),
                 )
                 .into_any_element()
@@ -2219,7 +2202,7 @@ impl Render for ProjectPanel {
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgb(0x71717a))
+                        .text_color(ae::steel())
                         .child("No media selected · Import media to start"),
                 )
                 .into_any_element()
@@ -2258,7 +2241,7 @@ impl Render for ProjectPanel {
                         div()
                             .cursor_pointer()
                             .p_0p5()
-                            .text_color(rgb(0x71717a))
+                            .text_color(ae::steel())
                             .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, window, cx| {
                                 s_inp.update(cx, |inp, cx| inp.set_value("", window, cx));
@@ -2291,11 +2274,11 @@ impl Render for ProjectPanel {
                             .py_0p5()
                             .rounded_sm()
                             .bg(if !is_grid {
-                                rgb(0x26262c)
+                                ae::line2()
                             } else {
                                 rgba(0x00000000)
                             })
-                            .text_color(if !is_grid { ae::white() } else { rgb(0x71717a) })
+                            .text_color(if !is_grid { ae::white() } else { ae::steel() })
                             .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_list.update(cx, |this, cx| {
@@ -2314,11 +2297,11 @@ impl Render for ProjectPanel {
                             .py_0p5()
                             .rounded_sm()
                             .bg(if is_grid {
-                                rgb(0x26262c)
+                                ae::line2()
                             } else {
                                 rgba(0x00000000)
                             })
-                            .text_color(if is_grid { ae::white() } else { rgb(0x71717a) })
+                            .text_color(if is_grid { ae::white() } else { ae::steel() })
                             .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_grid.update(cx, |this, cx| {
@@ -2381,7 +2364,7 @@ impl Render for ProjectPanel {
             .border_color(ae::border())
             .text_xs()
             .font_medium()
-            .text_color(rgb(0x71717a))
+            .text_color(ae::steel())
             .items_center()
             .child(
                 h_flex()
@@ -2560,7 +2543,7 @@ impl Render for ProjectPanel {
                                 .text_color(if is_selected {
                                     ae::white()
                                 } else {
-                                    rgb(0xfafafa)
+                                    ae::paper()
                                 })
                                 .child(row.name.clone()),
                         ),
@@ -2576,7 +2559,7 @@ impl Render for ProjectPanel {
                             div()
                                 .truncate()
                                 .text_xs()
-                                .text_color(rgb(0x8f8f99))
+                                .text_color(ae::smoke())
                                 .child(row.type_name.clone()),
                         ),
                 )
@@ -2588,7 +2571,7 @@ impl Render for ProjectPanel {
                         .text_color(if is_selected {
                             ae::white()
                         } else {
-                            rgb(0x8f8f99)
+                            ae::smoke()
                         })
                         .child(row.size_formatted.clone()),
                 )
@@ -2597,7 +2580,7 @@ impl Render for ProjectPanel {
                         .w(px(70.))
                         .text_right()
                         .text_xs()
-                        .text_color(rgb(0x8f8f99))
+                        .text_color(ae::smoke())
                         .child(row.fps_display.clone()),
                 );
 
@@ -2652,7 +2635,7 @@ impl Render for ProjectPanel {
                 div()
                     .text_xs()
                     .text_color(rgb(0x63636b))
-                    .hover(|s| s.text_color(rgb(0x8f8f99)))
+                    .hover(|s| s.text_color(ae::smoke()))
                     .child("+ Drag media anywhere to import"),
             );
 
@@ -2690,8 +2673,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let s_imp = p_bottom_folder.clone();
                                 cx.spawn(|cx: &mut AsyncApp| {
@@ -2747,8 +2730,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_comp.update(cx, |this, cx| {
                                     this.show_new_comp = true;
@@ -2766,8 +2749,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_solid.update(cx, |s, cx| {
                                     let color = Color::from_rgba_u8(245, 158, 11, 255);
@@ -2784,8 +2767,8 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
+                            .text_color(ae::steel())
+                            .hover(|s| s.bg(ae::line2()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_info.update(cx, |this, cx| {
                                     this.show_interpret_dialog = !this.show_interpret_dialog;
@@ -2801,7 +2784,7 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_1()
                             .rounded_sm()
-                            .text_color(rgb(0x71717a))
+                            .text_color(ae::steel())
                             .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let sel = current_sel.clone();

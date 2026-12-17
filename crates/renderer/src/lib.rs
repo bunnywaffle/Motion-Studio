@@ -13,9 +13,7 @@ pub use fx_pass::{
     builtin_gpu_id, fx_fragment_src, stock_wgsl_plugins, FxMergePass, FxPass, FxUniforms,
     CHAIN_SAFE_BUILTIN, CHAIN_SAFE_STOCK, FX_VERT,
 };
-pub use gpu_effect_engine::{
-    aura_gpu_handled, reset_aura_gpu_handled, set_aura_gpu_ok, GpuEffectEngine,
-};
+pub use gpu_effect_engine::GpuEffectEngine;
 pub use shader_lab::{
     build_uniform_buffer, compile_source, hash_source, CachedShader, ShaderLabCache,
     ShaderLabPipeline, UniformField, RUNTIME_UNIFORMS,

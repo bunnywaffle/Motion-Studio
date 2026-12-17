@@ -1854,8 +1854,15 @@ pub fn rasterize_layer(
     };
     // Exotic blend modes composite the aura through their own math — the
     // GPU aura (which rides the content pipework) stays Normal-only.
-    super::buffer::set_aura_gpu_ok(layer.blend_mode == BlendMode::Normal);
-    apply_layer_fx(&mut work, base_w, base_h, effects, &fx, true);
+    let aura_handled = apply_layer_fx(
+        &mut work,
+        base_w,
+        base_h,
+        effects,
+        &fx,
+        true,
+        layer.blend_mode == BlendMode::Normal,
+    );
     let mut blur_total = 0.0f32;
     let mut bloom: Option<(f32, f32)> = None;
     for eff in &layer.effects {
@@ -1937,7 +1944,7 @@ pub fn rasterize_layer(
     // would still pay the sil extraction).
     let mut shadow = None;
     let mut shadow_blurred: Option<FloatBuf> = None;
-    if !super::buffer::aura_gpu_handled() {
+    if !aura_handled {
         for eff in &layer.effects {
             if !eff.enabled {
                 continue;
@@ -1976,7 +1983,7 @@ pub fn rasterize_layer(
         }
     }
     // Outer glow (blurred expanded silhouette rendered outward).
-    if !super::buffer::aura_gpu_handled() {
+    if !aura_handled {
         for eff in &layer.effects {
             if !eff.enabled {
                 continue;
@@ -2693,16 +2700,16 @@ pub(crate) fn apply_layer_fx(
     effects: &[EvaluatedEffect],
     fx: &RasterFx,
     allow_gpu: bool,
-) {
-    // Built-in aura stages (Drop Shadow / Outer Glow) may be served on
-    // the GPU chain above; the marker is per-call so a stale flag never
-    // skips a later CPU aura pass.
-    super::buffer::reset_aura_gpu_handled();
+    aura_ok: bool,
+) -> bool {
     // Whole-chain GPU fast path (viewport only; export stays CPU-exact):
     // deterministic stock twins run natively, everything else (or any GPU
     // miss) falls through to the per-pixel CPU chain below.
-    if allow_gpu && super::buffer::gpu_fx_chain(buf, effects, fx.time_s) {
-        return;
+    if allow_gpu {
+        let (ran, handled) = super::buffer::gpu_fx_chain(buf, effects, fx.time_s, aura_ok);
+        if ran {
+            return handled;
+        }
     }
     for eff in effects {
         if !eff.enabled {
@@ -2728,6 +2735,7 @@ pub(crate) fn apply_layer_fx(
             other => apply_effect_pixels(buf, base_w, base_h, other, fx),
         }
     }
+    false
 }
 
 pub(crate) fn apply_bloom(buf: &mut FloatBuf, intensity: f32, radius_px: f32) {
@@ -3161,7 +3169,15 @@ mod tests {
         for p in buf.px.iter_mut() {
             *p = src;
         }
-        apply_layer_fx(&mut buf, 64.0, 64.0, std::slice::from_ref(eff), &ctx, false);
+        apply_layer_fx(
+            &mut buf,
+            64.0,
+            64.0,
+            std::slice::from_ref(eff),
+            &ctx,
+            false,
+            true,
+        );
         let p = buf.px[0];
         // Posterize to a 2-level grid with endpoints: 0.7 → 1.0,
         // 0.2 → 0.0, 0.9 → 1.0; alpha passes untouched.
@@ -4315,9 +4331,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4426,9 +4442,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4489,9 +4505,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4556,9 +4572,9 @@ mod tests {
                 playing: false,
             };
             let mut cpu = base.clone();
-            apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+            apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
             let mut gpu = base.clone();
-            apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+            apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
             let mut worst = 0.0f32;
             for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
                 for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4657,9 +4673,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4745,9 +4761,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4839,9 +4855,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4896,9 +4912,9 @@ mod tests {
             playing: false,
         };
         let mut cpu = base.clone();
-        apply_layer_fx(&mut cpu, 64.0, 64.0, effects, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, effects, &ctx, false, true);
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, effects, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, effects, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -4960,11 +4976,8 @@ mod tests {
             },
         )];
         let mut gpu = base.clone();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &glow, &ctx, true);
-        assert!(
-            crate::buffer::aura_gpu_handled(),
-            "GPU chain must serve the glow aura"
-        );
+        let aura_handled = apply_layer_fx(&mut gpu, 64.0, 64.0, &glow, &ctx, true, true);
+        assert!(aura_handled, "GPU chain must serve the glow aura");
         for y in 0..16 {
             for x in 0..16 {
                 let (c, g) = (base.get(x, y), gpu.get(x, y));
@@ -5002,11 +5015,8 @@ mod tests {
             },
         )];
         let mut gpu2 = base.clone();
-        apply_layer_fx(&mut gpu2, 64.0, 64.0, &shadow, &ctx, true);
-        assert!(
-            crate::buffer::aura_gpu_handled(),
-            "GPU chain must serve the shadow aura"
-        );
+        let aura_handled = apply_layer_fx(&mut gpu2, 64.0, 64.0, &shadow, &ctx, true, true);
+        assert!(aura_handled, "GPU chain must serve the shadow aura");
         let hidden = gpu2.get(8, 8);
         let cast = gpu2.get(8, 18);
         let clear = gpu2.get(8, 30);
@@ -5375,9 +5385,9 @@ mod tests {
             duration_s: 0.0,
             playing: false,
         };
-        apply_layer_fx(&mut cpu, 64.0, 64.0, &degenerate, &ctx, false);
+        apply_layer_fx(&mut cpu, 64.0, 64.0, &degenerate, &ctx, false, true);
         let mut gpu = gpu_parity_base();
-        apply_layer_fx(&mut gpu, 64.0, 64.0, &degenerate, &ctx, true);
+        apply_layer_fx(&mut gpu, 64.0, 64.0, &degenerate, &ctx, true, true);
         let mut worst = 0.0f32;
         for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
             for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
@@ -5452,9 +5462,9 @@ mod tests {
         )] {
             let single = vec![stock(plugin, params, Vec::new())];
             let mut cpu = gpu_parity_base();
-            apply_layer_fx(&mut cpu, 64.0, 64.0, &single, &ctx, false);
+            apply_layer_fx(&mut cpu, 64.0, 64.0, &single, &ctx, false, true);
             let mut gpu = gpu_parity_base();
-            apply_layer_fx(&mut gpu, 64.0, 64.0, &single, &ctx, true);
+            apply_layer_fx(&mut gpu, 64.0, 64.0, &single, &ctx, true, true);
             let mut worst = 0.0f32;
             for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
                 for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {

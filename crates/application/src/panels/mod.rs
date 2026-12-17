@@ -117,6 +117,46 @@ pub mod ae {
     pub fn danger() -> Rgba {
         rgb(0xef4444)
     }
+    /// Deepest background (below `bg`).
+    pub fn void() -> Rgba {
+        rgb(0x09090b)
+    }
+    /// Mid gray for secondary text/icons (zinc-500).
+    pub fn steel() -> Rgba {
+        rgb(0x71717a)
+    }
+    /// Soft light gray (zinc-300).
+    pub fn mist() -> Rgba {
+        rgb(0xd4d4d8)
+    }
+    /// Near-white surface/text (zinc-50).
+    pub fn paper() -> Rgba {
+        rgb(0xfafafa)
+    }
+    /// Muted gray, a step lighter than `dim`.
+    pub fn smoke() -> Rgba {
+        rgb(0x8f8f99)
+    }
+    /// Lighter muted gray.
+    pub fn haze() -> Rgba {
+        rgb(0x9a9aa2)
+    }
+    /// Pale gray.
+    pub fn fog() -> Rgba {
+        rgb(0xb5b5bd)
+    }
+    /// Paler gray.
+    pub fn pearl() -> Rgba {
+        rgb(0xc9c9cf)
+    }
+    /// Border variant (kept distinct from `border` to avoid visual shifts).
+    pub fn line2() -> Rgba {
+        rgb(0x26262c)
+    }
+    /// Pale silver-gray.
+    pub fn silver() -> Rgba {
+        rgb(0xb2b2ba)
+    }
 
     /// Small-caps dim section header: `▾ TITLE ......... count`.
     #[allow(dead_code)]

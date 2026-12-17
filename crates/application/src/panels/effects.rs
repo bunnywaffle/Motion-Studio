@@ -222,7 +222,7 @@ fn effect_item_row(
                     .px_1()
                     .rounded_sm()
                     .bg(rgb(0x6e6e76))
-                    .text_color(rgb(0x09090b))
+                    .text_color(ae::void())
                     .child("GPU")
             }))
             .child(

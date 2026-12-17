@@ -251,8 +251,15 @@ pub fn rasterize_comp(
             // Aura flag per layer: Normal blends may serve Drop Shadow /
             // Outer Glow on the chain — comp blits the CPU aura itself
             // otherwise, so the flag must match the layer's blend mode.
-            super::buffer::set_aura_gpu_ok(layer.blend_mode == BlendMode::Normal);
-            apply_layer_fx(&mut work, base_w, base_h, fx_effects, &fx, true);
+            let aura_handled = apply_layer_fx(
+                &mut work,
+                base_w,
+                base_h,
+                fx_effects,
+                &fx,
+                true,
+                layer.blend_mode == BlendMode::Normal,
+            );
             // Blur + bloom radius (convolution on the content pixmap).
             let mut blur_total = 0.0f32;
             let mut bloom: Option<(f32, f32)> = None;
@@ -280,7 +287,7 @@ pub fn rasterize_comp(
             // may have baked it into `work` already — skip to avoid doubles
             // (same gating as the layer path).
             let mut shadow = None;
-            if !super::buffer::aura_gpu_handled() {
+            if !aura_handled {
                 for eff in &layer.effects {
                     if !eff.enabled {
                         continue;
@@ -305,7 +312,7 @@ pub fn rasterize_comp(
                 }
             }
             // Outer glow blit (skipped when the GPU chain baked it).
-            if !super::buffer::aura_gpu_handled() {
+            if !aura_handled {
                 for eff in &layer.effects {
                     if !eff.enabled {
                         continue;

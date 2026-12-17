@@ -17,39 +17,6 @@ use crate::fx_pass::{FxMergePass, FxPass, FxUniforms};
 use compositor::{EvaluatedEffect, EvaluatedEffectType};
 use project::StockPlugin;
 
-thread_local! {
-    /// Viewport-side gate mirrored from the rasterizer (per thread, so
-    /// concurrent per-layer div renders never cross-talk): exotic blend
-    /// modes composite the aura through their own math and keep it on the
-    /// exact CPU blit path; the export path never enables the chain at all.
-    static AURA_GPU_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-    /// Whether the last chain pass served the Drop Shadow / Outer Glow
-    /// aura stages on the GPU â€” the rasterizer's CPU blit stage checks
-    /// it right after and skips its own aura pass to avoid double-applying.
-    static AURA_GPU_HANDLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Flag whether the current layer render may route the built-in aura
-/// (Drop Shadow / Outer Glow) through the GPU chain. Called on the
-/// rasterizing thread before `gpu_fx_chain` (see `buffer.rs`).
-pub fn set_aura_gpu_ok(ok: bool) {
-    AURA_GPU_OK.with(|c| c.set(ok));
-}
-pub(crate) fn aura_gpu_ok() -> bool {
-    AURA_GPU_OK.with(|c| c.get())
-}
-/// Clear the per-call handled marker (must be called at the entry of every
-/// chain attempt so a stale flag never skips a following CPU aura pass).
-pub fn reset_aura_gpu_handled() {
-    AURA_GPU_HANDLED.with(|c| c.set(false));
-}
-pub fn aura_gpu_handled() -> bool {
-    AURA_GPU_HANDLED.with(|c| c.get())
-}
-fn set_aura_gpu_handled() {
-    AURA_GPU_HANDLED.with(|c| c.set(true));
-}
-
 /// Unified GPU Effect Engine.
 pub struct GpuEffectEngine {
     gpu: GpuContext,
@@ -79,6 +46,10 @@ pub struct GpuEffectEngine {
     /// Pooled readback staging buffer (avoids a GPU buffer alloc + destroy
     /// on every blur/readback call; recreated only when dims change).
     readback: Option<PooledReadback>,
+    /// Aura gate for the next chain pass (set per layer via `set_aura_ok`).
+    aura_ok: bool,
+    /// Whether the last chain pass served the aura stages on GPU.
+    aura_handled: bool,
 }
 
 /// Reusable MAP_READ staging buffer for texture readbacks.
@@ -131,6 +102,8 @@ impl GpuEffectEngine {
             shadow_fill: None,
             scratch: None,
             readback: None,
+            aura_ok: true,
+            aura_handled: false,
         })
     }
 
@@ -366,6 +339,19 @@ impl GpuEffectEngine {
     /// constructors the chain itself uses. GaussianBlur is deliberately
     /// excluded: blur runs in its own raster stage via `blur_buffer`,
     /// which already picks the GPU compute path when hardware exists.
+    /// Gate whether the next chain pass may serve aura stages.
+    pub fn set_aura_ok(&mut self, ok: bool) {
+        self.aura_ok = ok;
+    }
+    /// Clear the per-call aura-handled marker.
+    pub fn reset_aura_handled(&mut self) {
+        self.aura_handled = false;
+    }
+    /// Whether the last chain pass served the aura stages on GPU.
+    pub fn aura_handled(&self) -> bool {
+        self.aura_handled
+    }
+
     pub fn supports_fx_chain(&mut self, effects: &[compositor::EvaluatedEffect]) -> bool {
         // Two auras ride the CPU blit stage in authored order (shadow
         // under glow); a GPU twin serving both below one content merge is
@@ -483,7 +469,7 @@ impl GpuEffectEngine {
                         softness, opacity, ..
                     } = eff_type
                     {
-                        if aura_count > 1 || !aura_gpu_ok() || *softness > 8.0 {
+                        if aura_count > 1 || !self.aura_ok || *softness > 8.0 {
                             return false;
                         }
                         // CPU blit renders the shadow for any distance
@@ -501,7 +487,7 @@ impl GpuEffectEngine {
                     if let compositor::EvaluatedEffectType::OuterGlow { size, opacity, .. } =
                         eff_type
                     {
-                        if aura_count > 1 || !aura_gpu_ok() || *size > 8.0 {
+                        if aura_count > 1 || !self.aura_ok || *size > 8.0 {
                             return false;
                         }
                         // CPU blit stage skips glow at opacity <= 1% and
@@ -1072,7 +1058,7 @@ impl GpuEffectEngine {
                                     ),
                                 );
                             }
-                            set_aura_gpu_handled();
+                            self.aura_handled = true;
                         }
                         continue;
                     }
@@ -1146,7 +1132,7 @@ impl GpuEffectEngine {
                                     ),
                                 );
                             }
-                            set_aura_gpu_handled();
+                            self.aura_handled = true;
                         }
                         continue;
                     }

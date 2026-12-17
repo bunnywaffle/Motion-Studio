@@ -208,7 +208,7 @@ fn timeline_stopwatch_nav(
         .rounded_sm()
         .hover(|s| s.bg(cx.theme().muted))
         .text_color(if is_animated {
-            rgb(0xb5b5bd).into()
+            ae::fog().into()
         } else {
             cx.theme().muted_foreground
         })
@@ -254,7 +254,7 @@ fn timeline_stopwatch_nav(
                 .px_0p5()
                 .text_xs()
                 .text_color(if has_kf_at_playhead {
-                    rgb(0xd4d4d8).into()
+                    ae::mist().into()
                 } else {
                     cx.theme().muted_foreground
                 })
@@ -633,8 +633,8 @@ fn timeline_scrub(
             } else if has_modifier {
                 val_view = val_view
                     .bg(rgba(0x9a9aa218))
-                    .border_color(rgb(0x9a9aa2))
-                    .text_color(rgb(0xb2b2ba))
+                    .border_color(ae::haze())
+                    .text_color(ae::silver())
                     .cursor_col_resize()
                     .hover(|s| s.bg(rgba(0x9a9aa230)));
             } else {
@@ -733,7 +733,7 @@ fn timeline_scrub(
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0x9a9aa2))
+                                    .text_color(ae::haze())
                                     .cursor_pointer()
                                     .hover(|s| s.opacity(0.8))
                                     .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
@@ -1450,7 +1450,7 @@ fn render_graph_view(
             .py_0p5()
             .rounded_sm()
             .bg(if on { ae::accent() } else { ae::control() })
-            .text_color(if on { rgb(0x09090b) } else { ae::text() })
+            .text_color(if on { ae::void() } else { ae::text() })
             .hover(|s| s.bg(ae::hover()))
             .text_xs()
             .child(label.to_string())
@@ -1476,7 +1476,7 @@ fn render_graph_view(
                 .py_0p5()
                 .rounded_sm()
                 .bg(if isolate { ae::accent() } else { ae::control() })
-                .text_color(if isolate { rgb(0x09090b) } else { ae::text() })
+                .text_color(if isolate { ae::void() } else { ae::text() })
                 .hover(|s| s.bg(ae::hover()))
                 .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                     p_iso.update(cx, |this, cx| {
@@ -1594,7 +1594,7 @@ fn render_graph_view(
                 .py_0p5()
                 .rounded_sm()
                 .bg(if show_grid { ae::accent() } else { ae::control() })
-                .text_color(if show_grid { rgb(0x09090b) } else { ae::text() })
+                .text_color(if show_grid { ae::void() } else { ae::text() })
                 .hover(|s| s.bg(ae::hover()))
                 .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                     p_grid.update(cx, |this, cx| {
@@ -1613,7 +1613,7 @@ fn render_graph_view(
                 .py_0p5()
                 .rounded_sm()
                 .bg(if show_keys { ae::accent() } else { ae::control() })
-                .text_color(if show_keys { rgb(0x09090b) } else { ae::text() })
+                .text_color(if show_keys { ae::void() } else { ae::text() })
                 .hover(|s| s.bg(ae::hover()))
                 .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                     p_keys.update(cx, |this, cx| {
@@ -1782,7 +1782,7 @@ fn render_graph_view(
                             .py_1()
                             .rounded_sm()
                             .bg(ae::accent())
-                            .text_color(rgb(0x09090b))
+                            .text_color(ae::void())
                             .text_xs()
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let lid = lid_add.clone();
@@ -2143,7 +2143,7 @@ fn render_graph_view(
                             .py_0p5()
                             .rounded_sm()
                             .bg(if on { ae::accent() } else { ae::control() })
-                            .text_color(if on { rgb(0x09090b) } else { ae::text() })
+                            .text_color(if on { ae::void() } else { ae::text() })
                             .hover(|s| s.bg(ae::hover()))
                             .text_xs()
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
@@ -2520,9 +2520,9 @@ fn render_graph_view(
                     ("◆", ae::white())
                 } else {
                     match k.interp {
-                        project::KeyframeInterpolation::Linear => ("◆", rgb(0xb5b5bd)),
-                        project::KeyframeInterpolation::Bezier => ("●", rgb(0xc9c9cf)),
-                        project::KeyframeInterpolation::Hold => ("■", rgb(0xd4d4d8)),
+                        project::KeyframeInterpolation::Linear => ("◆", ae::fog()),
+                        project::KeyframeInterpolation::Bezier => ("●", ae::pearl()),
+                        project::KeyframeInterpolation::Hold => ("■", ae::mist()),
                     }
                 };
                 let y = if speed_tab {
@@ -2802,7 +2802,7 @@ fn render_graph_view(
                 .px_2()
                 .py_1()
                 .rounded_sm()
-                .bg(rgb(0x09090b))
+                .bg(ae::void())
                 .border_1()
                 .border_color(ae::amber())
                 .text_xs()
@@ -3651,7 +3651,7 @@ impl Render for TimelinePanel {
                         .map(|(id, _)| id != &layer.id)
                         .unwrap_or(false)
                 {
-                    left_col = left_col.border_t_2().border_color(rgb(0xb5b5bd));
+                    left_col = left_col.border_t_2().border_color(ae::fog());
                 }
                 let left_col = left_col
                     .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
@@ -3706,7 +3706,7 @@ impl Render for TimelinePanel {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .hover(|s| s.text_color(rgb(0xb5b5bd)))
+                                    .hover(|s| s.text_color(ae::fog()))
                                     .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                         p_twirl.update(cx, |this, cx| {
                                             this.toggle_layer_expanded(&lid_twirl);
@@ -5400,7 +5400,7 @@ impl Render for TimelinePanel {
                                                     .w(px(10.))
                                                     .h(px(10.))
                                                     .rounded_xs()
-                                                    .bg(rgb(0x9a9aa2)),
+                                                    .bg(ae::haze()),
                                             )
                                             .child(
                                                 div()
@@ -5508,12 +5508,12 @@ impl Render for TimelinePanel {
                                                     .py_0p5()
                                                     .rounded_sm()
                                                     .bg(if m_locked {
-                                                        rgb(0xd4d4d8).opacity(0.3)
+                                                        ae::mist().opacity(0.3)
                                                     } else {
                                                         Rgba::from(cx.theme().muted)
                                                     })
                                                     .text_color(if m_locked {
-                                                        rgb(0xd4d4d8)
+                                                        ae::mist()
                                                     } else {
                                                         Rgba::from(cx.theme().muted_foreground)
                                                     })
@@ -8342,7 +8342,7 @@ impl Render for TimelinePanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .text_color(rgb(0x9a9aa2))
+                                .text_color(ae::haze())
                                 .hover(|s| s.bg(cx.theme().accent))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_rm_mg.update(cx, |s, cx| {

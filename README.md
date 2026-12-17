@@ -45,10 +45,11 @@ Motion Effect employs a clean, decoupled modular workspace architecture:
 ```
 
 ### Crates
-- `crates/application`: Native desktop binary, GPUI Kit application bootstrap, dark theme integration, and 4-region docking layout (`ProjectPanel`, `CompositionViewerPanel`, `PropertiesPanel`, `TimelinePanel`, `EffectsPanel`).
+- `crates/application`: Native desktop binary + library (GPUI Kit), 4-region docking layout (`ProjectPanel`, `CompositionViewerPanel`, `PropertiesPanel`, `TimelinePanel`, `EffectsPanel` in `panels/`; editing commands/undo/playback in `state/`; node-graph editor in `modifier_graph_view`).
 - `crates/project`: Pure Rust core project model (`Project`, `Composition`, `Layer`, `LayerSource`, `Transform`, `Property<T>`, `Asset`, `BlendMode`, `Color`, `TimeCode`, `Marker`) with full serialization conforming to Section 16 format.
 - `crates/compositor`: Pure Rust scene graph and composition evaluation engine supporting topological evaluation sort (resolving parent-child transform dependencies) and painter's composite rendering order.
 - `crates/renderer`: Hardware-accelerated GPU render pipeline with wgpu and compute shaders.
+- `crates/raster`: CPU viewport rasterizer extracted from the application (solids/shapes/text/images/video frames, masks, blending, CPU effect twins with GPU bridging via `renderer`).
 - `crates/export`: Composition renderer that turns an evaluated project into a deliverable file: H.264 MP4, VP9 WebM, animated GIF, numbered PNG sequence, or a single PNG still. Frame rasterization is injected as a callback, so the exporter stays free of UI and GPU dependencies and is fully unit-tested with synthetic frames.
 
 ## Rendering a Composition

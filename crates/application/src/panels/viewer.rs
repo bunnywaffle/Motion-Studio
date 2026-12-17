@@ -3601,9 +3601,9 @@ impl Render for CompositionViewerPanel {
                                     let is_ellipse = sdrag.tool == EditorTool::ShapeEllipse;
                                     let is_mask = sdrag.target_layer.is_some() && matches!(sdrag.tool, EditorTool::ShapeRect | EditorTool::ShapeEllipse);
                                     let border_col = if is_mask {
-                                        rgb(0xd4d4d8) // amber for mask
+                                        ae::mist() // amber for mask
                                     } else {
-                                        rgb(0xb5b5bd) // sky blue for shape layer
+                                        ae::fog() // sky blue for shape layer
                                     };
                                     let mut preview_div = div()
                                         .id("shape_drag_preview")
