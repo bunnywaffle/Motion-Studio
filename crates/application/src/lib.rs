@@ -839,21 +839,21 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
     if Theme::global(cx).mode != ThemeMode::Dark {
         return;
     }
-    let void_bg: Hsla = rgb(0x0b0b0d).into();
-    let panel_bg: Hsla = rgb(0x141417).into();
+    let void_bg: Hsla = panels::ae::bg().into();
+    let panel_bg: Hsla = panels::ae::panel().into();
     let bar_bg: Hsla = rgb(0x111114).into();
-    let well_bg: Hsla = rgb(0x1c1c20).into();
-    let hover_bg: Hsla = rgb(0x27272c).into();
+    let well_bg: Hsla = panels::ae::control().into();
+    let hover_bg: Hsla = panels::ae::hover().into();
     let active_bg: Hsla = rgb(0x323238).into();
-    let border_col: Hsla = rgb(0x26262b).into();
-    let text_col: Hsla = rgb(0xe4e4e7).into();
-    let muted_col: Hsla = rgb(0x8e8e98).into();
-    let cyan: Hsla = rgb(0x3b82f6).into();
-    let cyan_hover: Hsla = rgb(0x60a5fa).into();
+    let border_col: Hsla = panels::ae::border().into();
+    let text_col: Hsla = panels::ae::text().into();
+    let muted_col: Hsla = panels::ae::dim().into();
+    let cyan: Hsla = panels::ae::accent().into();
+    let cyan_hover: Hsla = panels::ae::timecode().into();
     let cyan_active: Hsla = rgb(0x2563eb).into();
-    let emerald: Hsla = rgb(0x10b981).into();
-    let amber: Hsla = rgb(0xf59e0b).into();
-    let coral: Hsla = rgb(0xef4444).into();
+    let emerald: Hsla = panels::ae::green().into();
+    let amber: Hsla = panels::ae::amber().into();
+    let coral: Hsla = panels::ae::danger().into();
 
     {
         let theme = Theme::global_mut(cx);
@@ -958,8 +958,8 @@ fn render_menubar(
         .items_center()
         .bg(rgb(0x111114))
         .border_b_1()
-        .border_color(rgb(0x26262b))
-        .text_color(rgb(0xe4e4e7));
+        .border_color(panels::ae::border())
+        .text_color(panels::ae::text());
 
     // Stitch Brand Pill: [ M ] Motion Studio [v24.2]
     bar = bar.child(
@@ -968,26 +968,26 @@ fn render_menubar(
             .items_center()
             .pr_3()
             .border_r_1()
-            .border_color(rgb(0x26262b))
+            .border_color(panels::ae::border())
             .child(
                 div()
                     .w(px(20.))
                     .h(px(20.))
                     .rounded_md()
-                    .bg(rgb(0x3b82f6))
+                    .bg(panels::ae::accent())
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_xs()
                     .font_bold()
-                    .text_color(rgb(0xffffff))
+                    .text_color(panels::ae::white())
                     .child("M"),
             )
             .child(
                 div()
                     .font_bold()
                     .text_xs()
-                    .text_color(rgb(0xffffff))
+                    .text_color(panels::ae::white())
                     .child("Motion Studio"),
             )
             .child(
@@ -995,11 +995,11 @@ fn render_menubar(
                     .px_1p5()
                     .py_0p5()
                     .rounded_sm()
-                    .bg(rgb(0x1c1c20))
+                    .bg(panels::ae::control())
                     .border_1()
-                    .border_color(rgb(0x26262b))
+                    .border_color(panels::ae::border())
                     .text_xs()
-                    .text_color(rgb(0x8e8e98))
+                    .text_color(panels::ae::dim())
                     .child("v24.2"),
             ),
     );
@@ -1025,11 +1025,11 @@ fn render_menubar(
             .rounded_sm()
             .text_xs()
             .text_color(if is_open {
-                rgb(0xffffff)
+                panels::ae::white()
             } else {
                 rgb(0xc4c4cc)
             })
-            .hover(|s| s.bg(rgb(0x27272c)).text_color(rgb(0xffffff)))
+            .hover(|s| s.bg(panels::ae::hover()).text_color(panels::ae::white()))
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                 a_toggle.update(cx, |this, cx| {
                     this.open_menu = if this.open_menu == Some(menu) {
@@ -1042,7 +1042,7 @@ fn render_menubar(
             })
             .child(menu.label());
         if is_open {
-            btn = btn.bg(rgb(0x27272c));
+            btn = btn.bg(panels::ae::hover());
         }
         bar = bar.child(btn);
     }
@@ -1060,7 +1060,7 @@ fn render_menubar(
             .child(
                 div()
                     .font_semibold()
-                    .text_color(rgb(0xe4e4e7))
+                    .text_color(panels::ae::text())
                     .truncate()
                     .child(proj_name),
             )
@@ -1074,12 +1074,12 @@ fn render_menubar(
                     .bg(rgba(0x10b98118))
                     .border_1()
                     .border_color(rgba(0x10b98144))
-                    .child(div().w(px(5.)).h(px(5.)).rounded_full().bg(rgb(0x10b981)))
+                    .child(div().w(px(5.)).h(px(5.)).rounded_full().bg(panels::ae::green()))
                     .child(
                         div()
                             .text_xs()
                             .font_medium()
-                            .text_color(rgb(0x10b981))
+                            .text_color(panels::ae::green())
                             .child("Autosaved"),
                     ),
             ),
@@ -1094,7 +1094,7 @@ fn render_menubar(
                     .max_w(px(240.))
                     .truncate()
                     .text_xs()
-                    .text_color(rgb(0x3b82f6))
+                    .text_color(panels::ae::accent())
                     .child(menu_note.unwrap_or_default()),
             )
             .child(
@@ -1104,16 +1104,16 @@ fn render_menubar(
                     .px_2()
                     .py_0p5()
                     .rounded_sm()
-                    .bg(rgb(0x1c1c20))
+                    .bg(panels::ae::control())
                     .border_1()
-                    .border_color(rgb(0x26262b))
+                    .border_color(panels::ae::border())
                     .text_xs()
-                    .text_color(rgb(0x8e8e98))
+                    .text_color(panels::ae::dim())
                     .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(
                         if crate::raster::gpu_accelerated() {
-                            rgb(0x10b981)
+                            panels::ae::green()
                         } else {
-                            rgb(0xf59e0b)
+                            panels::ae::amber()
                         },
                     ))
                     .child(div().child(if crate::raster::gpu_accelerated() {
@@ -1978,13 +1978,13 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
     let s_full = state.clone();
 
     // Stitch chrome tokens
-    let bar_bg = rgb(0x141417);
-    let ctl_bg = rgb(0x1c1c20);
-    let hov_bg = rgb(0x27272c);
-    let bdr_col = rgb(0x26262b);
-    let txt_col = rgb(0xe4e4e7);
-    let dim_col = rgb(0x8e8e98);
-    let accent = rgb(0x3b82f6);
+    let bar_bg = panels::ae::panel();
+    let ctl_bg = panels::ae::control();
+    let hov_bg = panels::ae::hover();
+    let bdr_col = panels::ae::border();
+    let txt_col = panels::ae::text();
+    let dim_col = panels::ae::dim();
+    let accent = panels::ae::accent();
 
     let tools = [
         (
@@ -3012,9 +3012,9 @@ impl Render for AppView {
                             .py_1()
                             .rounded_sm()
                             .bg(cx.theme().muted)
-                            .text_color(rgb(0xef4444))
+                            .text_color(panels::ae::danger())
                             .text_xs()
-                            .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(panels::ae::danger()).text_color(panels::ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 let cid = c_id_del.clone();
                                 s_del.update(cx, |s, cx| {
@@ -3825,7 +3825,7 @@ impl Render for AppView {
                                         .cursor_pointer()
                                         .text_xs()
                                         .text_color(rgb(0x8f8f99))
-                                        .hover(|s| s.text_color(rgb(0xffffff)))
+                                        .hover(|s| s.text_color(panels::ae::white()))
                                         .child("✕")
                                         .on_mouse_down(
                                             MouseButton::Left,

@@ -850,8 +850,8 @@ where
             if is_linked {
                 val_view = val_view
                     .bg(rgb(0x232326))
-                    .border_color(rgb(0xef4444))
-                    .text_color(rgb(0xef4444))
+                    .border_color(ae::danger())
+                    .text_color(ae::danger())
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
@@ -989,7 +989,7 @@ where
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0xef4444))
+                                    .text_color(ae::danger())
                                     .child(gpui_kit::assets::IconName::Link),
                             )
                             .child(display_label),
@@ -1138,7 +1138,7 @@ where
 
             if is_linked {
                 val_view = val_view
-                    .text_color(rgb(0xef4444))
+                    .text_color(ae::danger())
                     .bg(rgba(0xe4e4e720))
                     .cursor_not_allowed();
             } else if has_modifier {
@@ -1244,7 +1244,7 @@ where
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0xef4444))
+                                    .text_color(ae::danger())
                                     .child(gpui_kit::assets::IconName::Link),
                             )
                             .child(display_label),
@@ -1333,7 +1333,7 @@ where
                 .w(px(32.))
                 .h(px(20.))
                 .rounded_sm()
-                .bg(rgb(0xffffff))
+                .bg(ae::white())
                 .border_1()
                 .border_color(border_col)
                 .overflow_hidden();
@@ -1347,7 +1347,7 @@ where
                         .top(px(y))
                         .w(px(3.5))
                         .h(px(2.5))
-                        .bg(rgb(0xef4444)),
+                        .bg(ae::danger()),
                 );
             }
             slash.into_any_element()
@@ -2399,7 +2399,7 @@ fn property_keyframe_controls(
                 } else {
                     cx.theme().muted_foreground
                 })
-                .hover(|s| s.text_color(rgb(0xffffff)))
+                .hover(|s| s.text_color(ae::white()))
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     s_kf.update(cx, |s, cx| {
                         s.toggle_layer_keyframe_at_current_time(&lid3, prop_path);
@@ -2582,7 +2582,7 @@ pub(crate) fn effect_param_keyframe_controls(
                 } else {
                     cx.theme().muted_foreground
                 })
-                .hover(|s| s.text_color(rgb(0xffffff)))
+                .hover(|s| s.text_color(ae::white()))
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     s_kf.update(cx, |s, cx| {
                         s.toggle_layer_keyframe_at_current_time(&lid3, &p3);
@@ -4868,7 +4868,7 @@ fn render_masks_section(
                 ),
         );
         if let Some(err) = trace_error {
-            tcol = tcol.child(div().text_xs().text_color(rgb(0xef4444)).child(err));
+            tcol = tcol.child(div().text_xs().text_color(ae::danger()).child(err));
         }
         col = col.child(tcol);
     }
@@ -5063,7 +5063,7 @@ fn render_masks_section(
                                 .items_center()
                                 .justify_center()
                                 .text_color(cx.theme().muted_foreground)
-                                .hover(|s| s.text_color(rgb(0xef4444)))
+                                .hover(|s| s.text_color(ae::danger()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.remove_layer_mask(&lid_d, &mid_d);
@@ -5280,7 +5280,7 @@ fn render_masks_section(
                                 } else {
                                     cx.theme().muted_foreground
                                 })
-                                .hover(|s| s.text_color(rgb(0xffffff)))
+                                .hover(|s| s.text_color(ae::white()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_p.update(cx, |s, cx| {
                                         let _ = s.toggle_mask_path_keyframe_at_current_time(
@@ -5691,7 +5691,7 @@ fn render_applied_effects(
                         .items_center()
                         .justify_center()
                         .text_color(cx.theme().muted_foreground)
-                        .hover(|s| s.text_color(rgb(0xef4444)))
+                        .hover(|s| s.text_color(ae::danger()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_del.update(cx, |s, cx| {
                                 let _ = s.remove_effect_from_selected_layer(&eff_id_del);
@@ -6102,14 +6102,14 @@ fn render_applied_effects(
                                 div()
                                     .text_xs()
                                     .font_semibold()
-                                    .text_color(rgb(0xef4444))
+                                    .text_color(ae::danger())
                                     .child("● Apply failed — previous shader still active"),
                             )
-                            .child(div().text_xs().text_color(rgb(0xef4444)).child(err.clone()))
+                            .child(div().text_xs().text_color(ae::danger()).child(err.clone()))
                             .into_any_element(),
                         None => div()
                             .text_xs()
-                            .text_color(rgb(0xe4e4e7))
+                            .text_color(ae::text())
                             .child(format!(
                                 "● Ready — {} param{} · GPU validated",
                                 params.len(),
@@ -8452,7 +8452,7 @@ impl Render for PropertiesPanel {
                         .cursor_pointer()
                         .p_0p5()
                         .rounded_sm()
-                        .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                        .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_del_prop.update(cx, |s, cx| {
                                 let _ = s.delete_selected_layer();
@@ -9556,7 +9556,7 @@ impl Render for PropertiesPanel {
                                         h_flex()
                                             .gap_2()
                                             .items_center()
-                                            .child(div().w(px(10.)).h(px(10.)).rounded_xs().bg(rgb(0xef4444)))
+                                            .child(div().w(px(10.)).h(px(10.)).rounded_xs().bg(ae::danger()))
                                             .child(div().font_bold().text_sm().text_color(cx.theme().foreground).child("Text")),
                                     )
                                     // Source Text
@@ -10888,7 +10888,7 @@ impl Render for PropertiesPanel {
                         .py_1()
                         .rounded_sm()
                         .text_xs()
-                        .text_color(rgb(0xef4444))
+                        .text_color(ae::danger())
                         .hover(|s| s.bg(cx.theme().accent))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_rm.update(cx, |s, cx| {

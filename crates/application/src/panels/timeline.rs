@@ -260,7 +260,7 @@ fn timeline_stopwatch_nav(
                 } else {
                     cx.theme().muted_foreground
                 })
-                .hover(|s| s.text_color(rgb(0xffffff)))
+                .hover(|s| s.text_color(ae::white()))
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     s_kf.update(cx, |s, cx| {
                         // After Effects behavior: the diamond always works.
@@ -415,13 +415,13 @@ fn timeline_keyframe_lane(
                 .text_xs()
                 .font_bold()
                 .text_color(if selected {
-                    rgb(0xffffff)
+                    ae::white()
                 } else if is_at_playhead {
                     ae::amber()
                 } else {
                     ae::accent()
                 })
-                .hover(|s| s.text_color(rgb(0xffffff)))
+                .hover(|s| s.text_color(ae::white()))
                 .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                     let mx = event.position.x / px(1.0);
                     let add = event.modifiers.shift;
@@ -629,8 +629,8 @@ fn timeline_scrub(
             if is_linked {
                 val_view = val_view
                     .bg(rgb(0x232326))
-                    .border_color(rgb(0xef4444))
-                    .text_color(rgb(0xef4444))
+                    .border_color(ae::danger())
+                    .text_color(ae::danger())
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
@@ -714,7 +714,7 @@ fn timeline_scrub(
                                     .h(px(12.))
                                     .items_center()
                                     .justify_center()
-                                    .text_color(rgb(0xef4444))
+                                    .text_color(ae::danger())
                                     .child(gpui_kit::assets::IconName::Link),
                             )
                             .child(display_str),
@@ -1104,7 +1104,7 @@ impl RenderOnce for GraphLegendRow {
                     .truncate()
                     .text_xs()
                     .text_color(if self.veiled { ae::dim() } else { ae::text() })
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         let p = path_c.clone();
                         s_focus.update(cx, |s, cx| {
@@ -1130,7 +1130,7 @@ impl RenderOnce for GraphLegendRow {
                     } else {
                         ae::dim()
                     })
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         s_key.update(cx, |s, cx| {
                             s.toggle_layer_keyframe_at_current_time(&lid_k, &path_k);
@@ -2445,7 +2445,7 @@ fn render_graph_view(
                 .top_0()
                 .bottom_0()
                 .w(px(1.))
-                .bg(rgb(0xef4444))
+                .bg(ae::danger())
                 .left(relative(playhead_x)),
         )
         .child(
@@ -2457,7 +2457,7 @@ fn render_graph_view(
                 .w(px(9.))
                 .h(px(9.))
                 .rounded_sm()
-                .bg(rgb(0xef4444)),
+                .bg(ae::danger()),
         );
 
     // Marquee rect (AE rubber band): fractions render directly, so the box
@@ -2519,7 +2519,7 @@ fn render_graph_view(
                 });
                 let selected = dragging_this || at_playhead || in_selection;
                 let (glyph, glyph_col): (&str, Rgba) = if selected {
-                    ("◆", rgb(0xffffff))
+                    ("◆", ae::white())
                 } else {
                     match k.interp {
                         project::KeyframeInterpolation::Linear => ("◆", rgb(0xb5b5bd)),
@@ -2585,7 +2585,7 @@ fn render_graph_view(
                         .cursor_pointer()
                         .text_color(glyph_col)
                         .opacity(if focused_here { 1.0 } else { 0.45 })
-                        .hover(|s| s.text_color(rgb(0xffffff)))
+                        .hover(|s| s.text_color(ae::white()))
                         .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                             let cxp = event.position.x / px(1.0);
                             let cyp = event.position.y / px(1.0);
@@ -3627,7 +3627,7 @@ impl Render for TimelinePanel {
                         .bg(ae::span())
                         .border_l_2()
                         .border_color(ae::accent())
-                        .text_color(rgb(0xffffff));
+                        .text_color(ae::white());
                 } else {
                     left_col = left_col
                         .bg(if idx % 2 == 0 {
@@ -4056,7 +4056,7 @@ impl Render for TimelinePanel {
                                         });
                                     })
                                     .child(
-                                        div().text_xs().text_color(rgb(0xffffff)).truncate().child(
+                                        div().text_xs().text_color(ae::white()).truncate().child(
                                             format!(
                                                 "{} [{} - {}]",
                                                 layer.name, layer.in_point, layer.out_point
@@ -4829,7 +4829,7 @@ impl Render for TimelinePanel {
                                     .top_0()
                                     .bottom_0()
                                     .w(px(1.))
-                                    .bg(rgb(0xef4444))
+                                    .bg(ae::danger())
                                     .left(relative(playhead_percent / 100.0)),
                             );
 
@@ -4929,7 +4929,7 @@ impl Render for TimelinePanel {
                                             .rounded_sm()
                                             .text_color(cx.theme().muted_foreground)
                                             .hover(|s| {
-                                                s.bg(rgb(0xef4444)).text_color(rgb(0xffffff))
+                                                s.bg(ae::danger()).text_color(ae::white())
                                             })
                                             .on_mouse_down(
                                                 MouseButton::Left,
@@ -5550,8 +5550,8 @@ impl Render for TimelinePanel {
                                                     .justify_center()
                                                     .rounded_sm()
                                                     .hover(|s| {
-                                                        s.bg(rgb(0xef4444).opacity(0.2))
-                                                            .text_color(rgb(0xef4444))
+                                                        s.bg(ae::danger().opacity(0.2))
+                                                            .text_color(ae::danger())
                                                     })
                                                     .text_color(cx.theme().muted_foreground)
                                                     .text_xs()
@@ -6680,7 +6680,7 @@ impl Render for TimelinePanel {
                                                 rgba(0x00000000)
                                             })
                                             .text_color(if !is_graph {
-                                                rgb(0xffffff)
+                                                ae::white()
                                             } else {
                                                 ae::dim()
                                             })
@@ -6710,7 +6710,7 @@ impl Render for TimelinePanel {
                                                 rgba(0x00000000)
                                             })
                                             .text_color(if is_graph {
-                                                rgb(0xffffff)
+                                                ae::white()
                                             } else {
                                                 ae::dim()
                                             })
@@ -6740,7 +6740,7 @@ impl Render for TimelinePanel {
                                             .rounded_sm()
                                             .bg(cx.theme().muted)
                                             .hover(|s| {
-                                                s.bg(rgb(0xef4444)).text_color(rgb(0xffffff))
+                                                s.bg(ae::danger()).text_color(ae::white())
                                             })
                                             .text_xs()
                                             .on_mouse_down(
@@ -7218,7 +7218,7 @@ impl Render for TimelinePanel {
                             .py_1()
                             .rounded_sm()
                             .text_xs()
-                            .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 s_del_top.update(cx, |s, cx| {
                                     let _ = s.remove_layer_by_id(&t_del_top);
@@ -7446,7 +7446,7 @@ impl Render for TimelinePanel {
                             .py_1()
                             .rounded_sm()
                             .text_xs()
-                            .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 s_dkf.update(cx, |s, cx| {
                                     s.delete_all_keyframes_on_layer(&t_dkf);
@@ -7842,7 +7842,7 @@ impl Render for TimelinePanel {
                                 .child(text);
                             if danger {
                                 row = row
-                                    .hover(move |s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)));
+                                    .hover(move |s| s.bg(ae::danger()).text_color(ae::white()));
                             } else {
                                 row = row.hover(move |s| s.bg(acc).text_color(acc_fg));
                             }
@@ -8029,7 +8029,7 @@ impl Render for TimelinePanel {
                             .py_1()
                             .rounded_sm()
                             .text_xs()
-                            .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 s3.update(cx, |s, cx| {
                                     let _ = s.remove_layer_effect(&l3, &e3);
@@ -8314,7 +8314,7 @@ impl Render for TimelinePanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .text_color(rgb(0xef4444))
+                                .text_color(ae::danger())
                                 .hover(|s| s.bg(cx.theme().accent))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_rm.update(cx, |s, cx| {
@@ -8437,8 +8437,8 @@ impl Render for TimelinePanel {
                             .py_1()
                             .rounded_sm()
                             .text_xs()
-                            .text_color(rgb(0xef4444))
-                            .hover(|s| s.bg(rgb(0xef4444).opacity(0.2)))
+                            .text_color(ae::danger())
+                            .hover(|s| s.bg(ae::danger().opacity(0.2)))
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 s_del.update(cx, |s, cx| {
                                     let _ = s.remove_layer_mask(&l_del, &m_del);

@@ -110,6 +110,14 @@ pub mod ae {
     pub fn amber() -> Rgba {
         rgb(0xf59e0b)
     }
+    /// Pure white (text/icons on accent fills).
+    pub fn white() -> Rgba {
+        rgb(0xffffff)
+    }
+    /// Error / destructive red (the one saturated red in the chrome).
+    pub fn danger() -> Rgba {
+        rgb(0xef4444)
+    }
 
     /// Small-caps dim section header: `▾ TITLE ......... count`.
     #[allow(dead_code)]

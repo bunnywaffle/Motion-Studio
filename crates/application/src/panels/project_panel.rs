@@ -1435,7 +1435,7 @@ impl ProjectPanel {
                                     .p_1()
                                     .rounded_sm()
                                     .text_color(rgb(0x8f8f99))
-                                    .hover(|s| s.bg(rgb(0x27272b)).text_color(rgb(0xffffff)))
+                                    .hover(|s| s.bg(rgb(0x27272b)).text_color(ae::white()))
                                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                         p_close.update(cx, |this, cx| {
                                             this.show_interpret_dialog = false;
@@ -1664,7 +1664,7 @@ fn project_grid_card(
         } else {
             ae::border()
         })
-        .text_color(rgb(0xffffff))
+        .text_color(ae::white())
         .hover(|s| s.bg(ae::hover()))
         .cursor_pointer()
         .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
@@ -2017,7 +2017,7 @@ impl Render for ProjectPanel {
             .px_3()
             .py_2()
             .border_b_1()
-            .border_color(rgb(0x26262b))
+            .border_color(ae::border())
             .bg(rgb(0x131316))
             .items_center()
             .justify_between()
@@ -2025,16 +2025,16 @@ impl Render for ProjectPanel {
                 h_flex()
                     .gap_2()
                     .items_center()
-                    .child(icon_box_color(IconName::GripVertical, rgb(0x52525b)))
-                    .child(icon_box_color(IconName::Folder, rgb(0xffffff)))
+                    .child(icon_box_color(IconName::GripVertical, ae::dimmed()))
+                    .child(icon_box_color(IconName::Folder, ae::white()))
                     .child(
                         div()
                             .font_bold()
                             .text_sm()
-                            .text_color(rgb(0xffffff))
+                            .text_color(ae::white())
                             .child("Project"),
                     )
-                    .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(0xe4e4e7))),
+                    .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(ae::text())),
             )
             .child(
                 h_flex()
@@ -2046,7 +2046,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .child(icon_box(IconName::Copy)),
                     )
                     .child(
@@ -2055,7 +2055,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                                 let pos = event.position;
                                 p_more_menu.update(cx, |this, cx| {
@@ -2105,7 +2105,7 @@ impl Render for ProjectPanel {
                 .rounded_lg()
                 .bg(rgb(0x1b1b1f))
                 .border_1()
-                .border_color(rgb(0x26262b))
+                .border_color(ae::border())
                 .items_center()
                 .justify_between()
                 .gap_2p5()
@@ -2122,7 +2122,7 @@ impl Render for ProjectPanel {
                                 .rounded_md()
                                 .bg(rgb(0x131316))
                                 .border_1()
-                                .border_color(rgb(0x26262b))
+                                .border_color(ae::border())
                                 .relative()
                                 .flex()
                                 .items_center()
@@ -2164,7 +2164,7 @@ impl Render for ProjectPanel {
                                             div()
                                                 .font_bold()
                                                 .text_sm()
-                                                .text_color(rgb(0xffffff))
+                                                .text_color(ae::white())
                                                 .truncate()
                                                 .child(item.name.clone()),
                                         )
@@ -2178,7 +2178,7 @@ impl Render for ProjectPanel {
                                                 .bg(rgba(0xffffff22))
                                                 .border_1()
                                                 .border_color(rgba(0xffffff55))
-                                                .text_color(rgb(0xffffff))
+                                                .text_color(ae::white())
                                                 .child(item.badge.clone()),
                                         ),
                                 )
@@ -2192,7 +2192,7 @@ impl Render for ProjectPanel {
                                 .child(
                                     div()
                                         .text_xs()
-                                        .text_color(rgb(0x52525b))
+                                        .text_color(ae::dimmed())
                                         .truncate()
                                         .child(dur_line),
                                 ),
@@ -2214,7 +2214,7 @@ impl Render for ProjectPanel {
                 .rounded_lg()
                 .bg(rgb(0x1b1b1f))
                 .border_1()
-                .border_color(rgb(0x26262b))
+                .border_color(ae::border())
                 .items_center()
                 .justify_between()
                 .child(
@@ -2245,10 +2245,10 @@ impl Render for ProjectPanel {
                     .rounded_md()
                     .bg(rgb(0x1b1b1f))
                     .border_1()
-                    .border_color(rgb(0x26262b))
+                    .border_color(ae::border())
                     .items_center()
                     .gap_1p5()
-                    .child(icon_box_color(IconName::Search, rgb(0x52525b)))
+                    .child(icon_box_color(IconName::Search, ae::dimmed()))
                     .child(
                         Input::new(&search_input.read(cx).0)
                             .id("project_search_input")
@@ -2260,7 +2260,7 @@ impl Render for ProjectPanel {
                             .cursor_pointer()
                             .p_0p5()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.text_color(rgb(0xffffff)))
+                            .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, window, cx| {
                                 s_inp.update(cx, |inp, cx| inp.set_value("", window, cx));
                                 p_search_clear.update(cx, |this, cx| {
@@ -2280,7 +2280,7 @@ impl Render for ProjectPanel {
                     .rounded_md()
                     .bg(rgb(0x1b1b1f))
                     .border_1()
-                    .border_color(rgb(0x26262b))
+                    .border_color(ae::border())
                     .p_0p5()
                     .gap_0p5()
                     .child(
@@ -2297,11 +2297,11 @@ impl Render for ProjectPanel {
                                 rgba(0x00000000)
                             })
                             .text_color(if !is_grid {
-                                rgb(0xffffff)
+                                ae::white()
                             } else {
                                 rgb(0x71717a)
                             })
-                            .hover(|s| s.text_color(rgb(0xffffff)))
+                            .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_list.update(cx, |this, cx| {
                                     this.view_mode = ProjectViewMode::List;
@@ -2324,11 +2324,11 @@ impl Render for ProjectPanel {
                                 rgba(0x00000000)
                             })
                             .text_color(if is_grid {
-                                rgb(0xffffff)
+                                ae::white()
                             } else {
                                 rgb(0x71717a)
                             })
-                            .hover(|s| s.text_color(rgb(0xffffff)))
+                            .hover(|s| s.text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_view_grid.update(cx, |this, cx| {
                                     this.view_mode = ProjectViewMode::Grid;
@@ -2387,7 +2387,7 @@ impl Render for ProjectPanel {
             .px_2p5()
             .bg(rgb(0x131316))
             .border_y_1()
-            .border_color(rgb(0x26262b))
+            .border_color(ae::border())
             .text_xs()
             .font_medium()
             .text_color(rgb(0x71717a))
@@ -2400,7 +2400,7 @@ impl Render for ProjectPanel {
                     .gap_1()
                     .cursor_pointer()
                     .items_center()
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         p_sort_name.update(cx, |this, cx| {
                             if this.sort_mode == ProjectSortMode::Name {
@@ -2414,7 +2414,7 @@ impl Render for ProjectPanel {
                     })
                     .child(format!("Name {name_arrow}")),
             )
-            .child(div().w(px(1.)).h(px(12.)).bg(rgb(0x26262b)).mx_1())
+            .child(div().w(px(1.)).h(px(12.)).bg(ae::border()).mx_1())
             .child(
                 h_flex()
                     .id("project_sort_type")
@@ -2423,7 +2423,7 @@ impl Render for ProjectPanel {
                     .gap_1()
                     .cursor_pointer()
                     .items_center()
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         p_sort_type.update(cx, |this, cx| {
                             if this.sort_mode == ProjectSortMode::Type {
@@ -2435,10 +2435,10 @@ impl Render for ProjectPanel {
                             cx.notify();
                         });
                     })
-                    .child(icon_box_color(IconName::Tag, rgb(0x52525b)))
+                    .child(icon_box_color(IconName::Tag, ae::dimmed()))
                     .child(format!("Type {type_arrow}")),
             )
-            .child(div().w(px(1.)).h(px(12.)).bg(rgb(0x26262b)).mx_1())
+            .child(div().w(px(1.)).h(px(12.)).bg(ae::border()).mx_1())
             .child(
                 div()
                     .id("project_sort_size")
@@ -2446,7 +2446,7 @@ impl Render for ProjectPanel {
                     .w(px(65.))
                     .text_right()
                     .cursor_pointer()
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         p_sort_size.update(cx, |this, cx| {
                             if this.sort_mode == ProjectSortMode::Size {
@@ -2460,7 +2460,7 @@ impl Render for ProjectPanel {
                     })
                     .child(format!("Size {size_arrow}")),
             )
-            .child(div().w(px(1.)).h(px(12.)).bg(rgb(0x26262b)).mx_1())
+            .child(div().w(px(1.)).h(px(12.)).bg(ae::border()).mx_1())
             .child(
                 div()
                     .id("project_sort_framerate")
@@ -2468,7 +2468,7 @@ impl Render for ProjectPanel {
                     .w(px(70.))
                     .text_right()
                     .cursor_pointer()
-                    .hover(|s| s.text_color(rgb(0xffffff)))
+                    .hover(|s| s.text_color(ae::white()))
                     .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                         p_sort_fps.update(cx, |this, cx| {
                             if this.sort_mode == ProjectSortMode::FrameRate {
@@ -2567,7 +2567,7 @@ impl Render for ProjectPanel {
                                 .font_medium()
                                 .text_xs()
                                 .text_color(if is_selected {
-                                    rgb(0xffffff)
+                                    ae::white()
                                 } else {
                                     rgb(0xfafafa)
                                 })
@@ -2595,7 +2595,7 @@ impl Render for ProjectPanel {
                         .text_right()
                         .text_xs()
                         .text_color(if is_selected {
-                            rgb(0xffffff)
+                            ae::white()
                         } else {
                             rgb(0x8f8f99)
                         })
@@ -2678,14 +2678,14 @@ impl Render for ProjectPanel {
             .px_3()
             .bg(rgb(0x131316))
             .border_t_1()
-            .border_color(rgb(0x26262b))
+            .border_color(ae::border())
             .items_center()
             .justify_between()
             .child(
                 div()
                     .font_bold()
                     .text_xs()
-                    .text_color(rgb(0xe4e4e7))
+                    .text_color(ae::text())
                     .child(format!("{total_items} items  ·  {total_size_formatted}")),
             )
             .child(
@@ -2700,7 +2700,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let s_imp = p_bottom_folder.clone();
                                 cx.spawn(|cx: &mut AsyncApp| {
@@ -2757,7 +2757,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_comp.update(cx, |this, cx| {
                                     this.show_new_comp = true;
@@ -2776,7 +2776,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_solid.update(cx, |s, cx| {
                                     let color = Color::from_rgba_u8(245, 158, 11, 255);
@@ -2794,7 +2794,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0x26262c)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(0x26262c)).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 p_bottom_info.update(cx, |this, cx| {
                                     this.show_interpret_dialog = !this.show_interpret_dialog;
@@ -2811,7 +2811,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(rgb(0x71717a))
-                            .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let sel = current_sel.clone();
                                 p_bottom_del.update(cx, |s, cx| {
@@ -3194,7 +3194,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.delete_asset(&aid2);
@@ -3278,7 +3278,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.remove_layer_by_id(&sid);
@@ -3359,7 +3359,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.remove_layer_by_id(&gid);
@@ -3416,7 +3416,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.delete_composition(&cid);

@@ -706,7 +706,7 @@ impl Render for CompositionViewerPanel {
                         let (ccx, ccy) = c2s(0.0, 0.0);
                         // Rotate handle rides the ring of the Rotate gizmo.
                         let (rcx, rcy) = c2s(s, 0.0);
-                        let accent = rgb(0xffffff);
+                        let accent = ae::white();
                         let white = Rgba {
                             r: 1.0,
                             g: 1.0,
@@ -1365,7 +1365,7 @@ impl Render for CompositionViewerPanel {
                                 .border_1()
                                 .border_dashed()
                                 .border_color(if is_selected {
-                                    rgb(0xffffff)
+                                    ae::white()
                                 } else {
                                     Rgba {
                                         r: 0.8,
@@ -1390,7 +1390,7 @@ impl Render for CompositionViewerPanel {
                                             a: 0.6,
                                         })
                                         .text_color(if is_selected {
-                                            rgb(0xffffff)
+                                            ae::white()
                                         } else {
                                             Rgba {
                                                 r: 1.0,
@@ -1446,7 +1446,7 @@ impl Render for CompositionViewerPanel {
                         let c01 = w2c(g01);
                         let anchor_l = layer.transform.anchor_point;
                         let anchor_c = w2c(anchor_l);
-                        let accent = rgb(0xffffff);
+                        let accent = ae::white();
                         let white = Rgba {
                             r: 1.0,
                             g: 1.0,
@@ -3867,7 +3867,7 @@ impl Render for CompositionViewerPanel {
                                                         .py_1()
                                                         .rounded_sm()
                                                         .text_xs()
-                                                        .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                                                        .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
                                                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                                             s.update(cx, |s, cx| { s.delete_all_keyframes_on_layer(&t); cx.notify(); });
                                                             p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
