@@ -633,6 +633,15 @@ pub enum NullGizmo {
     Rotate,
 }
 
+pub struct TextLayerArgs {
+    pub text: String,
+    pub font_family: String,
+    pub font_size: f32,
+    pub fill_color: Color,
+    pub in_point: TimeCode,
+    pub out_point: TimeCode,
+}
+
 impl LayerSource {
     /// Resolve animatable color/gradient fills to their values at `time`
     /// (writes the evaluated result back into each live value; keyframe
@@ -712,6 +721,7 @@ impl LayerSource {
 
 /// An individual layer on the timeline and composition canvas.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+
 pub struct Layer {
     pub id: String,
     pub name: String,
@@ -953,17 +963,15 @@ impl Layer {
     }
 
     /// Factory for creating a Text layer.
-    #[allow(clippy::too_many_arguments)]
-    pub fn text(
-        id: impl Into<String>,
-        name: impl Into<String>,
-        text: impl Into<String>,
-        font_family: impl Into<String>,
-        font_size: f32,
-        fill_color: Color,
-        in_point: TimeCode,
-        out_point: TimeCode,
-    ) -> Self {
+    pub fn text(id: impl Into<String>, name: impl Into<String>, args: TextLayerArgs) -> Self {
+        let TextLayerArgs {
+            text,
+            font_family,
+            font_size,
+            fill_color,
+            in_point,
+            out_point,
+        } = args;
         Self::new(
             id,
             name,

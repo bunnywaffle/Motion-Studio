@@ -719,6 +719,16 @@ pub struct ShaderLabPipeline {
     sampler: wgpu::Sampler,
 }
 
+pub struct WriteFrameArgs<'a> {
+    pub cached: &'a CachedShader,
+    pub values: &'a HashMap<String, ShaderParamValue>,
+    pub defaults: &'a HashMap<String, ShaderParamValue>,
+    pub time: f32,
+    pub resolution: (f32, f32),
+    pub frame: f32,
+    pub duration: f32,
+}
+
 impl ShaderLabPipeline {
     /// Compile the pipeline. Prefer [`compile_source`] first for a clean
     /// error: `create_shader_module` reports failures asynchronously.
@@ -872,18 +882,16 @@ impl ShaderLabPipeline {
     }
 
     /// Upload one frame of uniforms (runtime + resolved user values).
-    #[allow(clippy::too_many_arguments)]
-    pub fn write_frame(
-        &self,
-        gpu: &GpuContext,
-        cached: &CachedShader,
-        values: &HashMap<String, ShaderParamValue>,
-        defaults: &HashMap<String, ShaderParamValue>,
-        time: f32,
-        resolution: (f32, f32),
-        frame: f32,
-        duration: f32,
-    ) {
+    pub fn write_frame(&self, gpu: &GpuContext, args: WriteFrameArgs<'_>) {
+        let WriteFrameArgs {
+            cached,
+            values,
+            defaults,
+            time,
+            resolution,
+            frame,
+            duration,
+        } = args;
         let buf = build_uniform_buffer(cached, values, defaults, time, resolution, frame, duration);
         gpu.queue.write_buffer(&self.uniform_buffer, 0, &buf);
     }
@@ -1036,13 +1044,15 @@ mod tests {
         // Upload path must not panic; buffer sized by layout.
         pipeline.write_frame(
             &gpu,
-            &cached,
-            &values,
-            &defaults,
-            1.0,
-            (32.0, 32.0),
-            30.0,
-            5.0,
+            WriteFrameArgs {
+                cached: &cached,
+                values: &values,
+                defaults: &defaults,
+                time: 1.0,
+                resolution: (32.0, 32.0),
+                frame: 30.0,
+                duration: 5.0,
+            },
         );
         let _ = pipeline.bind_group();
     }

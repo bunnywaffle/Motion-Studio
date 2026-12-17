@@ -159,6 +159,13 @@ pub struct ComputeBlurPipeline {
     uniform_buffer: wgpu::Buffer,
 }
 
+struct DispatchArgs<'a> {
+    from: &'a RenderTarget,
+    to: &'a RenderTarget,
+    workgroups_x: u32,
+    workgroups_y: u32,
+}
+
 impl ComputeBlurPipeline {
     /// Create a new compute blur pipeline on the device.
     pub fn new(gpu: &GpuContext) -> Result<Self, GpuError> {
@@ -572,10 +579,12 @@ impl ComputeBoxPipeline {
                 gpu,
                 &mut cpass,
                 &h_uniform,
-                src,
-                intermediate,
-                workgroups_x,
-                workgroups_y,
+                DispatchArgs {
+                    from: src,
+                    to: intermediate,
+                    workgroups_x: workgroups_x,
+                    workgroups_y: workgroups_y,
+                },
             );
         }
         {
@@ -587,26 +596,30 @@ impl ComputeBoxPipeline {
                 gpu,
                 &mut cpass,
                 &v_uniform,
-                intermediate,
-                dst,
-                workgroups_x,
-                workgroups_y,
+                DispatchArgs {
+                    from: intermediate,
+                    to: dst,
+                    workgroups_x: workgroups_x,
+                    workgroups_y: workgroups_y,
+                },
             );
         }
         true
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &self,
         gpu: &GpuContext,
         cpass: &mut wgpu::ComputePass<'_>,
         uniform_buffer: &wgpu::Buffer,
-        from: &RenderTarget,
-        to: &RenderTarget,
-        workgroups_x: u32,
-        workgroups_y: u32,
+        args: DispatchArgs<'_>,
     ) {
+        let DispatchArgs {
+            from,
+            to,
+            workgroups_x,
+            workgroups_y,
+        } = args;
         let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Compute Box Bind Group"),
             layout: &self.bind_group_layout,

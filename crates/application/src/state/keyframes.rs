@@ -2748,12 +2748,14 @@ impl EditorState {
         let mut layer = Layer::text(
             &layer_id,
             if text.is_empty() { "Text Layer" } else { text },
-            text,
-            Self::default_font_family(),
-            font_size,
-            fill_color,
-            in_pt,
-            out_pt,
+            project::TextLayerArgs {
+                text: (text).into(),
+                font_family: (Self::default_font_family()).into(),
+                font_size: font_size,
+                fill_color: fill_color,
+                in_point: in_pt,
+                out_point: out_pt,
+            },
         );
 
         let target_pos = pos.unwrap_or(Vec2::ZERO);

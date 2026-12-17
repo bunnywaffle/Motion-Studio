@@ -3936,12 +3936,14 @@ mod tests {
         let mut text = project::Layer::text(
             "l1",
             "T",
-            "Hello World",
-            "Arial",
-            48.0,
-            Color::WHITE,
-            tc,
-            out,
+            project::TextLayerArgs {
+                text: ("Hello World").into(),
+                font_family: ("Arial").into(),
+                font_size: 48.0,
+                fill_color: Color::WHITE,
+                in_point: tc,
+                out_point: out,
+            },
         );
         text.masks.push(project::Mask::with_path(
             "m1",
@@ -4177,7 +4179,18 @@ mod tests {
         let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
         let tc = TimeCode::from_frames(0, 30.0);
         let out = TimeCode::from_frames(150, 30.0);
-        let mut layer = project::Layer::text("l1", "T", "Hi", "Arial", 64.0, Color::WHITE, tc, out);
+        let mut layer = project::Layer::text(
+            "l1",
+            "T",
+            project::TextLayerArgs {
+                text: ("Hi").into(),
+                font_family: ("Arial").into(),
+                font_size: 64.0,
+                fill_color: Color::WHITE,
+                in_point: tc,
+                out_point: out,
+            },
+        );
         let mut fx = project::Effect {
             id: "fx_ol".to_string(),
             name: "Text Outline".to_string(),

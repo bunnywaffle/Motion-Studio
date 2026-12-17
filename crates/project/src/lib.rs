@@ -48,7 +48,7 @@ pub use keyframe::{
 };
 pub use layer::{
     FillGradient, GradientStop, GradientType, Layer, LayerSource, NullGizmo, PropertyLink,
-    ShapeType, TextAlign,
+    ShapeType, TextAlign, TextLayerArgs,
 };
 pub use marker::Marker;
 pub use mask::{Mask, MaskMode, MaskShapeKind};
@@ -136,12 +136,14 @@ mod tests {
         let layer2 = Layer::text(
             "layer_2",
             "Title Text",
-            "Hello World",
-            "Inter",
-            48.0,
-            Color::WHITE,
-            TimeCode::from_frames(0, 30.0),
-            TimeCode::from_frames(150, 30.0),
+            TextLayerArgs {
+                text: ("Hello World").into(),
+                font_family: ("Inter").into(),
+                font_size: 48.0,
+                fill_color: Color::WHITE,
+                in_point: TimeCode::from_frames(0, 30.0),
+                out_point: TimeCode::from_frames(150, 30.0),
+            },
         );
         let layer3 = Layer::shape(
             "layer_3",
@@ -569,12 +571,14 @@ mod tests {
         let txt = Layer::text(
             "t",
             "Text",
-            "Sample",
-            "Arial",
-            32.0,
-            Color::WHITE,
-            tc0,
-            tc100,
+            TextLayerArgs {
+                text: ("Sample").into(),
+                font_family: ("Arial").into(),
+                font_size: 32.0,
+                fill_color: Color::WHITE,
+                in_point: tc0,
+                out_point: tc100,
+            },
         );
         assert!(matches!(txt.source, LayerSource::Text { .. }));
 
@@ -900,12 +904,14 @@ mod tests {
         let txt = Layer::text(
             "txt",
             "Text",
-            "Hello",
-            "Roboto",
-            24.0,
-            Color::WHITE,
-            tc0,
-            tc100,
+            TextLayerArgs {
+                text: ("Hello").into(),
+                font_family: ("Roboto").into(),
+                font_size: 24.0,
+                fill_color: Color::WHITE,
+                in_point: tc0,
+                out_point: tc100,
+            },
         );
         assert!(txt.is_text());
         assert_eq!(txt.source.type_name(), "Text");
@@ -1086,12 +1092,14 @@ mod tests {
         let mut l_text = Layer::text(
             "l_text",
             "Text Layer",
-            "Dynamic Title",
-            "Helvetica",
-            72.0,
-            Color::WHITE,
-            tc0,
-            tc300,
+            TextLayerArgs {
+                text: ("Dynamic Title").into(),
+                font_family: ("Helvetica").into(),
+                font_size: 72.0,
+                fill_color: Color::WHITE,
+                in_point: tc0,
+                out_point: tc300,
+            },
         );
         l_text.blend_mode = BlendMode::Overlay;
 

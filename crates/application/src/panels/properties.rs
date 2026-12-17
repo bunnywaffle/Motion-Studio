@@ -5484,7 +5484,15 @@ fn render_masks_section(
                                                         );
                                                         this.state.update(cx, |s, cx| {
                                                             let _ = s.set_mask_shape_numeric(
-                                                                &lid_a, &mid_a, kind, x, y, w, h,
+                                                                crate::state::masks::MaskShapeNumericArgs {
+                                                                    layer_id: &lid_a,
+                                                                    mask_id: &mid_a,
+                                                                    kind: kind,
+                                                                    x: x,
+                                                                    y: y,
+                                                                    w: w,
+                                                                    h: h,
+                                                                },
                                                             );
                                                             cx.notify();
                                                         });

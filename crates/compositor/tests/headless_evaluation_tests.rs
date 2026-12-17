@@ -29,12 +29,14 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     let lt_text = project::Layer::text(
         "lt_name",
         "Speaker Name",
-        "Jane Doe - Lead Animator",
-        "Inter",
-        48.0,
-        Color::WHITE,
-        tc0,
-        tc300,
+        project::TextLayerArgs {
+            text: ("Jane Doe - Lead Animator").into(),
+            font_family: ("Inter").into(),
+            font_size: 48.0,
+            fill_color: Color::WHITE,
+            in_point: tc0,
+            out_point: tc300,
+        },
     );
     lower_third.add_layer(lt_bg).unwrap();
     lower_third.add_layer(lt_text).unwrap();
@@ -128,12 +130,14 @@ fn test_multi_layer_mixed_sources_composite_evaluation() {
     let main_title = project::Layer::text(
         "title_text",
         "Main Title",
-        "Motion Graphics Studio",
-        "Inter",
-        72.0,
-        Color::WHITE,
-        tc0,
-        tc300,
+        project::TextLayerArgs {
+            text: ("Motion Graphics Studio").into(),
+            font_family: ("Inter").into(),
+            font_size: 72.0,
+            fill_color: Color::WHITE,
+            in_point: tc0,
+            out_point: tc300,
+        },
     );
 
     // Layer 5: Nested Composition (Lower Third) positioned at bottom
@@ -872,12 +876,14 @@ fn test_timecode_evaluation_over_full_timeline_span() {
     let intro = project::Layer::text(
         "intro",
         "Intro",
-        "Intro Text",
-        "Inter",
-        48.0,
-        Color::WHITE,
-        TimeCode::from_frames(0, fps),
-        TimeCode::from_frames(90, fps),
+        project::TextLayerArgs {
+            text: ("Intro Text").into(),
+            font_family: ("Inter").into(),
+            font_size: 48.0,
+            fill_color: Color::WHITE,
+            in_point: TimeCode::from_frames(0, fps),
+            out_point: TimeCode::from_frames(90, fps),
+        },
     );
 
     // Layer 2: Main feature spanning [60, 240) with opacity keyframes:
@@ -910,12 +916,14 @@ fn test_timecode_evaluation_over_full_timeline_span() {
     let outro = project::Layer::text(
         "outro",
         "Outro",
-        "Outro Text",
-        "Inter",
-        48.0,
-        Color::WHITE,
-        TimeCode::from_frames(210, fps),
-        TimeCode::from_frames(total_frames, fps),
+        project::TextLayerArgs {
+            text: ("Outro Text").into(),
+            font_family: ("Inter").into(),
+            font_size: 48.0,
+            fill_color: Color::WHITE,
+            in_point: TimeCode::from_frames(210, fps),
+            out_point: TimeCode::from_frames(total_frames, fps),
+        },
     );
 
     comp.add_layer(bg).unwrap();
@@ -1578,12 +1586,14 @@ fn test_performance_high_throughput_composition_evaluation() {
     let mut masked_text = project::Layer::text(
         "masked_text",
         "Masked Text",
-        "Scrubbing Benchmark",
-        "Inter",
-        64.0,
-        Color::WHITE,
-        tc0,
-        tc600,
+        project::TextLayerArgs {
+            text: ("Scrubbing Benchmark").into(),
+            font_family: ("Inter").into(),
+            font_size: 64.0,
+            fill_color: Color::WHITE,
+            in_point: tc0,
+            out_point: tc600,
+        },
     );
     masked_text.set_matte(TrackMatteMode::Alpha, Some("matte_shape"));
     root_comp.add_layer(masked_text).unwrap();

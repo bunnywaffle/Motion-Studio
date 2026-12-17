@@ -1,6 +1,16 @@
 // Split from state.rs (Phase 3): EditorState impl part.
 use super::*;
 
+pub struct MaskShapeNumericArgs<'a> {
+    pub layer_id: &'a str,
+    pub mask_id: &'a str,
+    pub kind: MaskShapeKind,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
 impl EditorState {
     // --- Masks (first-class vector masks on the shared Path model) ---
 
@@ -609,17 +619,16 @@ impl EditorState {
     /// Rewrite a mask path from a numeric bounding box (the Mask Shape
     /// dialog: Rectangle / Ellipse + explicit x/y/w/h in layer-local px).
     /// Snapshots a keyframe when the path is animated.
-    #[allow(clippy::too_many_arguments)]
-    pub fn set_mask_shape_numeric(
-        &mut self,
-        layer_id: &str,
-        mask_id: &str,
-        kind: MaskShapeKind,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-    ) -> Result<(), String> {
+    pub fn set_mask_shape_numeric(&mut self, args: MaskShapeNumericArgs<'_>) -> Result<(), String> {
+        let MaskShapeNumericArgs {
+            layer_id,
+            mask_id,
+            kind,
+            x,
+            y,
+            w,
+            h,
+        } = args;
         self.checkpoint();
         let current_tc = self.clock.timecode();
         let comp = self

@@ -53,12 +53,14 @@ mod tests {
         let l2 = Layer::text(
             "l2",
             "Title Text",
-            "Hello World",
-            "Inter",
-            64.0,
-            Color::WHITE,
-            tc0,
-            tc300,
+            project::TextLayerArgs {
+                text: ("Hello World").into(),
+                font_family: ("Inter").into(),
+                font_size: 64.0,
+                fill_color: Color::WHITE,
+                in_point: tc0,
+                out_point: tc300,
+            },
         );
         let l3 = Layer::solid("l3", "Accent Solid", Color::RED, 200, 200, tc0, tc300);
 
@@ -1574,12 +1576,14 @@ mod tests {
         let b_text = Layer::text(
             "b_text",
             "B Title",
-            "Nested Title",
-            "Inter",
-            32.0,
-            Color::WHITE,
-            tc0,
-            tc150,
+            project::TextLayerArgs {
+                text: ("Nested Title").into(),
+                font_family: ("Inter").into(),
+                font_size: 32.0,
+                fill_color: Color::WHITE,
+                in_point: tc0,
+                out_point: tc150,
+            },
         );
         comp_b.add_layer(b_bg).unwrap();
         comp_b.add_layer(b_text).unwrap();

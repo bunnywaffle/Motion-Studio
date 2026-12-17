@@ -1700,15 +1700,15 @@ fn test_mask_shape_numeric_and_full_size() {
     let mid = state.add_mask_to_layer("layer_accent").unwrap();
     // Numeric rectangle.
     state
-        .set_mask_shape_numeric(
-            "layer_accent",
-            &mid,
-            MaskShapeKind::Rectangle,
-            10.0,
-            20.0,
-            100.0,
-            50.0,
-        )
+        .set_mask_shape_numeric(crate::state::masks::MaskShapeNumericArgs {
+            layer_id: "layer_accent",
+            mask_id: &mid,
+            kind: MaskShapeKind::Rectangle,
+            x: 10.0,
+            y: 20.0,
+            w: 100.0,
+            h: 50.0,
+        })
         .unwrap();
     let path = state
         .active_composition()
@@ -1725,15 +1725,15 @@ fn test_mask_shape_numeric_and_full_size() {
     assert!((mx.x - 110.0).abs() < 1e-3 && (mx.y - 70.0).abs() < 1e-3);
     // Numeric ellipse in the same box.
     state
-        .set_mask_shape_numeric(
-            "layer_accent",
-            &mid,
-            MaskShapeKind::Ellipse,
-            10.0,
-            20.0,
-            100.0,
-            50.0,
-        )
+        .set_mask_shape_numeric(crate::state::masks::MaskShapeNumericArgs {
+            layer_id: "layer_accent",
+            mask_id: &mid,
+            kind: MaskShapeKind::Ellipse,
+            x: 10.0,
+            y: 20.0,
+            w: 100.0,
+            h: 50.0,
+        })
         .unwrap();
     let path = state
         .active_composition()

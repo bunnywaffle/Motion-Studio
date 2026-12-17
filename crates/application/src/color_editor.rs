@@ -549,23 +549,23 @@ pub(crate) fn render_color_editor(
     }
 
     // --- sliders: H + A always visible; RGB bars live in the RGB tab ---
-    let hue_bar = slider_row(
-        editor,
-        id,
-        DragCtl::Hue,
-        "H",
-        hue_track(),
-        h / 360.0,
-        &format!("{h:.0}°"),
-        panel,
-        cx,
-    );
-    let alpha_bar = slider_row(
-        editor,
-        id,
-        DragCtl::Alpha,
-        "A",
-        div()
+    let hue_bar = slider_row(SliderRowArgs {
+        editor: editor,
+        id: id,
+        ctl: DragCtl::Hue,
+        label: "H",
+        track: hue_track(),
+        t: h / 360.0,
+        readout: &format!("{h:.0}°"),
+        panel: panel,
+        cx: cx,
+    });
+    let alpha_bar = slider_row(SliderRowArgs {
+        editor: editor,
+        id: id,
+        ctl: DragCtl::Alpha,
+        label: "A",
+        track: div()
             .absolute()
             .inset_0()
             .bg(Rgba {
@@ -590,11 +590,11 @@ pub(crate) fn render_color_editor(
                 90.0,
             ))
             .into_any_element(),
-        current.a,
-        &format!("{:.0}%", current.a * 100.0),
-        panel,
-        cx,
-    );
+        t: current.a,
+        readout: &format!("{:.0}%", current.a * 100.0),
+        panel: panel,
+        cx: cx,
+    });
 
     // --- numeric section per format tab ---
     let numeric: AnyElement = match tab {
@@ -737,18 +737,30 @@ fn hue_track() -> AnyElement {
 }
 
 /// One slider row: label + draggable gradient bar with knob + readout.
-#[allow(clippy::too_many_arguments)]
-fn slider_row(
-    editor: &Entity<InspectorColorPicker>,
-    id: &str,
+struct SliderRowArgs<'a> {
+    editor: &'a Entity<InspectorColorPicker>,
+    id: &'a str,
     ctl: DragCtl,
-    label: &str,
+    label: &'a str,
     track: AnyElement,
     t: f32,
-    readout: &str,
-    panel: &Entity<PropertiesPanel>,
-    cx: &App,
-) -> AnyElement {
+    readout: &'a str,
+    panel: &'a Entity<PropertiesPanel>,
+    cx: &'a App,
+}
+
+fn slider_row(args: SliderRowArgs<'_>) -> AnyElement {
+    let SliderRowArgs {
+        editor,
+        id,
+        ctl,
+        label,
+        track,
+        t,
+        readout,
+        panel,
+        cx,
+    } = args;
     h_flex()
         .gap_2()
         .items_center()
