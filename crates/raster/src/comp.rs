@@ -1,4 +1,4 @@
-use super::affine::{aff_mul, fold_transform, skew_about, Aff};
+use super::affine::{aff_invert, aff_mul, fold_transform, skew_about, Aff};
 use super::buffer::{blur_buffer, FloatBuf};
 use super::effects::RasterFx;
 use super::layer::{
@@ -10,8 +10,98 @@ use super::pixel::Px;
 use compositor::EvaluatedEffectType;
 use image::RgbaImage;
 use project::{BlendMode, Color, LayerSource};
+use renderer::GpuCompositeLayer;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// One accumulated GPU-composite layer: straight RGBA8 pixels plus the
+/// forward work->output map (CPU replay fallback) and its inverse in
+/// UV space for the shader.
+struct GpuSegmentLayer {
+    bytes: Vec<u8>,
+    w: u32,
+    h: u32,
+    map: Aff,
+    uv: [[f32; 4]; 3],
+    opacity: f32,
+    blend: BlendMode,
+}
+
+const IDENTITY_UV: [[f32; 4]; 3] = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+];
+
+/// dst-UV -> src-UV columns for the GPU shader from the forward
+/// work-px -> output-px affine. None when the map is singular.
+fn dst_to_src_uv(map: Aff, ww: f32, wh: f32, ow: f32, oh: f32) -> Option<[[f32; 4]; 3]> {
+    let inv = aff_invert(map)?;
+    Some([
+        [inv.a * ow / ww, inv.b * ow / wh, 0.0, 0.0],
+        [inv.c * oh / ww, inv.d * oh / wh, 0.0, 0.0],
+        [inv.tx / ww, inv.ty / wh, 1.0, 0.0],
+    ])
+}
+
+/// Composite the accumulated segment over dst on the GPU; on any miss,
+/// replay the segment through the CPU blit+blend path.
+fn flush_gpu_segment(dst: &mut FloatBuf, segment: &mut Vec<GpuSegmentLayer>, ow: u32, oh: u32) {
+    if segment.is_empty() {
+        return;
+    }
+    let taken: Vec<GpuSegmentLayer> = std::mem::take(segment);
+    let base = dst.to_rgba8();
+    let mut layers: Vec<GpuCompositeLayer<'_>> = Vec::with_capacity(taken.len() + 1);
+    layers.push(GpuCompositeLayer {
+        pixels: &base,
+        width: ow,
+        height: oh,
+        dst_to_src: IDENTITY_UV,
+        opacity: 1.0,
+        blend: BlendMode::Normal,
+    });
+    for l in &taken {
+        layers.push(GpuCompositeLayer {
+            pixels: &l.bytes,
+            width: l.w,
+            height: l.h,
+            dst_to_src: l.uv,
+            opacity: l.opacity,
+            blend: l.blend,
+        });
+    }
+    match crate::buffer::gpu_composite_rgba(ow, oh, [0.0, 0.0, 0.0, 0.0], &layers) {
+        Some(rgba) => {
+            *dst = crate::buffer::floatbuf_from_straight_rgba8(ow, oh, &rgba);
+        }
+        None => {
+            // CPU replay (GPU vanished mid-comp): same separable blit +
+            // single blend pass as the direct path, at u8 precision.
+            for l in &taken {
+                let work = crate::buffer::floatbuf_from_straight_rgba8(l.w, l.h, &l.bytes);
+                let mut sub = FloatBuf::clear(ow, oh);
+                blit_affine(
+                    &mut sub,
+                    &work,
+                    l.map,
+                    l.opacity,
+                    BlendMode::Normal,
+                    None,
+                    None,
+                );
+                for (idx, s) in sub.px.iter().enumerate() {
+                    if s.a <= 0.003 {
+                        continue;
+                    }
+                    let x = (idx % ow as usize) as i32;
+                    let y = (idx / ow as usize) as i32;
+                    dst.px[idx].blend_over_at(*s, l.blend, x, y);
+                }
+            }
+        }
+    }
+}
 
 /// Full composition raster at `out_w` x `out_h` (canvas px).
 #[allow(clippy::too_many_arguments)]
@@ -58,6 +148,10 @@ pub fn rasterize_comp(
     };
     // Scale from composition px to output px.
     let k = ow as f32 / comp_w.max(1.0);
+    // GPU segment accumulation: eligible layers collect here and flush
+    // as one composite pass (adjustment/complex layers flush first).
+    let gpu_ok = crate::buffer::gpu_accelerated();
+    let mut gpu_segment: Vec<GpuSegmentLayer> = Vec::new();
 
     for layer in stack.render_layers() {
         if !layer.is_rendered() {
@@ -68,6 +162,7 @@ pub fn rasterize_comp(
             continue;
         }
         if matches!(&layer.source, LayerSource::Adjustment) {
+            flush_gpu_segment(&mut dst, &mut gpu_segment, ow, oh);
             // True AE semantics: adjustment layers post-process everything
             // composited beneath them, respecting masks, opacity, and blend mode.
             let (base_w, base_h) = layer_base_dims(layer, comp_w, comp_h, assets);
@@ -283,6 +378,38 @@ pub fn rasterize_comp(
                     apply_bloom(&mut work, intensity, radius * k.max(0.5));
                 }
             }
+            // GPU segment: layers without pending CPU aura stages ride
+            // the GPU compositor (content/fx above already applied).
+            let pending_aura = !aura_handled
+                && layer.effects.iter().any(|e| {
+                    e.enabled
+                        && matches!(
+                            e.effect_type,
+                            EvaluatedEffectType::DropShadow { .. }
+                                | EvaluatedEffectType::OuterGlow { .. }
+                        )
+                });
+            if gpu_ok && !pending_aura {
+                if let Some(uv) = dst_to_src_uv(
+                    map,
+                    work.w.max(1) as f32,
+                    work.h.max(1) as f32,
+                    ow as f32,
+                    oh as f32,
+                ) {
+                    gpu_segment.push(GpuSegmentLayer {
+                        bytes: work.to_rgba8(),
+                        w: work.w,
+                        h: work.h,
+                        map,
+                        uv,
+                        opacity: layer.effective_opacity.clamp(0.0, 1.0),
+                        blend: layer.blend_mode,
+                    });
+                    continue;
+                }
+            }
+            flush_gpu_segment(&mut dst, &mut gpu_segment, ow, oh);
             // Drop shadow params (drawn under at blit). The GPU aura chain
             // may have baked it into `work` already — skip to avoid doubles
             // (same gating as the layer path).
@@ -420,5 +547,67 @@ pub fn rasterize_comp(
             }
         }
     }
+    flush_gpu_segment(&mut dst, &mut gpu_segment, ow, oh);
     dst
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use compositor::{LayerStackEvaluator, SceneGraph};
+    use project::{Composition, Layer, TimeCode, Vec2};
+
+    #[test]
+    fn rasterize_comp_blends_match_expectations_on_either_path() {
+        let mut comp = Composition::new("c", "C", 64, 48, 30.0, TimeCode::from_frames(150, 30.0));
+        let mut red = Layer::solid(
+            "r",
+            "red",
+            Color::rgb(1.0, 0.0, 0.0),
+            64,
+            48,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(150, 30.0),
+        );
+        red.transform.position.set_value(Vec2::ZERO);
+        red.transform.anchor_point.set_value(Vec2::new(32.0, 24.0));
+        let mut blue = Layer::solid(
+            "b",
+            "blue",
+            Color::rgb(0.0, 0.0, 1.0),
+            32,
+            48,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(150, 30.0),
+        );
+        blue.transform.position.set_value(Vec2::new(16.0, 0.0));
+        blue.transform.anchor_point.set_value(Vec2::new(16.0, 24.0));
+        blue.blend_mode = BlendMode::Multiply;
+        // Stack order is top-first (AE convention): blue on top of red.
+        comp.add_layer(blue).unwrap();
+        comp.add_layer(red).unwrap();
+        let graph = SceneGraph::from_composition(&comp).expect("graph");
+        let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
+        let mut assets = HashMap::new();
+        let out = rasterize_comp(
+            &stack,
+            64.0,
+            48.0,
+            Color::BLACK,
+            64,
+            48,
+            0.0,
+            0,
+            false,
+            5.0,
+            &mut assets,
+        );
+        let left = out.px[(24 * 64 + 2) as usize];
+        assert!(left.r > 0.9 && left.a > 0.9, "left stays red: {left:?}");
+        let right = out.px[(24 * 64 + 48) as usize];
+        assert!(
+            right.r < 0.08 && right.b < 0.08 && right.a > 0.9,
+            "right multiply red*blue is black: {right:?}"
+        );
+    }
 }

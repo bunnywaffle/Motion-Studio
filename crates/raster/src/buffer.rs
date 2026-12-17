@@ -183,6 +183,43 @@ pub fn gpu_accelerated() -> bool {
         .unwrap_or(false)
 }
 
+static GPU_COMPOSITOR: OnceLock<Mutex<Option<renderer::GpuCompositor>>> = OnceLock::new();
+
+/// Composite straight-RGBA8 layers on the GPU (hardware-gated like the
+/// effect chain). Returns None on any miss so callers keep the CPU path.
+pub fn gpu_composite_rgba(
+    width: u32,
+    height: u32,
+    bg: [f32; 4],
+    layers: &[renderer::GpuCompositeLayer<'_>],
+) -> Option<Vec<u8>> {
+    let engine_lock = get_gpu_engine().lock().ok()?;
+    let engine = engine_lock.as_ref()?;
+    let gpu = engine.gpu();
+    let mut comp_lock = GPU_COMPOSITOR
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .ok()?;
+    let comp = match comp_lock.as_ref() {
+        Some(c) => c,
+        None => {
+            *comp_lock = renderer::GpuCompositor::new(gpu).ok();
+            comp_lock.as_ref()?
+        }
+    };
+    comp.composite(gpu, width, height, bg, layers).ok()
+}
+
+/// Build a premultiplied float buffer from straight-alpha RGBA8 bytes
+/// (inverse of FloatBuf::to_rgba8).
+pub fn floatbuf_from_straight_rgba8(w: u32, h: u32, rgba: &[u8]) -> FloatBuf {
+    let mut buf = FloatBuf::clear(w, h);
+    if rgba.len() >= (w * h * 4) as usize {
+        write_straight_rgba8(&mut buf, rgba);
+    }
+    buf
+}
+
 /// Write straight-alpha RGBA8 bytes back into a premultiplied float
 /// buffer (exact inverse of [`FloatBuf::to_rgba8`]; shared by the blur
 /// and effect-chain GPU round trips).

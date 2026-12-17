@@ -6,9 +6,9 @@
 //! composite with the layer's blend mode, opacity, and the same formulas
 //! as the CPU reference (`raster::pixel::blend_color` / `blend_over_at`).
 //!
-//! This replaces the per-effect RGBA8 boomerang for layer compositing
-//! proper. The viewport still renders through the CPU path; wiring this
-//! pass into `raster::comp` behind parity tests is the remaining step.
+//! `raster::comp` routes eligible layers (no pending CPU aura stages)
+//! through this pass in segments, flushing at adjustment layers and
+//! falling back to the CPU blit+blend path on any GPU miss.
 
 use crate::device::{DoubleBufferedTarget, GpuContext, GpuError};
 use project::BlendMode;

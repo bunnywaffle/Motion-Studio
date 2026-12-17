@@ -4,6 +4,8 @@ pub mod device;
 pub mod effect_filters;
 pub mod fx_pass;
 pub mod gpu_compositor;
+
+pub use gpu_compositor::{GpuCompositeLayer, GpuCompositor};
 pub mod gpu_effect_engine;
 pub mod shader_lab;
 
