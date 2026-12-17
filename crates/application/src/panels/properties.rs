@@ -1777,14 +1777,16 @@ pub(crate) fn render_three_mode_color_picker(
                         .p_1()
                         .child(angle_row)
                         .child(crate::widgets::fill_gradient_editor(
-                            state,
-                            panel_entity,
-                            &lid,
-                            key,
-                            &gradient,
-                            sel,
-                            wheel.into_any_element(),
-                            cx,
+                            crate::widgets::FillGradientEditorArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &lid,
+                                key: key,
+                                gradient: &gradient,
+                                sel: sel,
+                                stop_color_editor: wheel.into_any_element(),
+                                cx: cx,
+                            },
                         ))
                         .into_any_element()
                 }
@@ -3768,19 +3770,21 @@ where
                     .map(|p| (p.value, p.is_animated()))
                     .unwrap_or((0.0, false));
                 body = body.child(crate::widgets::widget_scalar(
-                    state,
-                    panel_entity,
-                    &lid,
-                    &eff.id,
-                    field,
-                    label,
-                    format!("{val:.1}%"),
-                    1.0,
-                    100.0,
-                    anim,
-                    crate::widgets::ScalarCommit::Effect,
-                    "stroke_",
-                    cx,
+                    crate::widgets::WidgetScalarArgs {
+                        state: state,
+                        panel: panel_entity,
+                        layer_id: &lid,
+                        eff_id: &eff.id,
+                        field: field,
+                        label: label,
+                        display: format!("{val:.1}%"),
+                        step: 1.0,
+                        mult100: 100.0,
+                        animated: anim,
+                        commit: crate::widgets::ScalarCommit::Effect,
+                        id_prefix: "stroke_",
+                        cx: cx,
+                    },
                 ));
             }
         }
@@ -3884,16 +3888,18 @@ where
     let body = v_flex()
         .gap_2()
         .child(crate::widgets::curve_editor(
-            state,
-            panel_entity,
-            &key,
-            CurveTarget::StrokeProfile {
-                layer_id: lid.clone(),
+            crate::widgets::CurveEditorArgs {
+                state: state,
+                panel_entity: panel_entity,
+                key: &key,
+                target: CurveTarget::StrokeProfile {
+                    layer_id: lid.clone(),
+                },
+                points: profile,
+                selected: sel,
+                spec: crate::widgets::CurveSpec::WIDTH_PROFILE,
+                cx: cx,
             },
-            profile,
-            sel,
-            crate::widgets::CurveSpec::WIDTH_PROFILE,
-            cx,
         ))
         .child(
             div()
@@ -5720,14 +5726,16 @@ fn render_applied_effects(
                 | EffectType::OuterGlow { .. } => {
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -5871,14 +5879,16 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                &decl,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: &decl,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -5888,14 +5898,16 @@ fn render_applied_effects(
                     // declaration (scalar widget).
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -6003,14 +6015,16 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                &decl,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: &decl,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6056,14 +6070,16 @@ fn render_applied_effects(
                     // code editor below stays bespoke.
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                     effect_box = effect_box.child(
@@ -6162,21 +6178,21 @@ fn render_applied_effects(
                                 } else {
                                     ""
                                 };
-                                crate::widgets::widget_scalar(
-                                    state,
-                                    panel_entity,
-                                    &layer.id,
-                                    &eff_key,
-                                    &pname,
-                                    &format!("{plabel}{unit}"),
-                                    cur,
-                                    param.step.unwrap_or(0.05),
-                                    100.0,
-                                    false,
-                                    crate::widgets::ScalarCommit::ShaderLab,
-                                    "",
-                                    cx,
-                                )
+                                crate::widgets::widget_scalar(crate::widgets::WidgetScalarArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_key,
+                                    field: &pname,
+                                    label: &format!("{plabel}{unit}"),
+                                    display: cur,
+                                    step: param.step.unwrap_or(0.05),
+                                    mult100: 100.0,
+                                    animated: false,
+                                    commit: crate::widgets::ScalarCommit::ShaderLab,
+                                    id_prefix: "",
+                                    cx: cx,
+                                })
                             }
                             project::widget::WidgetKind::Checkbox => {
                                 let on = matches!(
@@ -6246,17 +6262,17 @@ fn render_applied_effects(
                                         _ => 0.0,
                                     };
                                 }
-                                crate::widgets::widget_vec(
-                                    state,
-                                    panel_entity,
-                                    &eff_key,
-                                    &pname,
-                                    &plabel,
-                                    tags,
-                                    &values,
-                                    ui.vec_link.contains(&format!("{eff_key}:{pname}")),
-                                    cx,
-                                )
+                                crate::widgets::widget_vec(crate::widgets::WidgetVecArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    eff_id: &eff_key,
+                                    field: &pname,
+                                    label: &plabel,
+                                    tags: tags,
+                                    values: &values,
+                                    linked: ui.vec_link.contains(&format!("{eff_key}:{pname}")),
+                                    cx: cx,
+                                })
                             }
                             // Slider-family fallthrough is handled above;
                             // unmapped kinds render nothing.
@@ -6524,14 +6540,16 @@ fn render_applied_effects(
                 EffectType::DisplacementMap { .. } => {
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -6646,14 +6664,16 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         if decl.is_scalar() {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                &decl,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: &decl,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6662,14 +6682,16 @@ fn render_applied_effects(
                     // Fully declarative: both rows render from declarations.
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -6677,14 +6699,16 @@ fn render_applied_effects(
                     // Amount + monochrome checkbox ride their declarations.
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -6692,14 +6716,16 @@ fn render_applied_effects(
                     // Swatches + size ride their declarations.
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -6708,17 +6734,19 @@ fn render_applied_effects(
                     let key = format!("effect_curve_{eff_id}");
                     let sel = ui.curve_selected.get(&key).copied().unwrap_or(0);
                     effect_box = effect_box.child(crate::widgets::curve_editor(
-                        state,
-                        panel_entity,
-                        &key,
-                        CurveTarget::EffectCurve {
-                            layer_id: layer.id.clone(),
-                            eff_id: eff_id.clone(),
+                        crate::widgets::CurveEditorArgs {
+                            state: state,
+                            panel_entity: panel_entity,
+                            key: &key,
+                            target: CurveTarget::EffectCurve {
+                                layer_id: layer.id.clone(),
+                                eff_id: eff_id.clone(),
+                            },
+                            points: curve,
+                            selected: sel,
+                            spec: crate::widgets::CurveSpec::TONE,
+                            cx: cx,
                         },
-                        curve,
-                        sel,
-                        crate::widgets::CurveSpec::TONE,
-                        cx,
                     ));
                 }
                 EffectType::GradientRamp { .. } => {
@@ -6733,25 +6761,29 @@ fn render_applied_effects(
                         ]
                     });
                     effect_box = effect_box.child(crate::widgets::widget_gradient(
-                        state,
-                        panel_entity,
-                        &layer.id,
-                        &eff_id,
-                        stops,
-                        ui.gradient_stop.get(&eff_id).copied().unwrap_or(0),
-                        wheels,
-                        cx,
+                        crate::widgets::WidgetGradientArgs {
+                            state: state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            stops: stops,
+                            sel: ui.gradient_stop.get(&eff_id).copied().unwrap_or(0),
+                            wheels: wheels,
+                            cx: cx,
+                        },
                     ));
                     if let Some(angle) = find("angle") {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &angle,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &angle,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                     // Animatable radial geometry + dither + fill-alpha
@@ -6759,14 +6791,16 @@ fn render_applied_effects(
                     for f in &["center_x", "center_y", "radius", "dither", "fill_alpha"] {
                         if let Some(decl) = find(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                &decl,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: &decl,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6792,14 +6826,16 @@ fn render_applied_effects(
                     for f in &["split_by", "order", "random_seed"] {
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                d,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: d,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6809,14 +6845,16 @@ fn render_applied_effects(
                     for f in &["progress", "spread", "lock_layout", "easing"] {
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                d,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: d,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6826,14 +6864,16 @@ fn render_applied_effects(
                     for f in &["position_x", "position_y", "rotation", "opacity"] {
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                d,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: d,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6843,14 +6883,16 @@ fn render_applied_effects(
                     for f in &["anchor_x", "anchor_y"] {
                         if let Some(d) = find_decl(f) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                d,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: d,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -6978,14 +7020,16 @@ fn render_applied_effects(
                     }
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -7003,14 +7047,16 @@ fn render_applied_effects(
                     );
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }
@@ -7055,14 +7101,16 @@ fn render_applied_effects(
                     for decl in effect.declarations() {
                         if decl.field.starts_with(prefix) {
                             effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                state,
-                                panel_entity,
-                                &layer.id,
-                                &eff_id,
-                                &decl,
-                                wheels,
-                                enums,
-                                cx,
+                                crate::widgets::WidgetForDeclArgs {
+                                    state: state,
+                                    panel: panel_entity,
+                                    layer_id: &layer.id,
+                                    eff_id: &eff_id,
+                                    decl: &decl,
+                                    wheels: wheels,
+                                    enums: enums,
+                                    cx: cx,
+                                },
                             ));
                         }
                     }
@@ -7070,14 +7118,16 @@ fn render_applied_effects(
                 EffectType::Stock { .. } => {
                     for decl in effect.declarations() {
                         effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            state,
-                            panel_entity,
-                            &layer.id,
-                            &eff_id,
-                            &decl,
-                            wheels,
-                            enums,
-                            cx,
+                            crate::widgets::WidgetForDeclArgs {
+                                state: state,
+                                panel: panel_entity,
+                                layer_id: &layer.id,
+                                eff_id: &eff_id,
+                                decl: &decl,
+                                wheels: wheels,
+                                enums: enums,
+                                cx: cx,
+                            },
                         ));
                     }
                 }

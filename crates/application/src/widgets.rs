@@ -39,22 +39,38 @@ pub(crate) enum ScalarCommit {
 /// `id_prefix` disambiguates repeat renderings of one param (the shape
 /// STROKE section mirrors trim rows also shown in the applied-effects
 /// card); pass "" to keep historic ids.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn widget_scalar(
-    state: &Entity<EditorState>,
-    panel: &Entity<PropertiesPanel>,
-    layer_id: &str,
-    eff_id: &str,
-    field: &str,
-    label: &str,
-    display: String,
-    step: f32,
-    mult100: f32,
-    animated: bool,
-    commit: ScalarCommit,
-    id_prefix: &str,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct WidgetScalarArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub layer_id: &'a str,
+    pub eff_id: &'a str,
+    pub field: &'a str,
+    pub label: &'a str,
+    pub display: String,
+    pub step: f32,
+    pub mult100: f32,
+    pub animated: bool,
+    pub commit: ScalarCommit,
+    pub id_prefix: &'a str,
+    pub cx: &'a App,
+}
+
+pub(crate) fn widget_scalar(args: WidgetScalarArgs<'_>) -> AnyElement {
+    let WidgetScalarArgs {
+        state,
+        panel,
+        layer_id,
+        eff_id,
+        field,
+        label,
+        display,
+        step,
+        mult100,
+        animated,
+        commit,
+        id_prefix,
+        cx,
+    } = args;
     let s_m = state.clone();
     let s_p = state.clone();
     let id_m = eff_id.to_string();
@@ -234,18 +250,30 @@ pub(crate) fn widget_dropdown(
 
 /// Vector row (Vec2/Vec3/Vec4): per-component scrub rows with X/Y/Z/W tags
 /// plus a Link pill (linked scrubs move every component together).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn widget_vec(
-    state: &Entity<EditorState>,
-    panel: &Entity<PropertiesPanel>,
-    eff_id: &str,
-    field: &str,
-    label: &str,
-    tags: &[&str],
-    values: &[f32],
-    linked: bool,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct WidgetVecArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub eff_id: &'a str,
+    pub field: &'a str,
+    pub label: &'a str,
+    pub tags: &'a [&'a str],
+    pub values: &'a [f32],
+    pub linked: bool,
+    pub cx: &'a App,
+}
+
+pub(crate) fn widget_vec(args: WidgetVecArgs<'_>) -> AnyElement {
+    let WidgetVecArgs {
+        state,
+        panel,
+        eff_id,
+        field,
+        label,
+        tags,
+        values,
+        linked,
+        cx,
+    } = args;
     let link_key = format!("{eff_id}:{field}");
     let p_link = panel.clone();
     let link_key_t = link_key.clone();
@@ -732,17 +760,28 @@ pub(crate) fn gradient_editor(
 /// Gradient Ramp effect adapter: endpoint wheels for the outer stops
 /// (middle stops recolor through the quick swatches), selection from the
 /// panel's per-effect map.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn widget_gradient(
-    state: &Entity<EditorState>,
-    panel: &Entity<PropertiesPanel>,
-    layer_id: &str,
-    eff_id: &str,
-    stops: Vec<GradientStop>,
-    sel: usize,
-    wheels: &HashMap<(String, String), Entity<InspectorColorPicker>>,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct WidgetGradientArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub layer_id: &'a str,
+    pub eff_id: &'a str,
+    pub stops: Vec<GradientStop>,
+    pub sel: usize,
+    pub wheels: &'a HashMap<(String, String), Entity<InspectorColorPicker>>,
+    pub cx: &'a App,
+}
+
+pub(crate) fn widget_gradient(args: WidgetGradientArgs<'_>) -> AnyElement {
+    let WidgetGradientArgs {
+        state,
+        panel,
+        layer_id,
+        eff_id,
+        stops,
+        sel,
+        wheels,
+        cx,
+    } = args;
     let field = if sel == 0 {
         Some("color_a")
     } else if sel + 1 >= stops.len().max(1) {
@@ -780,17 +819,28 @@ pub(crate) fn widget_gradient(
 }
 
 /// Layer fill-slot adapter (text/sharp/solid picker gradient tabs).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn fill_gradient_editor(
-    state: &Entity<EditorState>,
-    panel: &Entity<PropertiesPanel>,
-    layer_id: &str,
-    key: &str,
-    gradient: &FillGradient,
-    sel: usize,
-    stop_color_editor: AnyElement,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct FillGradientEditorArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub layer_id: &'a str,
+    pub key: &'a str,
+    pub gradient: &'a FillGradient,
+    pub sel: usize,
+    pub stop_color_editor: AnyElement,
+    pub cx: &'a App,
+}
+
+pub(crate) fn fill_gradient_editor(args: FillGradientEditorArgs<'_>) -> AnyElement {
+    let FillGradientEditorArgs {
+        state,
+        panel,
+        layer_id,
+        key,
+        gradient,
+        sel,
+        stop_color_editor,
+        cx,
+    } = args;
     gradient_editor(
         state,
         panel,
@@ -842,17 +892,28 @@ impl CurveSpec {
 /// panel keyed by `key`; commits flow through `target` (new features add
 /// `CurveTarget` variants). Click empty plot space adds a point,
 /// left-drag moves it (one undo step per gesture), right-click deletes it.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn curve_editor(
-    state: &Entity<EditorState>,
-    panel_entity: &Entity<PropertiesPanel>,
-    key: &str,
-    target: panels::CurveTarget,
-    points: &[ProfilePoint],
-    selected: usize,
-    spec: CurveSpec,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct CurveEditorArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel_entity: &'a Entity<PropertiesPanel>,
+    pub key: &'a str,
+    pub target: panels::CurveTarget,
+    pub points: &'a [ProfilePoint],
+    pub selected: usize,
+    pub spec: CurveSpec,
+    pub cx: &'a App,
+}
+
+pub(crate) fn curve_editor(args: CurveEditorArgs<'_>) -> AnyElement {
+    let CurveEditorArgs {
+        state,
+        panel_entity,
+        key,
+        target,
+        points,
+        selected,
+        spec,
+        cx,
+    } = args;
     let mut pts: Vec<ProfilePoint> = points.to_vec();
     pts.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
     let sel = selected.min(pts.len().saturating_sub(1));
@@ -1124,17 +1185,28 @@ pub(crate) fn curve_editor(
 }
 
 /// Dispatch one declaration to its widget (the automatic UI).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn widget_for_decl(
-    state: &Entity<EditorState>,
-    panel: &Entity<PropertiesPanel>,
-    layer_id: &str,
-    eff_id: &str,
-    decl: &PropDecl,
-    wheels: &HashMap<(String, String), Entity<InspectorColorPicker>>,
-    enums: &HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
-    cx: &App,
-) -> AnyElement {
+pub(crate) struct WidgetForDeclArgs<'a> {
+    pub state: &'a Entity<EditorState>,
+    pub panel: &'a Entity<PropertiesPanel>,
+    pub layer_id: &'a str,
+    pub eff_id: &'a str,
+    pub decl: &'a PropDecl,
+    pub wheels: &'a HashMap<(String, String), Entity<InspectorColorPicker>>,
+    pub enums: &'a HashMap<(String, String), Entity<ComboboxState<SearchableVec<String>>>>,
+    pub cx: &'a App,
+}
+
+pub(crate) fn widget_for_decl(args: WidgetForDeclArgs<'_>) -> AnyElement {
+    let WidgetForDeclArgs {
+        state,
+        panel,
+        layer_id,
+        eff_id,
+        decl,
+        wheels,
+        enums,
+        cx,
+    } = args;
     use project::PropValue;
     use project::WidgetKind;
     match decl.widget {
@@ -1143,21 +1215,21 @@ pub(crate) fn widget_for_decl(
         | WidgetKind::Integer
         | WidgetKind::Percentage
         | WidgetKind::Angle => match decl.value {
-            PropValue::Float { value, animated } => widget_scalar(
-                state,
-                panel,
-                layer_id,
-                eff_id,
-                &decl.field,
-                &decl.label,
-                decl.meta.display(value),
-                decl.meta.step,
-                decl.meta.mult100,
-                animated,
-                ScalarCommit::Effect,
-                "",
-                cx,
-            ),
+            PropValue::Float { value, animated } => widget_scalar(WidgetScalarArgs {
+                state: state,
+                panel: panel,
+                layer_id: layer_id,
+                eff_id: eff_id,
+                field: &decl.field,
+                label: &decl.label,
+                display: decl.meta.display(value),
+                step: decl.meta.step,
+                mult100: decl.meta.mult100,
+                animated: animated,
+                commit: ScalarCommit::Effect,
+                id_prefix: "",
+                cx: cx,
+            }),
             _ => div().into_any_element(),
         },
         WidgetKind::Color => match decl.value {
