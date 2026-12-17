@@ -1,17 +1,12 @@
-pub mod blit;
 pub mod blur;
-pub mod cache;
 pub mod compute_blur;
 pub mod device;
 pub mod effect_filters;
 pub mod fx_pass;
 pub mod gpu_effect_engine;
-pub mod shader;
 pub mod shader_lab;
 
-pub use blit::{BlitPipeline, BlitUniforms};
 pub use blur::{gaussian_blur_rgba, gaussian_kernel_1d, BLUR_WGSL};
-pub use cache::{CachedTexture, TextureCache};
 pub use compute_blur::{ComputeBlurPipeline, ComputeBlurUniforms, COMPUTE_BLUR_WGSL};
 pub use device::{DoubleBufferedTarget, GpuContext, GpuError, RenderTarget};
 pub use fx_pass::{
@@ -21,7 +16,6 @@ pub use fx_pass::{
 pub use gpu_effect_engine::{
     aura_gpu_handled, reset_aura_gpu_handled, set_aura_gpu_ok, GpuEffectEngine,
 };
-pub use shader::{CustomShaderPipeline, CustomShaderUniforms};
 pub use shader_lab::{
     build_uniform_buffer, compile_source, hash_source, CachedShader, ShaderLabCache,
     ShaderLabPipeline, UniformField, RUNTIME_UNIFORMS,
@@ -31,24 +25,6 @@ pub use shader_lab::{
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_custom_shader_pipeline() {
-        if let Ok(gpu) = GpuContext::new_headless() {
-            let target = RenderTarget::new(&gpu, 64, 64).expect("create target");
-            let pipeline = CustomShaderPipeline::new(
-                &gpu,
-                CustomShaderPipeline::DEFAULT_WGSL,
-                target.format(),
-            )
-            .expect("compile shader pipeline");
-
-            let uniforms = CustomShaderUniforms::default();
-            pipeline.render(&gpu, &target, uniforms);
-
-            let pixels = target.read_texture_to_cpu(&gpu).expect("read pixels");
-            assert_eq!(pixels.len(), 64 * 64 * 4);
-        }
-    }
 
     #[test]
     fn test_gpu_context_headless_initialization() {
@@ -159,64 +135,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_texture_cache_upload_and_reuse() {
-        if let Ok(gpu) = GpuContext::new_headless() {
-            let mut cache = TextureCache::new();
-            assert_eq!(cache.len(), 0);
-            assert!(cache.is_empty());
 
-            // 4x4 green pixels
-            let green_pixels = [0u8, 255, 0, 255].repeat(16);
-            let _view = cache
-                .upload_rgba_image(&gpu, "test_green", 4, 4, &green_pixels)
-                .expect("upload image");
-
-            assert_eq!(cache.len(), 1);
-            assert_eq!(cache.get_dimensions("test_green"), Some((4, 4)));
-            assert!(cache.get_view("test_green").is_some());
-
-            // Remove
-            let removed = cache.remove("test_green");
-            assert!(removed.is_some());
-            assert_eq!(cache.len(), 0);
-        }
-    }
-
-    #[test]
-    fn test_blit_pipeline_rendering_and_readback() {
-        if let Ok(gpu) = GpuContext::new_headless() {
-            let mut cache = TextureCache::new();
-            // 8x8 blue pixels
-            let blue_pixels = [0u8, 0, 255, 255].repeat(64);
-            cache
-                .upload_rgba_image(&gpu, "test_blue", 8, 8, &blue_pixels)
-                .expect("upload image");
-            let source_view = cache.get_view("test_blue").unwrap();
-
-            let target = RenderTarget::new(&gpu, 8, 8).expect("create render target");
-            let blit = BlitPipeline::new(&gpu, target.format());
-
-            // Blit with identity uniforms and clear to black first
-            blit.render(
-                &gpu,
-                source_view,
-                &target,
-                BlitUniforms::default(),
-                Some(wgpu::Color::BLACK),
-            );
-
-            let pixels = target
-                .read_texture_to_cpu(&gpu)
-                .expect("read blitted pixels");
-            assert_eq!(pixels.len(), 8 * 8 * 4);
-            // Verify pixel is predominantly blue
-            assert_eq!(pixels[0], 0);
-            assert_eq!(pixels[1], 0);
-            assert!(pixels[2] > 200); // Blue
-            assert_eq!(pixels[3], 255);
-        }
-    }
 
     #[test]
     fn test_compute_blur_with_workgroup_shared_memory() {
