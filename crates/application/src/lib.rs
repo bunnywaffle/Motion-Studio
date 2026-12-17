@@ -5,7 +5,9 @@ pub use raster;
 pub mod state;
 pub(crate) mod video;
 pub mod widgets;
+use gpui_kit::base::ElementExt as _;
 use state::{EditorState, EditorTool};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -64,6 +66,9 @@ pub struct AppView {
     pub export_progress: Option<(usize, usize)>,
     /// Last menu/file action note (saved path, errors).
     menu_note: Option<String>,
+    /// Measured menubar button anchors (origin x, bottom y), captured
+    /// every frame via on_prepaint; dropdowns position from these.
+    menu_button_pos: HashMap<TopMenu, (f32, f32)>,
 }
 
 impl AppView {
@@ -189,6 +194,7 @@ impl AppView {
             export_busy: false,
             export_progress: None,
             menu_note: None,
+            menu_button_pos: HashMap::new(),
         }
     }
 
@@ -216,7 +222,7 @@ impl AppView {
 // --- Top menu bar (File / Edit / About) ---
 
 /// Top-level menu ids for the application menu bar.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum TopMenu {
     File,
     Edit,
@@ -1013,6 +1019,7 @@ fn render_menubar(
         TopMenu::About,
     ] {
         let a_toggle = app.clone();
+        let a_bounds = app.clone();
         let is_open = open_menu == Some(menu);
         let mut btn = div()
             .id(SharedString::from(
@@ -1038,6 +1045,13 @@ fn render_menubar(
                         Some(menu)
                     };
                     cx.notify();
+                });
+            })
+            .on_prepaint(move |bounds, _window, cx| {
+                let ox = bounds.origin.x / px(1.0);
+                let bottom = (bounds.origin.y + bounds.size.height) / px(1.0);
+                a_bounds.update(cx, |this, _cx| {
+                    this.menu_button_pos.insert(menu, (ox, bottom));
                 });
             })
             .child(menu.label());
@@ -2506,7 +2520,10 @@ impl Render for AppView {
 
         // Render open menubar dropdown as a deferred overlay above all workspace panels and canvas
         if let Some(menu) = self.open_menu {
-            let menu_pos = point(menu.menu_x(), px(30.));
+            let menu_pos = match self.menu_button_pos.get(&menu) {
+                Some((x, bottom)) => point(px(*x), px(*bottom)),
+                None => point(menu.menu_x(), px(30.)),
+            };
             let a_dismiss = cx.entity().clone();
             // Full-window transparent backdrop (starting below menubar) so clicking outside dismisses menu
             dialogs.push(

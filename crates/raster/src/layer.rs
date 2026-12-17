@@ -5390,6 +5390,14 @@ mod tests {
         if !crate::buffer::gpu_accelerated() {
             return;
         }
+        let ctx = RasterFx {
+            time_s: 0.0,
+            frame: 0,
+            res_w: 64.0,
+            res_h: 64.0,
+            duration_s: 0.0,
+            playing: false,
+        };
         let stock = |plugin: StockPlugin, params: Vec<f32>, colors: Vec<Color>| EvaluatedEffect {
             graph: None,
             id: format!("fx_{plugin:?}"),
@@ -5425,7 +5433,21 @@ mod tests {
             ),
         ] {
             let single = vec![stock(plugin, params, colors)];
-            let w = gpu_parity_worst(&gpu_parity_base(), &single);
+            // Delivered pixels are u8 on both paths (the GPU chain
+            // round-trips RGBA8 per stage): compare in that space so
+            // the bar measures delivered error, not float-vs-u8 noise
+            // amplified over three cascaded stages.
+            let mut cpu = gpu_parity_base();
+            apply_layer_fx(&mut cpu, 64.0, 64.0, &single, &ctx, false, true);
+            let cpu = crate::buffer::floatbuf_from_straight_rgba8(cpu.w, cpu.h, &cpu.to_rgba8());
+            let mut gpu = gpu_parity_base();
+            apply_layer_fx(&mut gpu, 64.0, 64.0, &single, &ctx, true, true);
+            let mut w = 0.0f32;
+            for (c, g) in cpu.px.iter().zip(gpu.px.iter()) {
+                for (cc, gg) in [c.r, c.g, c.b, c.a].into_iter().zip([g.r, g.g, g.b, g.a]) {
+                    w = w.max((cc - gg).abs());
+                }
+            }
             assert!(
                 w < 0.04,
                 "GPU {plugin:?} must match CPU within cascade rounding: {w}"

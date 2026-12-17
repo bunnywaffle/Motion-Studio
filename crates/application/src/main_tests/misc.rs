@@ -1946,6 +1946,32 @@ fn test_easing_buttons_cache_popup_anchors(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn test_menubar_buttons_cache_anchor_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .expect("render failed");
+    cx.run_until_parked();
+    assert!(app_view.read_with(cx, |view, _cx| {
+        let pos = &view.menu_button_pos;
+        // All six buttons measured; File sits right of the brand pill.
+        pos.len() == 6
+            && pos
+                .values()
+                .all(|(x, y)| *x > 100.0 && *y > 20.0 && *y < 40.0)
+    }));
+}
+
+#[gpui_kit::test]
 fn test_tangent_handle_press_ignores_plot_background(cx: &mut TestAppContext) {
     // Grabbing a tangent handle must not seek the playhead or arm a
     // marquee: the handle bubbles through the plot background handler,

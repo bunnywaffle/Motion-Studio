@@ -119,62 +119,119 @@ pub(crate) fn scaled_video_dims(info: &VideoInfo) -> (u32, u32) {
     )
 }
 
-/// Last decoded window: (path, first frame, frames). Playback spawns
-/// ffmpeg once per window instead of once per frame.
-static WINDOW: std::sync::Mutex<Option<(PathBuf, i64, Vec<RgbaImage>)>> =
-    std::sync::Mutex::new(None);
+/// One live ffmpeg decoder per file: frames stream sequentially
+/// from its stdout; backward seeks respawn at the target frame.
+struct StreamDecoder {
+    child: std::process::Child,
+    stdout: std::process::ChildStdout,
+    next_frame: i64,
+    dw: u32,
+    dh: u32,
+    cache: std::collections::HashMap<i64, RgbaImage>,
+}
 
-/// Pull one video frame as an RGBA image (scaled to `MAX_FRAME_SIDE`).
-/// A miss decodes a small forward window (capped at ~128MB of RGBA);
-/// following frames in the window are served from the cache above.
-pub fn decode_video_frame_at(path: &Path, frame: i64, info: &VideoInfo) -> Option<RgbaImage> {
-    if frame < 0 {
-        return None;
-    }
-    if let Ok(cache) = WINDOW.lock() {
-        if let Some((p, start, frames)) = cache.as_ref() {
-            if *p == path {
-                if let Some(img) = frames.get((frame - start) as usize) {
-                    return Some(img.clone());
-                }
-            }
-        }
-    }
-    let ffmpeg = export::find_ffmpeg()?;
-    let (dw, dh) = scaled_video_dims(info);
-    let frame_bytes = (dw as usize) * (dh as usize) * 4;
-    if frame_bytes == 0 {
-        return None;
-    }
-    let window = (128 * 1024 * 1024 / frame_bytes).clamp(1, 16) as i64;
+static DECODERS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::HashMap<PathBuf, StreamDecoder>>,
+> = std::sync::OnceLock::new();
+
+const CACHE_CAP: usize = 16;
+
+fn spawn_decoder(
+    ffmpeg: &Path,
+    path: &Path,
+    frame: i64,
+    info: &VideoInfo,
+    dw: u32,
+    dh: u32,
+) -> Option<StreamDecoder> {
     let t = frame as f64 / info.fps.max(1e-3) as f64;
-    let out = Command::new(&ffmpeg)
+    let mut child = Command::new(ffmpeg)
         .args(["-nostdin", "-v", "error"])
         .arg("-ss")
         .arg(format!("{t:.6}"))
         .arg("-i")
         .arg(path)
-        .args(["-frames:v", &window.to_string()])
         .args(["-vf", &format!("scale={dw}:{dh}")])
         .args(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"])
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
         .ok()?;
-    if !out.status.success() {
+    let stdout = child.stdout.take()?;
+    Some(StreamDecoder {
+        child,
+        stdout,
+        next_frame: frame,
+        dw,
+        dh,
+        cache: std::collections::HashMap::new(),
+    })
+}
+
+/// Pull one video frame as an RGBA image (scaled to
+/// the frame cap). Frames decode sequentially from a persistent
+/// per-file ffmpeg process; forward reads stream through a small
+/// cache and backward seeks respawn at the target frame.
+pub fn decode_video_frame_at(path: &Path, frame: i64, info: &VideoInfo) -> Option<RgbaImage> {
+    use std::io::Read;
+    if frame < 0 {
         return None;
     }
-    let complete = out.stdout.len() / frame_bytes;
-    if complete == 0 {
+    let (dw, dh) = scaled_video_dims(info);
+    let frame_bytes = (dw as usize) * (dh as usize) * 4;
+    if frame_bytes == 0 {
         return None;
     }
-    let mut frames = Vec::with_capacity(complete);
-    for chunk in out.stdout[..complete * frame_bytes].chunks_exact(frame_bytes) {
-        frames.push(RgbaImage::from_raw(dw, dh, chunk.to_vec())?);
+    let mut decoders = DECODERS
+        .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let needs_respawn = match decoders.get(path) {
+        Some(d) => {
+            d.dw != dw || d.dh != dh || (frame < d.next_frame && !d.cache.contains_key(&frame))
+        }
+        None => true,
+    };
+    if needs_respawn {
+        if let Some(mut old) = decoders.remove(path) {
+            let _ = old.child.kill();
+            let _ = old.child.wait();
+        }
+        let ffmpeg = export::find_ffmpeg()?;
+        let dec = spawn_decoder(&ffmpeg, path, frame, info, dw, dh)?;
+        decoders.insert(path.to_path_buf(), dec);
     }
-    let result = frames.first().cloned();
-    if let Ok(mut cache) = WINDOW.lock() {
-        *cache = Some((path.to_path_buf(), frame, frames));
+    let dec = decoders.get_mut(path)?;
+    if let Some(img) = dec.cache.get(&frame) {
+        return Some(img.clone());
     }
-    result
+    // Stream forward from next_frame until the target frame lands.
+    while dec.next_frame <= frame {
+        let want = dec.next_frame;
+        let mut buf = vec![0u8; frame_bytes];
+        if dec.stdout.read_exact(&mut buf).is_err() {
+            // EOF or dead process: drop the decoder so the next call respawns.
+            decoders.remove(path);
+            return None;
+        }
+        dec.next_frame += 1;
+        let img = RgbaImage::from_raw(dw, dh, buf)?;
+        if want == frame {
+            let out = img.clone();
+            dec.cache.insert(want, img);
+            while dec.cache.len() > CACHE_CAP {
+                let smallest = *dec.cache.keys().min()?;
+                dec.cache.remove(&smallest);
+            }
+            return Some(out);
+        }
+        dec.cache.insert(want, img);
+        while dec.cache.len() > CACHE_CAP {
+            let smallest = *dec.cache.keys().min()?;
+            dec.cache.remove(&smallest);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
