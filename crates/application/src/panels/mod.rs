@@ -533,7 +533,7 @@ pub(crate) use self::properties::{GradientTarget, CurveTarget, GradientDrag, Cur
 pub(crate) use self::timeline::{OverlayCurve, draw_line_segment};
 pub(crate) use crate::color_editor::InspectorColorPicker;
 pub(crate) use self::timeline::{OverlayLeader, apply_blend_mode_option, apply_parent_option, apply_track_matte_option, font_style_index, font_weight_from_label, parent_candidates, sync_combo_selection, track_matte_index, track_matte_label};
-pub(crate) use self::viewer::{ViewerContextMenuTarget};
-pub(crate) use self::properties::{stroke_editor_seed};
-pub(crate) use self::effects::{effect_template_for};
 pub(crate) use self::timeline::{dropdown_above, ContextMenuTarget};
+pub(crate) use self::viewer::ViewerContextMenuTarget;
+pub(crate) use self::effects::effect_template_for;
+pub(crate) use self::properties::stroke_editor_seed;
