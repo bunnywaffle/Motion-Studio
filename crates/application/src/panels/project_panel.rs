@@ -1926,12 +1926,43 @@ impl Render for ProjectPanel {
 
         // 2. Filter and sort rows
         let query = self.search_query.trim().to_lowercase();
+        let footage_ids: std::collections::HashSet<&str> = state
+            .project
+            .assets
+            .iter()
+            .filter(|a| {
+                matches!(
+                    a.asset_type,
+                    project::AssetType::Image
+                        | project::AssetType::Video
+                        | project::AssetType::Audio
+                        | project::AssetType::Vector
+                )
+            })
+            .map(|a| a.id.as_str())
+            .collect();
+        let filter = self.filter;
         let mut rows: Vec<ProjectItemRow> = all_rows
             .into_iter()
             .filter(|r| {
-                query.is_empty()
-                    || r.name.to_lowercase().contains(&query)
-                    || r.type_name.to_lowercase().contains(&query)
+                let type_ok = match filter {
+                    ProjectFilterType::All => true,
+                    ProjectFilterType::Compositions => {
+                        matches!(r.selection, ProjectSelection::Composition(_))
+                    }
+                    ProjectFilterType::Footage => matches!(&r.selection, ProjectSelection::Asset(id) if footage_ids.contains(id.as_str())),
+                    ProjectFilterType::Solids => matches!(r.selection, ProjectSelection::Solid(_)),
+                    // No generator rows are built yet (procedural layers
+                    // surface as Adjustment rows); the tab is wired for
+                    // when they are.
+                    ProjectFilterType::Generators => {
+                        matches!(r.selection, ProjectSelection::Generator(_))
+                    }
+                };
+                type_ok
+                    && (query.is_empty()
+                        || r.name.to_lowercase().contains(&query)
+                        || r.type_name.to_lowercase().contains(&query))
             })
             .collect();
 
@@ -2045,6 +2076,39 @@ impl Render for ProjectPanel {
                             .child(icon_box(IconName::EllipsisVertical)),
                     ),
             );
+
+        // Filter tabs (ProjectFilterType): pills above the preview card.
+        let p_filter = cx.entity().clone();
+        let mut filter_row = h_flex().gap_1().px_3().pb_2().items_center();
+        for (label, value) in [
+            ("All", ProjectFilterType::All),
+            ("Compositions", ProjectFilterType::Compositions),
+            ("Footage", ProjectFilterType::Footage),
+            ("Solids", ProjectFilterType::Solids),
+            ("Generators", ProjectFilterType::Generators),
+        ] {
+            let active = self.filter == value;
+            let p = p_filter.clone();
+            filter_row = filter_row.child(
+                div()
+                    .id(SharedString::from(format!("project_filter_{label}")))
+                    .test_support()
+                    .cursor_pointer()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_full()
+                    .text_xs()
+                    .bg(if active { ae::accent() } else { ae::control() })
+                    .text_color(ae::white())
+                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                        p.update(cx, |this, cx| {
+                            this.filter = value;
+                            cx.notify();
+                        });
+                    })
+                    .child(label),
+            );
+        }
 
         // 4. Selected Item Info Card
         let preview_card = if let Some(item) = selected_row {
@@ -2817,6 +2881,7 @@ impl Render for ProjectPanel {
             .bg(ae::c0e0e11())
             .text_color(cx.theme().foreground)
             .child(panel_header)
+            .child(filter_row)
             .child(preview_card)
             .child(search_bar);
 

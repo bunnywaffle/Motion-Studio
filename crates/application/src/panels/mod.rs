@@ -412,7 +412,6 @@ pub enum ProjectContextMenuTarget {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
 pub enum ProjectFilterType {
     All,
     Compositions,
