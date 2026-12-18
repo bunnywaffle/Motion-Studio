@@ -3017,6 +3017,2347 @@ fn render_graph_view(
         .into_any_element()
 }
 
+struct TimelineLayerRowArgs<'a> {
+    idx: usize,
+    layer: &'a project::Layer,
+    state: &'a EditorState,
+    current_tc: project::TimeCode,
+    fps: f64,
+    current_time_secs: f64,
+    t_start: f64,
+    visible_duration: f64,
+    playhead_percent: f32,
+    panel_entity: &'a Entity<TimelinePanel>,
+}
+
+/// One timeline layer track: main row plus any expanded property rows.
+fn render_timeline_layer_row(
+    panel: &mut TimelinePanel,
+    args: TimelineLayerRowArgs<'_>,
+    cx: &App,
+) -> Vec<Div> {
+    let TimelineLayerRowArgs {
+        idx,
+        layer,
+        state,
+        current_tc,
+        fps,
+        current_time_secs,
+        t_start,
+        visible_duration,
+        playhead_percent,
+        panel_entity,
+    } = args;
+    let mut rows: Vec<Div> = Vec::new();
+    let is_selected = state.selected_layer_id.as_deref() == Some(&layer.id);
+    let label_color = layer.label_color(idx);
+    let is_layer_exp = panel.expanded_layers.contains(&layer.id);
+
+    let sel_state = panel.state.clone();
+    let vis_state = panel.state.clone();
+    let solo_state = panel.state.clone();
+    let lock_state = panel.state.clone();
+
+    let lid = layer.id.clone();
+    let lid_vis = layer.id.clone();
+    let lid_solo = layer.id.clone();
+    let lid_lock = layer.id.clone();
+
+    let p_twirl = panel_entity.clone();
+    let lid_twirl = layer.id.clone();
+
+    let in_sec = layer.in_point.seconds();
+    let out_sec = layer.out_point.seconds();
+    let in_ratio = (((in_sec - t_start) / visible_duration) * 100.0) as f32;
+    let out_ratio = (((out_sec - t_start) / visible_duration) * 100.0) as f32;
+    let span_w = (out_ratio - in_ratio).max(2.0);
+    let span_left = in_ratio;
+
+    // --- 1. Main Layer Row ---
+    let mut left_col = h_flex()
+        .w(px(380.))
+        .h(px(26.))
+        .px_2()
+        .border_r_1()
+        .border_color(cx.theme().border)
+        .items_center()
+        .justify_between()
+        .text_xs()
+        .cursor_pointer()
+        .overflow_hidden();
+
+    if is_selected {
+        left_col = left_col
+            .bg(ae::span())
+            .border_l_2()
+            .border_color(ae::accent())
+            .text_color(ae::white());
+    } else {
+        left_col = left_col
+            .bg(if idx % 2 == 0 {
+                ae::bg()
+            } else {
+                ae::c101013()
+            })
+            .text_color(ae::text())
+            .hover(|s| s.bg(ae::hover()));
+    }
+
+    let p_layer_ctx = panel_entity.clone();
+    let lid_layer_ctx = layer.id.clone();
+    let p_reorder = panel_entity.clone();
+    let p_reorder_hover = panel_entity.clone();
+    let lid_reorder = layer.id.clone();
+    let row_idx = idx;
+    // Drop indicator: accent line above the hovered row.
+    if panel.reorder_hover == Some(idx)
+        && panel
+            .reorder_drag
+            .as_ref()
+            .map(|(id, _)| id != &layer.id)
+            .unwrap_or(false)
+    {
+        left_col = left_col.border_t_2().border_color(ae::fog());
+    }
+    let left_col = left_col
+        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+            let start_y = event.position.y / px(1.0);
+            sel_state.update(cx, |s, cx| {
+                s.select_layer(Some(lid.clone()));
+                cx.notify();
+            });
+            // Arm a potential reorder drag (commits on mouseup
+            // over another row; plain clicks just select).
+            p_reorder.update(cx, |this, cx| {
+                this.reorder_drag = Some((lid_reorder.clone(), row_idx));
+                this.reorder_hover = None;
+                this.reorder_start_y = start_y;
+                cx.notify();
+            });
+        })
+        .on_mouse_move(move |event, _window, cx| {
+            // Another row hovered mid-drag → drop target.
+            let y = event.position.y / px(1.0);
+            p_reorder_hover.update(cx, |this, cx| {
+                if let Some((_, from)) = this.reorder_drag.clone() {
+                    if (y - this.reorder_start_y).abs() > 4.0
+                        && from != row_idx
+                        && this.reorder_hover != Some(row_idx)
+                    {
+                        this.reorder_hover = Some(row_idx);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+            let pos = event.position;
+            p_layer_ctx.update(cx, |this, cx| {
+                this.open_context_menu(ContextMenuTarget::Layer(lid_layer_ctx.clone()), pos);
+                cx.notify();
+            });
+        })
+        .child(
+            h_flex()
+                .gap_0p5()
+                .items_center()
+                // Twirl arrow
+                .child(
+                    div()
+                        .cursor_pointer()
+                        .w(px(12.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(|s| s.text_color(ae::fog()))
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            p_twirl.update(cx, |this, cx| {
+                                this.toggle_layer_expanded(&lid_twirl);
+                                cx.notify();
+                            });
+                        })
+                        .child(if is_layer_exp { "▾" } else { "▸" }),
+                )
+                // Visibility (Eye)
+                .child(
+                    div()
+                        .cursor_pointer()
+                        .text_color(if layer.visible {
+                            cx.theme().foreground
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            vis_state.update(cx, |s, cx| {
+                                s.toggle_layer_visibility(&lid_vis);
+                                cx.notify();
+                            });
+                        })
+                        .child(icon_box(if layer.visible {
+                            IconName::Eye
+                        } else {
+                            IconName::EyeOff
+                        })),
+                )
+                // Lock
+                .child(
+                    div()
+                        .cursor_pointer()
+                        .text_color(if layer.locked {
+                            ae::amber()
+                        } else {
+                            ae::dimmed()
+                        })
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            lock_state.update(cx, |s, cx| {
+                                s.toggle_layer_lock(&lid_lock);
+                                cx.notify();
+                            });
+                        })
+                        .child(icon_box(IconName::Lock)),
+                )
+                // Solo
+                .child(
+                    div()
+                        .cursor_pointer()
+                        .px_1()
+                        .rounded_sm()
+                        .font_bold()
+                        .text_xs()
+                        .bg(if layer.is_solo() {
+                            ae::accent()
+                        } else {
+                            ae::control()
+                        })
+                        .text_color(if layer.is_solo() { ae::bg() } else { ae::dim() })
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            solo_state.update(cx, |s, cx| {
+                                s.toggle_layer_solo(&lid_solo);
+                                cx.notify();
+                            });
+                        })
+                        .child("S"),
+                )
+                // AE Color Tag Swatch
+                .child(div().w(px(10.)).h(px(10.)).rounded_sm().bg(Rgba {
+                    r: label_color.r,
+                    g: label_color.g,
+                    b: label_color.b,
+                    a: label_color.a,
+                }))
+                // Layer Name (reorder via drag-and-drop onto rows)
+                .child(
+                    div()
+                        .max_w(px(72.))
+                        .truncate()
+                        .font_semibold()
+                        .child(layer.name.clone()),
+                ),
+        )
+        // Right controls: Mode, Matte, Parent, Delete
+        .child(
+            h_flex()
+                .gap_0p5()
+                .items_center()
+                // Blend Mode (kit Combobox).
+                .child(
+                    div()
+                        .id(SharedString::from(format!("tl_blend_{}", layer.id)))
+                        .test_support()
+                        .w(px(68.))
+                        .overflow_hidden()
+                        .child({
+                            let key = format!("tl_blend_{}", layer.id);
+                            if let Some(cb) = panel.tl_combos.get(&key) {
+                                Combobox::new(cb)
+                                    .menu_width(px(260.))
+                                    .xsmall()
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(layer.blend_mode.as_str())
+                                    .into_any_element()
+                            }
+                        }),
+                )
+                // Track Matte (kit Combobox).
+                .child(
+                    div()
+                        .id(SharedString::from(format!("tl_matte_{}", layer.id)))
+                        .test_support()
+                        .w(px(60.))
+                        .overflow_hidden()
+                        .child({
+                            let key = format!("tl_matte_{}", layer.id);
+                            if let Some(cb) = panel.tl_combos.get(&key) {
+                                Combobox::new(cb)
+                                    .menu_width(px(260.))
+                                    .xsmall()
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(track_matte_label(layer.matte_mode))
+                                    .into_any_element()
+                            }
+                        }),
+                )
+                // Parent picker: any layer can parent any other
+                // (except itself and its own descendants, which
+                // would cycle). (Un)parenting preserves the
+                // child's world transform.
+                .child(
+                    div()
+                        .id(SharedString::from(format!("parent_picker_{}", layer.id)))
+                        .test_support()
+                        .w(px(84.))
+                        .overflow_hidden()
+                        .child({
+                            let key = format!("tl_parent_{}", layer.id);
+                            if let Some(cb) = panel.tl_combos.get(&key) {
+                                Combobox::new(cb)
+                                    .menu_width(px(260.))
+                                    .xsmall()
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(
+                                        layer
+                                            .parent_id
+                                            .clone()
+                                            .unwrap_or_else(|| "None".to_string()),
+                                    )
+                                    .into_any_element()
+                            }
+                        }),
+                ),
+        );
+
+    let span_state = panel.state.clone();
+    let lid_span = layer.id.clone();
+    let p_layer_rclick = panel_entity.clone();
+    let lid_rclick = layer.id.clone();
+
+    // Drag-start clones for trim-in, body-slip, trim-out
+    let p_drag_tin = panel_entity.clone();
+    let lid_drag_tin = layer.id.clone();
+    let s_drag_tin = panel.state.clone();
+    let p_drag_slip = panel_entity.clone();
+    let lid_drag_slip = layer.id.clone();
+    let s_drag_slip = panel.state.clone();
+    let p_drag_tout = panel_entity.clone();
+    let lid_drag_tout = layer.id.clone();
+    let s_drag_tout = panel.state.clone();
+    let layer_in_frame = layer.in_point.frames();
+    let layer_out_frame = layer.out_point.frames();
+
+    let mut layer_kf_times: Vec<f64> = Vec::new();
+    for k in layer.transform.anchor_point.keyframes() {
+        layer_kf_times.push(k.time_seconds());
+    }
+    for k in layer.transform.position.keyframes() {
+        layer_kf_times.push(k.time_seconds());
+    }
+    for k in layer.transform.scale.keyframes() {
+        layer_kf_times.push(k.time_seconds());
+    }
+    for k in layer.transform.rotation.keyframes() {
+        layer_kf_times.push(k.time_seconds());
+    }
+    for k in layer.opacity.keyframes() {
+        layer_kf_times.push(k.time_seconds());
+    }
+    for fx in &layer.effects {
+        for decl in fx.declarations() {
+            if let Some(p) = fx.get_param_property(&decl.field) {
+                for k in p.keyframes() {
+                    layer_kf_times.push(k.time_seconds());
+                }
+            } else if let Some(c) = fx.get_color_property(&decl.field) {
+                for k in c.keyframes() {
+                    layer_kf_times.push(k.time_seconds());
+                }
+            } else if let Some(b) = fx.get_bool_property(&decl.field) {
+                for k in b.keyframes() {
+                    layer_kf_times.push(k.time_seconds());
+                }
+            }
+        }
+    }
+    for m in &layer.masks {
+        for k in m.path.keyframes() {
+            layer_kf_times.push(k.time_seconds());
+        }
+        for k in m.feather.keyframes() {
+            layer_kf_times.push(k.time_seconds());
+        }
+        for k in m.opacity.keyframes() {
+            layer_kf_times.push(k.time_seconds());
+        }
+        for k in m.expansion.keyframes() {
+            layer_kf_times.push(k.time_seconds());
+        }
+    }
+    layer_kf_times.sort_by(|a, b| a.total_cmp(b));
+    let kf_dedup_tol = 0.5 / fps.max(1.0);
+    layer_kf_times.dedup_by(|a, b| (*a - *b).abs() <= kf_dedup_tol);
+
+    let mut track_col =
+        div()
+            .flex_1()
+            .h(px(26.))
+            .relative()
+            .overflow_hidden()
+            .child(
+                // Layer span bar
+                h_flex()
+                    .id(SharedString::from(format!("track_span_{}", layer.id)))
+                    .test_support()
+                    .absolute()
+                    .top(px(3.))
+                    .bottom(px(3.))
+                    .left(relative(span_left / 100.0))
+                    .w(relative(span_w / 100.0))
+                    .rounded_sm()
+                    .bg(Rgba {
+                        r: label_color.r,
+                        g: label_color.g,
+                        b: label_color.b,
+                        a: if is_selected { 0.88 } else { 0.72 },
+                    })
+                    .border_1()
+                    .border_color(Rgba {
+                        r: label_color.r,
+                        g: label_color.g,
+                        b: label_color.b,
+                        a: 1.0,
+                    })
+                    .opacity(if layer.visible { 1.0 } else { 0.35 })
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        // Left Trim Handle (In-point) — drag to trim
+                        div()
+                            .id(SharedString::from(format!("track_trim_in_{}", layer.id)))
+                            .test_support()
+                            .w(px(6.))
+                            .h_full()
+                            .cursor_col_resize()
+                            .bg(rgba(0x00000044))
+                            .hover(|s| s.bg(rgba(0xffffff66)))
+                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                                let mx = event.position.x / px(1.0);
+                                p_drag_tin.update(cx, |this, cx| {
+                                    this.drag_action = Some(TimelineDragAction::TrimIn {
+                                        layer_id: lid_drag_tin.clone(),
+                                        initial_mouse_x: mx,
+                                        initial_in_frame: layer_in_frame,
+                                        initial_out_frame: layer_out_frame,
+                                    });
+                                    this.drag_last_x = mx;
+                                    cx.notify();
+                                });
+                                // Trim gesture start: one undo step.
+                                s_drag_tin.update(cx, |s, cx| {
+                                    s.checkpoint();
+                                    s.preview_fast = true;
+                                    cx.notify();
+                                });
+                            }),
+                    )
+                    .child(
+                        // Center Body — drag to slip/move the layer strip
+                        h_flex()
+                            .id(SharedString::from(format!("track_slip_{}", layer.id)))
+                            .test_support()
+                            .flex_1()
+                            .h_full()
+                            .px_1()
+                            .items_center()
+                            .justify_center()
+                            .cursor_grab()
+                            .overflow_hidden()
+                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                                let mx = event.position.x / px(1.0);
+                                // Select the layer and start dragging
+                                span_state.update(cx, |s, cx| {
+                                    s.select_layer(Some(lid_span.clone()));
+                                    cx.notify();
+                                });
+                                p_drag_slip.update(cx, |this, cx| {
+                                    this.drag_action = Some(TimelineDragAction::SlipLayer {
+                                        layer_id: lid_drag_slip.clone(),
+                                        initial_mouse_x: mx,
+                                        initial_in_frame: layer_in_frame,
+                                        initial_out_frame: layer_out_frame,
+                                    });
+                                    this.drag_last_x = mx;
+                                    cx.notify();
+                                });
+                                // Slip gesture start: one undo step.
+                                s_drag_slip.update(cx, |s, cx| {
+                                    s.checkpoint();
+                                    s.preview_fast = true;
+                                    cx.notify();
+                                });
+                            })
+                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                                let pos = event.position;
+                                p_layer_rclick.update(cx, |this, cx| {
+                                    this.open_context_menu(
+                                        ContextMenuTarget::Layer(lid_rclick.clone()),
+                                        pos,
+                                    );
+                                    cx.notify();
+                                });
+                            })
+                            .child(div().text_xs().text_color(ae::white()).truncate().child(
+                                format!(
+                                    "{} [{} - {}]",
+                                    layer.name, layer.in_point, layer.out_point
+                                ),
+                            )),
+                    )
+                    .child(
+                        // Right Trim Handle (Out-point) — drag to trim
+                        div()
+                            .id(SharedString::from(format!("track_trim_out_{}", layer.id)))
+                            .test_support()
+                            .w(px(6.))
+                            .h_full()
+                            .cursor_col_resize()
+                            .bg(rgba(0x00000044))
+                            .hover(|s| s.bg(rgba(0xffffff66)))
+                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                                let mx = event.position.x / px(1.0);
+                                p_drag_tout.update(cx, |this, cx| {
+                                    this.drag_action = Some(TimelineDragAction::TrimOut {
+                                        layer_id: lid_drag_tout.clone(),
+                                        initial_mouse_x: mx,
+                                        initial_in_frame: layer_in_frame,
+                                        initial_out_frame: layer_out_frame,
+                                    });
+                                    this.drag_last_x = mx;
+                                    cx.notify();
+                                });
+                                // Trim gesture start: one undo step.
+                                s_drag_tout.update(cx, |s, cx| {
+                                    s.checkpoint();
+                                    s.preview_fast = true;
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+            );
+    for &kf_t in &layer_kf_times {
+        let kf_pct = (((kf_t - t_start) / visible_duration.max(0.001)) * 100.0) as f32;
+        if (-2.0..=102.0).contains(&kf_pct) {
+            track_col = track_col.child(
+                div()
+                    .id(SharedString::from(format!(
+                        "tl_layer_kf_{}_{}",
+                        layer.id,
+                        (kf_t * 1000.0).round() as i64
+                    )))
+                    .test_support()
+                    .absolute()
+                    .top(px(6.))
+                    .left(relative(kf_pct / 100.0))
+                    .ml(px(-5.))
+                    .w(px(10.))
+                    .h(px(14.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xs()
+                    .font_bold()
+                    .text_color(ae::amber())
+                    .child("◆"),
+            );
+        }
+    }
+
+    let track_col = track_col.child(
+        // Playhead line across track
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(1.))
+            .bg(rgba(0x3b82f6bb))
+            .left(relative(playhead_percent / 100.0)),
+    );
+
+    let main_row = h_flex()
+        .h(px(26.))
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .items_center()
+        .child(left_col)
+        .child(track_col);
+
+    rows.push(main_row);
+
+    // --- 2. Twirled-Down Hierarchy ---
+    if is_layer_exp {
+        // Group: Transform
+        let trans_key = format!("{}:transform", layer.id);
+        let is_trans_exp = panel.expanded_groups.contains(&trans_key);
+        let p_trans = panel_entity.clone();
+        let tkey_click = trans_key.clone();
+
+        let trans_header_left = h_flex()
+            .w(px(380.))
+            .h(px(24.))
+            .pl_6()
+            .pr_2()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .items_center()
+            .gap_1p5()
+            .bg(cx.theme().secondary.opacity(0.4))
+            .text_xs()
+            .font_semibold()
+            .text_color(cx.theme().foreground)
+            .cursor_pointer()
+            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                p_trans.update(cx, |this, cx| {
+                    this.toggle_group_expanded(&tkey_click);
+                    cx.notify();
+                });
+            })
+            .child(div().w(px(10.)).child(if is_trans_exp { "▾" } else { "▸" }))
+            .child(icon_box(IconName::Move))
+            .child("Transform");
+
+        let trans_header_lane = div()
+            .flex_1()
+            .h(px(24.))
+            .relative()
+            .bg(cx.theme().secondary.opacity(0.2))
+            .border_b_1()
+            .border_color(cx.theme().border.opacity(0.2))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(1.))
+                    .bg(rgba(0x3b82f6bb))
+                    .left(relative(playhead_percent / 100.0)),
+            );
+
+        rows.push(
+            h_flex()
+                .h(px(24.))
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .child(trans_header_left)
+                .child(trans_header_lane),
+        );
+
+        if is_trans_exp {
+            // 1. Anchor Point
+            let ap = layer.transform.anchor_point.evaluate_at(&current_tc);
+            let ap_anim = layer.transform.anchor_point.is_animated();
+            let ap_has_kf = layer.transform.anchor_point.has_keyframe_at(&current_tc);
+            let ap_prev = layer
+                .transform
+                .anchor_point
+                .previous_keyframe_time(&current_tc)
+                .is_some();
+            let ap_next = layer
+                .transform
+                .anchor_point
+                .next_keyframe_time(&current_tc)
+                .is_some();
+            let ap_times: Vec<f64> = layer
+                .transform
+                .anchor_point
+                .keyframes()
+                .iter()
+                .map(|k| k.time_seconds())
+                .collect();
+
+            let p_prop_ap = panel_entity.clone();
+            let lid_prop_ap = layer.id.clone();
+            let ap_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl(px(32.))
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    p_prop_ap.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_prop_ap.clone(),
+                                prop_path: "transform.anchor_point",
+                            },
+                            pos,
+                        );
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                            state: &panel.state,
+                            layer_id: &layer.id,
+                            prop_path: "transform.anchor_point",
+                            is_animated: ap_anim,
+                            has_kf_at_playhead: ap_has_kf,
+                            has_prev_kf: ap_prev,
+                            has_next_kf: ap_next,
+                            cx,
+                        }))
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .text_color(cx.theme().foreground)
+                                .child("Anchor Point"),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_anchor_x", layer.id)))
+                                .into(),
+                            label: "X",
+                            val_str: format!("{:.0}", ap.x),
+                            layer_id: layer.id.clone(),
+                            value_key: "anchor_x".to_string(),
+                            drag_factor: 1.0,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        }))
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_anchor_y", layer.id)))
+                                .into(),
+                            label: "Y",
+                            val_str: format!("{:.0}", ap.y),
+                            layer_id: layer.id.clone(),
+                            value_key: "anchor_y".to_string(),
+                            drag_factor: 1.0,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        })),
+                );
+            let ap_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                layer_id: &layer.id,
+                prop_path: "transform.anchor_point",
+                keyframe_times: &ap_times,
+                visible_span: (t_start, visible_duration),
+                current_time_secs,
+                fps,
+                playhead_percent,
+                panel_entity: &panel_entity,
+                _state: &panel.state,
+                sel_keys: &panel.graph_sel_keys,
+                tl_marquee: panel.tl_marquee.clone(),
+                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                cx,
+            });
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .items_center()
+                    .child(ap_left)
+                    .child(ap_lane),
+            );
+
+            // 2. Position
+            let pos = layer.transform.position.evaluate_at(&current_tc);
+            let pos_anim = layer.transform.position.is_animated();
+            let pos_has_kf = layer.transform.position.has_keyframe_at(&current_tc);
+            let pos_prev = layer
+                .transform
+                .position
+                .previous_keyframe_time(&current_tc)
+                .is_some();
+            let pos_next = layer
+                .transform
+                .position
+                .next_keyframe_time(&current_tc)
+                .is_some();
+            let pos_times: Vec<f64> = layer
+                .transform
+                .position
+                .keyframes()
+                .iter()
+                .map(|k| k.time_seconds())
+                .collect();
+
+            let p_prop_pos = panel_entity.clone();
+            let lid_prop_pos = layer.id.clone();
+            let pos_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl(px(32.))
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    p_prop_pos.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_prop_pos.clone(),
+                                prop_path: "transform.position",
+                            },
+                            pos,
+                        );
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                            state: &panel.state,
+                            layer_id: &layer.id,
+                            prop_path: "transform.position",
+                            is_animated: pos_anim,
+                            has_kf_at_playhead: pos_has_kf,
+                            has_prev_kf: pos_prev,
+                            has_next_kf: pos_next,
+                            cx,
+                        }))
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .text_color(cx.theme().foreground)
+                                .child("Position"),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_pos_x", layer.id))).into(),
+                            label: "X",
+                            val_str: format!("{:.0}", pos.x),
+                            layer_id: layer.id.clone(),
+                            value_key: "pos_x".to_string(),
+                            drag_factor: 1.0,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        }))
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_pos_y", layer.id))).into(),
+                            label: "Y",
+                            val_str: format!("{:.0}", pos.y),
+                            layer_id: layer.id.clone(),
+                            value_key: "pos_y".to_string(),
+                            drag_factor: 1.0,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        })),
+                );
+            let pos_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                layer_id: &layer.id,
+                prop_path: "transform.position",
+                keyframe_times: &pos_times,
+                visible_span: (t_start, visible_duration),
+                current_time_secs,
+                fps,
+                playhead_percent,
+                panel_entity: &panel_entity,
+                _state: &panel.state,
+                sel_keys: &panel.graph_sel_keys,
+                tl_marquee: panel.tl_marquee.clone(),
+                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                cx,
+            });
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .items_center()
+                    .child(pos_left)
+                    .child(pos_lane),
+            );
+
+            // 3. Scale
+            let sc = layer.transform.scale.evaluate_at(&current_tc);
+            let sc_anim = layer.transform.scale.is_animated();
+            let sc_has_kf = layer.transform.scale.has_keyframe_at(&current_tc);
+            let sc_prev = layer
+                .transform
+                .scale
+                .previous_keyframe_time(&current_tc)
+                .is_some();
+            let sc_next = layer
+                .transform
+                .scale
+                .next_keyframe_time(&current_tc)
+                .is_some();
+            let sc_times: Vec<f64> = layer
+                .transform
+                .scale
+                .keyframes()
+                .iter()
+                .map(|k| k.time_seconds())
+                .collect();
+
+            let p_prop_sc = panel_entity.clone();
+            let lid_prop_sc = layer.id.clone();
+            let sc_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl(px(32.))
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    p_prop_sc.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_prop_sc.clone(),
+                                prop_path: "transform.scale",
+                            },
+                            pos,
+                        );
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                            state: &panel.state,
+                            layer_id: &layer.id,
+                            prop_path: "transform.scale",
+                            is_animated: sc_anim,
+                            has_kf_at_playhead: sc_has_kf,
+                            has_prev_kf: sc_prev,
+                            has_next_kf: sc_next,
+                            cx,
+                        }))
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .text_color(cx.theme().foreground)
+                                .child("Scale"),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_scale_x", layer.id)))
+                                .into(),
+                            label: "X",
+                            val_str: format!("{:.0}%", sc.x),
+                            layer_id: layer.id.clone(),
+                            value_key: "scale_x".to_string(),
+                            drag_factor: 0.5,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        }))
+                        .child(timeline_scrub(TimelineScrubArgs {
+                            id: (SharedString::from(format!("tl_scrub_{}_scale_y", layer.id)))
+                                .into(),
+                            label: "Y",
+                            val_str: format!("{:.0}%", sc.y),
+                            layer_id: layer.id.clone(),
+                            value_key: "scale_y".to_string(),
+                            drag_factor: 0.5,
+                            wheel_step: 1.0,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                        })),
+                );
+            let sc_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                layer_id: &layer.id,
+                prop_path: "transform.scale",
+                keyframe_times: &sc_times,
+                visible_span: (t_start, visible_duration),
+                current_time_secs,
+                fps,
+                playhead_percent,
+                panel_entity: &panel_entity,
+                _state: &panel.state,
+                sel_keys: &panel.graph_sel_keys,
+                tl_marquee: panel.tl_marquee.clone(),
+                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                cx,
+            });
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .items_center()
+                    .child(sc_left)
+                    .child(sc_lane),
+            );
+
+            // 4. Rotation
+            let rot = layer.transform.rotation.evaluate_at(&current_tc);
+            let rot_anim = layer.transform.rotation.is_animated();
+            let rot_has_kf = layer.transform.rotation.has_keyframe_at(&current_tc);
+            let rot_prev = layer
+                .transform
+                .rotation
+                .previous_keyframe_time(&current_tc)
+                .is_some();
+            let rot_next = layer
+                .transform
+                .rotation
+                .next_keyframe_time(&current_tc)
+                .is_some();
+            let rot_times: Vec<f64> = layer
+                .transform
+                .rotation
+                .keyframes()
+                .iter()
+                .map(|k| k.time_seconds())
+                .collect();
+
+            let p_prop_rot = panel_entity.clone();
+            let lid_prop_rot = layer.id.clone();
+            let rot_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl(px(32.))
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    p_prop_rot.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_prop_rot.clone(),
+                                prop_path: "transform.rotation",
+                            },
+                            pos,
+                        );
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                            state: &panel.state,
+                            layer_id: &layer.id,
+                            prop_path: "transform.rotation",
+                            is_animated: rot_anim,
+                            has_kf_at_playhead: rot_has_kf,
+                            has_prev_kf: rot_prev,
+                            has_next_kf: rot_next,
+                            cx,
+                        }))
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .text_color(cx.theme().foreground)
+                                .child("Rotation"),
+                        ),
+                )
+                .child(timeline_scrub(TimelineScrubArgs {
+                    id: (SharedString::from(format!("tl_scrub_{}_rotation", layer.id))).into(),
+                    label: "Angle",
+                    val_str: format!("{:.1}°", rot),
+                    layer_id: layer.id.clone(),
+                    value_key: "rotation".to_string(),
+                    drag_factor: 0.25,
+                    wheel_step: 1.0,
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    cx,
+                }));
+            let rot_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                layer_id: &layer.id,
+                prop_path: "transform.rotation",
+                keyframe_times: &rot_times,
+                visible_span: (t_start, visible_duration),
+                current_time_secs,
+                fps,
+                playhead_percent,
+                panel_entity: &panel_entity,
+                _state: &panel.state,
+                sel_keys: &panel.graph_sel_keys,
+                tl_marquee: panel.tl_marquee.clone(),
+                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                cx,
+            });
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .items_center()
+                    .child(rot_left)
+                    .child(rot_lane),
+            );
+
+            // 5. Opacity
+            let op = layer.opacity.evaluate_at(&current_tc);
+            let op_anim = layer.opacity.is_animated();
+            let op_has_kf = layer.opacity.has_keyframe_at(&current_tc);
+            let op_prev = layer.opacity.previous_keyframe_time(&current_tc).is_some();
+            let op_next = layer.opacity.next_keyframe_time(&current_tc).is_some();
+            let op_times: Vec<f64> = layer
+                .opacity
+                .keyframes()
+                .iter()
+                .map(|k| k.time_seconds())
+                .collect();
+
+            let p_prop_op = panel_entity.clone();
+            let lid_prop_op = layer.id.clone();
+            let op_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl(px(32.))
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    p_prop_op.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_prop_op.clone(),
+                                prop_path: "opacity",
+                            },
+                            pos,
+                        );
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                            state: &panel.state,
+                            layer_id: &layer.id,
+                            prop_path: "opacity",
+                            is_animated: op_anim,
+                            has_kf_at_playhead: op_has_kf,
+                            has_prev_kf: op_prev,
+                            has_next_kf: op_next,
+                            cx,
+                        }))
+                        .child(
+                            div()
+                                .w(px(80.))
+                                .text_color(cx.theme().foreground)
+                                .child("Opacity"),
+                        ),
+                )
+                .child(timeline_scrub(TimelineScrubArgs {
+                    id: (SharedString::from(format!("tl_scrub_{}_opacity", layer.id))).into(),
+                    label: "Op",
+                    val_str: format!("{:.0}%", op),
+                    layer_id: layer.id.clone(),
+                    value_key: "opacity".to_string(),
+                    drag_factor: 0.25,
+                    wheel_step: 1.0,
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    cx,
+                }));
+            let op_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                layer_id: &layer.id,
+                prop_path: "opacity",
+                keyframe_times: &op_times,
+                visible_span: (t_start, visible_duration),
+                current_time_secs,
+                fps,
+                playhead_percent,
+                panel_entity: &panel_entity,
+                _state: &panel.state,
+                sel_keys: &panel.graph_sel_keys,
+                tl_marquee: panel.tl_marquee.clone(),
+                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                cx,
+            });
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .items_center()
+                    .child(op_left)
+                    .child(op_lane),
+            );
+        }
+
+        // Group: Effects
+        if !layer.effects.is_empty() {
+            let fx_grp_key = format!("{}:effects", layer.id);
+            let is_fx_grp_exp = panel.expanded_groups.contains(&fx_grp_key);
+            let p_fx_grp = panel_entity.clone();
+            let fx_grp_click = fx_grp_key.clone();
+
+            let fx_header_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl_6()
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .bg(cx.theme().secondary.opacity(0.4))
+                .text_xs()
+                .font_semibold()
+                .text_color(cx.theme().foreground)
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                    p_fx_grp.update(cx, |this, cx| {
+                        this.toggle_group_expanded(&fx_grp_click);
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(10.))
+                                .child(if is_fx_grp_exp { "▾" } else { "▸" }),
+                        )
+                        .child(icon_box(IconName::SlidersHorizontal))
+                        .child(format!("Effects ({})", layer.effects.len())),
+                );
+
+            let fx_header_lane = div()
+                .flex_1()
+                .h(px(24.))
+                .relative()
+                .bg(cx.theme().secondary.opacity(0.2))
+                .border_b_1()
+                .border_color(cx.theme().border.opacity(0.2))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(ae::danger())
+                        .left(relative(playhead_percent / 100.0)),
+                );
+
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .items_center()
+                    .child(fx_header_left)
+                    .child(fx_header_lane),
+            );
+
+            if is_fx_grp_exp {
+                for effect in &layer.effects {
+                    let fx_item_key = format!("{}:effect:{}", layer.id, effect.id);
+                    let is_fx_item_exp = panel.expanded_groups.contains(&fx_item_key);
+                    let p_fx_item = panel_entity.clone();
+                    let fx_item_click = fx_item_key.clone();
+
+                    let s_fx_toggle = panel.state.clone();
+                    let s_fx_del = panel.state.clone();
+                    let lid_fx1 = layer.id.clone();
+                    let lid_fx2 = layer.id.clone();
+                    let eid1 = effect.id.clone();
+                    let eid2 = effect.id.clone();
+
+                    let fx_item_left = h_flex()
+                        .w(px(380.))
+                        .h(px(24.))
+                        .pl(px(32.))
+                        .pr_2()
+                        .border_r_1()
+                        .border_color(cx.theme().border)
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .bg(cx.theme().muted.opacity(0.3))
+                        .child(
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .w(px(10.))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                p_fx_item.update(cx, |this, cx| {
+                                                    this.toggle_group_expanded(&fx_item_click);
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                        .child(if is_fx_item_exp { "▾" } else { "▸" }),
+                                )
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .text_color(if effect.enabled {
+                                            cx.theme().foreground
+                                        } else {
+                                            cx.theme().muted_foreground
+                                        })
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                s_fx_toggle.update(cx, |s, cx| {
+                                                    let _ = s.toggle_layer_effect_enabled(
+                                                        &lid_fx1, &eid1,
+                                                    );
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                        .child(icon_box(if effect.enabled {
+                                            IconName::Eye
+                                        } else {
+                                            IconName::EyeOff
+                                        })),
+                                )
+                                .child(div().font_medium().child(effect.name.clone())),
+                        )
+                        .child(
+                            // Trash Delete Effect button
+                            div()
+                                .cursor_pointer()
+                                .p_0p5()
+                                .rounded_sm()
+                                .text_color(cx.theme().muted_foreground)
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    s_fx_del.update(cx, |s, cx| {
+                                        let _ = s.remove_layer_effect(&lid_fx2, &eid2);
+                                        cx.notify();
+                                    });
+                                })
+                                .child(icon_box(IconName::Trash)),
+                        );
+
+                    let p_fx_menu = panel_entity.clone();
+                    let lid_fx_menu = layer.id.clone();
+                    let eid_fx_menu = effect.id.clone();
+                    let fx_item_left = fx_item_left.cursor_pointer().on_mouse_down(
+                        MouseButton::Right,
+                        move |event, _window, cx| {
+                            let pos = event.position;
+                            p_fx_menu.update(cx, |this, cx| {
+                                this.open_context_menu(
+                                    ContextMenuTarget::Effect {
+                                        layer_id: lid_fx_menu.clone(),
+                                        effect_id: eid_fx_menu.clone(),
+                                    },
+                                    pos,
+                                );
+                                cx.notify();
+                            });
+                        },
+                    );
+
+                    let fx_item_lane = div()
+                        .flex_1()
+                        .h(px(24.))
+                        .relative()
+                        .border_b_1()
+                        .border_color(cx.theme().border.opacity(0.2))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .w(px(1.))
+                                .bg(rgba(0x3b82f6bb))
+                                .left(relative(playhead_percent / 100.0)),
+                        );
+
+                    rows.push(
+                        h_flex()
+                            .h(px(24.))
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .items_center()
+                            .child(fx_item_left)
+                            .child(fx_item_lane),
+                    );
+
+                    if is_fx_item_exp {
+                        // Animatable parameters render from the
+                        // effect's widget declarations (the same
+                        // data as the Properties panel — no
+                        // per-effect UI in the timeline either).
+                        let mut param_entries: Vec<(String, String, f32, f32)> = Vec::new();
+                        // Color/bool params get label + nav + lane rows (no numeric scrub).
+                        let mut swatch_entries: Vec<(String, String, Vec<f64>)> = Vec::new();
+                        for decl in effect.declarations() {
+                            if !decl.is_scalar() {
+                                let kf_times: Vec<f64> = effect
+                                    .get_color_property(&decl.field)
+                                    .map(|p| {
+                                        p.keyframes().iter().map(|k| k.time_seconds()).collect()
+                                    })
+                                    .or_else(|| {
+                                        effect.get_bool_property(&decl.field).map(|p| {
+                                            p.keyframes().iter().map(|k| k.time_seconds()).collect()
+                                        })
+                                    })
+                                    .unwrap_or_default();
+                                swatch_entries.push((
+                                    decl.field.clone(),
+                                    decl.label.clone(),
+                                    kf_times,
+                                ));
+                                continue;
+                            }
+                            if let Some(prop) = effect.get_param_property(&decl.field) {
+                                param_entries.push((
+                                    decl.field.clone(),
+                                    decl.label.clone(),
+                                    prop.evaluate_at(&current_tc),
+                                    decl.meta.step,
+                                ));
+                            }
+                        }
+
+                        for (p_slug, p_label, p_val, p_step) in param_entries {
+                            // Full effect path carries the effect id, so the
+                            // stopwatch / diamond / prev-next nav resolve the
+                            // exact keyframed property.
+                            let fx_prop_path = format!("effect:{}:{p_slug}", effect.id);
+
+                            let prop_ref = effect.get_param_property(&p_slug);
+                            let is_anim = prop_ref.map(|p| p.is_animated()).unwrap_or(false);
+                            let has_kf = prop_ref
+                                .map(|p| p.has_keyframe_at(&current_tc))
+                                .unwrap_or(false);
+                            let prev_kf = prop_ref
+                                .and_then(|p| p.previous_keyframe_time(&current_tc))
+                                .is_some();
+                            let next_kf = prop_ref
+                                .and_then(|p| p.next_keyframe_time(&current_tc))
+                                .is_some();
+                            let kf_times: Vec<f64> = prop_ref
+                                .map(|p| p.keyframes().iter().map(|k| k.time_seconds()).collect())
+                                .unwrap_or_default();
+
+                            let fx_key = format!("fx:{}:{}", effect.id, p_slug);
+                            let fx_drag = (p_step * 0.25).max(0.05);
+
+                            let param_left = h_flex()
+                                .w(px(380.))
+                                .h(px(24.))
+                                .pl(px(44.))
+                                .pr_2()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                            state: &panel.state,
+                                            layer_id: &layer.id,
+                                            prop_path: &fx_prop_path,
+                                            is_animated: is_anim,
+                                            has_kf_at_playhead: has_kf,
+                                            has_prev_kf: prev_kf,
+                                            has_next_kf: next_kf,
+                                            cx,
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .truncate()
+                                                .text_color(cx.theme().foreground)
+                                                .child(p_label),
+                                        ),
+                                )
+                                .child(timeline_scrub(TimelineScrubArgs {
+                                    id: (SharedString::from(format!(
+                                        "tl_scrub_{}_{}_{}",
+                                        layer.id, effect.id, p_slug
+                                    )))
+                                    .into(),
+                                    label: "Val",
+                                    val_str: format!("{:.1}", p_val),
+                                    layer_id: layer.id.clone(),
+                                    value_key: fx_key,
+                                    drag_factor: fx_drag,
+                                    wheel_step: p_step,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                }));
+
+                            let param_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                layer_id: &layer.id,
+                                prop_path: &fx_prop_path,
+                                keyframe_times: &kf_times,
+                                visible_span: (t_start, visible_duration),
+                                current_time_secs,
+                                fps,
+                                playhead_percent,
+                                panel_entity: &panel_entity,
+                                _state: &panel.state,
+                                sel_keys: &panel.graph_sel_keys,
+                                tl_marquee: panel.tl_marquee.clone(),
+                                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                                cx,
+                            });
+
+                            rows.push(
+                                h_flex()
+                                    .h(px(24.))
+                                    .border_b_1()
+                                    .border_color(cx.theme().border)
+                                    .items_center()
+                                    .child(param_left)
+                                    .child(param_lane),
+                            );
+                        }
+
+                        for (p_slug, p_label, kf_times) in swatch_entries {
+                            let fx_prop_path = format!("effect:{}:{p_slug}", effect.id);
+
+                            let is_anim = effect
+                                .get_color_property(&p_slug)
+                                .map(|p| p.is_animated())
+                                .or_else(|| {
+                                    effect.get_bool_property(&p_slug).map(|p| p.is_animated())
+                                })
+                                .unwrap_or(false);
+                            let has_kf = effect
+                                .get_color_property(&p_slug)
+                                .map(|p| p.has_keyframe_at(&current_tc))
+                                .or_else(|| {
+                                    effect
+                                        .get_bool_property(&p_slug)
+                                        .map(|p| p.has_keyframe_at(&current_tc))
+                                })
+                                .unwrap_or(false);
+                            let prev_kf = effect
+                                .get_color_property(&p_slug)
+                                .and_then(|p| p.previous_keyframe_time(&current_tc))
+                                .or_else(|| {
+                                    effect
+                                        .get_bool_property(&p_slug)
+                                        .and_then(|p| p.previous_keyframe_time(&current_tc))
+                                })
+                                .is_some();
+                            let next_kf = effect
+                                .get_color_property(&p_slug)
+                                .and_then(|p| p.next_keyframe_time(&current_tc))
+                                .or_else(|| {
+                                    effect
+                                        .get_bool_property(&p_slug)
+                                        .and_then(|p| p.next_keyframe_time(&current_tc))
+                                })
+                                .is_some();
+
+                            let swatch_left = h_flex()
+                                .w(px(380.))
+                                .h(px(24.))
+                                .pl(px(44.))
+                                .pr_2()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .text_xs()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                            state: &panel.state,
+                                            layer_id: &layer.id,
+                                            prop_path: &fx_prop_path,
+                                            is_animated: is_anim,
+                                            has_kf_at_playhead: has_kf,
+                                            has_prev_kf: prev_kf,
+                                            has_next_kf: next_kf,
+                                            cx,
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .truncate()
+                                                .text_color(cx.theme().foreground)
+                                                .child(p_label),
+                                        ),
+                                );
+
+                            let swatch_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                layer_id: &layer.id,
+                                prop_path: &fx_prop_path,
+                                keyframe_times: &kf_times,
+                                visible_span: (t_start, visible_duration),
+                                current_time_secs,
+                                fps,
+                                playhead_percent,
+                                panel_entity: &panel_entity,
+                                _state: &panel.state,
+                                sel_keys: &panel.graph_sel_keys,
+                                tl_marquee: panel.tl_marquee.clone(),
+                                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                                cx,
+                            });
+
+                            rows.push(
+                                h_flex()
+                                    .h(px(24.))
+                                    .border_b_1()
+                                    .border_color(cx.theme().border)
+                                    .items_center()
+                                    .child(swatch_left)
+                                    .child(swatch_lane),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group: Masks (After Effects parity: Masks twirl-down with Mode, Invert, Feather, Opacity, Expansion)
+        if !layer.masks.is_empty() {
+            let masks_grp_key = format!("{}:masks", layer.id);
+            let is_masks_grp_exp = panel.expanded_groups.contains(&masks_grp_key)
+                || (is_selected
+                    && (state.timeline_masks_reveal_all || state.timeline_masks_reveal_path));
+            let p_masks_grp = panel_entity.clone();
+            let masks_grp_click = masks_grp_key.clone();
+
+            let masks_header_left = h_flex()
+                .w(px(380.))
+                .h(px(24.))
+                .pl_6()
+                .pr_2()
+                .border_r_1()
+                .border_color(cx.theme().border)
+                .items_center()
+                .justify_between()
+                .bg(cx.theme().secondary.opacity(0.4))
+                .text_xs()
+                .font_semibold()
+                .text_color(cx.theme().foreground)
+                .cursor_pointer()
+                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                    p_masks_grp.update(cx, |this, cx| {
+                        this.toggle_group_expanded(&masks_grp_click);
+                        cx.notify();
+                    });
+                })
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(10.))
+                                .child(if is_masks_grp_exp { "▾" } else { "▸" }),
+                        )
+                        .child(icon_box(IconName::Scissors))
+                        .child(format!("Masks ({})", layer.masks.len())),
+                );
+
+            let masks_header_lane = div()
+                .flex_1()
+                .h(px(24.))
+                .relative()
+                .bg(cx.theme().secondary.opacity(0.2))
+                .border_b_1()
+                .border_color(cx.theme().border.opacity(0.2))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(rgba(0x3b82f6bb))
+                        .left(relative(playhead_percent / 100.0)),
+                );
+
+            rows.push(
+                h_flex()
+                    .h(px(24.))
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .items_center()
+                    .child(masks_header_left)
+                    .child(masks_header_lane),
+            );
+
+            if is_masks_grp_exp {
+                for mask in &layer.masks {
+                    let mask_item_key = format!("{}:mask:{}", layer.id, mask.id);
+                    let is_mask_item_exp = panel.expanded_groups.contains(&mask_item_key)
+                        || (is_selected
+                            && (state.timeline_masks_reveal_all
+                                || state.timeline_masks_reveal_path));
+                    let p_m_item = panel_entity.clone();
+                    let m_item_click = mask_item_key.clone();
+                    let s_inv = panel.state.clone();
+                    let s_del = panel.state.clone();
+                    let s_lock = panel.state.clone();
+                    let mid_inv = mask.id.clone();
+                    let mid_del = mask.id.clone();
+                    let mid_lock = mask.id.clone();
+                    let m_mode = mask.mode;
+                    let m_inv = mask.invert;
+                    let m_locked = mask.locked;
+
+                    let is_active_mask = state
+                        .active_mask_edit
+                        .as_ref()
+                        .map(|(l, m)| l == &layer.id && m == &mask.id)
+                        .unwrap_or(false);
+                    let p_mask_ctx = p_m_item.clone();
+                    let lid_ctx = layer.id.clone();
+                    let mid_ctx = mask.id.clone();
+
+                    let mask_item_left = h_flex()
+                        .w(px(380.))
+                        .h(px(24.))
+                        .pl(px(32.))
+                        .pr_2()
+                        .border_r_1()
+                        .border_color(cx.theme().border)
+                        .items_center()
+                        .justify_between()
+                        .bg(if is_active_mask {
+                            cx.theme().accent.opacity(0.15)
+                        } else {
+                            cx.theme().secondary.opacity(0.25)
+                        })
+                        .text_xs()
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                            let pos = event.position;
+                            let (l, m) = (lid_ctx.clone(), mid_ctx.clone());
+                            p_mask_ctx.update(cx, |this, cx| {
+                                this.open_context_menu(
+                                    ContextMenuTarget::Mask {
+                                        layer_id: l,
+                                        mask_id: m,
+                                    },
+                                    pos,
+                                );
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                p_m_item.update(cx, |this, cx| {
+                                                    this.toggle_group_expanded(&m_item_click);
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                        .child(div().w(px(10.)).child(if is_mask_item_exp {
+                                            "▾"
+                                        } else {
+                                            "▸"
+                                        })),
+                                )
+                                .child(div().w(px(10.)).h(px(10.)).rounded_xs().bg(ae::haze()))
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .font_medium()
+                                        .max_w(px(90.))
+                                        .truncate()
+                                        .text_color(if is_active_mask {
+                                            cx.theme().accent
+                                        } else {
+                                            cx.theme().foreground
+                                        })
+                                        .on_mouse_down(MouseButton::Left, {
+                                            let lid = layer.id.clone();
+                                            let mid = mask.id.clone();
+                                            let s_sel = s_inv.clone();
+                                            move |_event, _window, cx| {
+                                                let (l, m) = (lid.clone(), mid.clone());
+                                                s_sel.update(cx, |s, cx| {
+                                                    s.select_layer(Some(l.clone()));
+                                                    s.set_active_mask_edit(Some((l, m)));
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child(mask.name.clone()),
+                                ),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!(
+                                            "tl_mask_mode_{}_{}",
+                                            layer.id, mask.id
+                                        )))
+                                        .test_support()
+                                        .w(px(88.))
+                                        .overflow_hidden()
+                                        .child({
+                                            let key =
+                                                format!("tl_maskmode_{}_{}", layer.id, mask.id);
+                                            if let Some(cb) = panel.tl_combos.get(&key) {
+                                                Combobox::new(cb)
+                                                    .menu_width(px(260.))
+                                                    .xsmall()
+                                                    .into_any_element()
+                                            } else {
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .child(m_mode.label())
+                                                    .into_any_element()
+                                            }
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!(
+                                            "tl_mask_inv_{}_{}",
+                                            layer.id, mask.id
+                                        )))
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .px_1p5()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .bg(if m_inv {
+                                            cx.theme().accent
+                                        } else {
+                                            cx.theme().muted
+                                        })
+                                        .text_color(if m_inv {
+                                            cx.theme().accent_foreground
+                                        } else {
+                                            cx.theme().muted_foreground
+                                        })
+                                        .text_xs()
+                                        .on_mouse_down(MouseButton::Left, {
+                                            let lid = layer.id.clone();
+                                            move |_event, _window, cx| {
+                                                let (l, m) = (lid.clone(), mid_inv.clone());
+                                                s_inv.update(cx, |s, cx| {
+                                                    let _ = s.toggle_mask_invert(&l, &m);
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child("Inv"),
+                                )
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .px_1()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .bg(if m_locked {
+                                            ae::mist().opacity(0.3)
+                                        } else {
+                                            Rgba::from(cx.theme().muted)
+                                        })
+                                        .text_color(if m_locked {
+                                            ae::mist()
+                                        } else {
+                                            Rgba::from(cx.theme().muted_foreground)
+                                        })
+                                        .text_xs()
+                                        .on_mouse_down(MouseButton::Left, {
+                                            let lid = layer.id.clone();
+                                            move |_event, _window, cx| {
+                                                let (l, m) = (lid.clone(), mid_lock.clone());
+                                                s_lock.update(cx, |s, cx| {
+                                                    let _ = s.toggle_mask_lock(&l, &m);
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child(if m_locked { "🔒" } else { "🔓" }),
+                                )
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!(
+                                            "tl_mask_delete_{}_{}",
+                                            layer.id, mask.id
+                                        )))
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .w(px(16.))
+                                        .h(px(16.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded_sm()
+                                        .hover(|s| {
+                                            s.bg(ae::danger().opacity(0.2)).text_color(ae::danger())
+                                        })
+                                        .text_color(cx.theme().muted_foreground)
+                                        .text_xs()
+                                        .on_mouse_down(MouseButton::Left, {
+                                            let lid = layer.id.clone();
+                                            move |_event, _window, cx| {
+                                                let (l, m) = (lid.clone(), mid_del.clone());
+                                                s_del.update(cx, |s, cx| {
+                                                    let _ = s.delete_mask(&l, &m);
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child(icon_box(IconName::Trash)),
+                                ),
+                        );
+
+                    let mask_item_lane = div()
+                        .flex_1()
+                        .h(px(24.))
+                        .relative()
+                        .border_b_1()
+                        .border_color(cx.theme().border.opacity(0.2))
+                        .child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .w(px(1.))
+                                .bg(rgba(0x3b82f6bb))
+                                .left(relative(playhead_percent / 100.0)),
+                        );
+
+                    rows.push(
+                        h_flex()
+                            .h(px(24.))
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .items_center()
+                            .child(mask_item_left)
+                            .child(mask_item_lane),
+                    );
+
+                    if is_mask_item_exp {
+                        // 1. Mask Path property row
+                        let path_prop_path = format!("mask:{}:path", mask.id);
+                        let is_path_anim = mask.path.is_animated();
+                        let path_has_kf = mask.path.has_keyframe_at(&current_tc);
+                        let path_prev = mask.path.previous_keyframe_time(&current_tc).is_some();
+                        let path_next = mask.path.next_keyframe_time(&current_tc).is_some();
+                        let path_kf_times: Vec<f64> = mask
+                            .path
+                            .keyframes()
+                            .iter()
+                            .map(|k| k.time_seconds())
+                            .collect();
+
+                        let path_left = h_flex()
+                            .w(px(380.))
+                            .h(px(24.))
+                            .pl(px(44.))
+                            .pr_2()
+                            .border_r_1()
+                            .border_color(cx.theme().border)
+                            .items_center()
+                            .justify_between()
+                            .text_xs()
+                            .child(
+                                h_flex()
+                                    .gap_1()
+                                    .items_center()
+                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                        state: &panel.state,
+                                        layer_id: &layer.id,
+                                        prop_path: &path_prop_path,
+                                        is_animated: is_path_anim,
+                                        has_kf_at_playhead: path_has_kf,
+                                        has_prev_kf: path_prev,
+                                        has_next_kf: path_next,
+                                        cx,
+                                    }))
+                                    .child(
+                                        div()
+                                            .w(px(100.))
+                                            .text_color(cx.theme().foreground)
+                                            .child("Mask Path"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(format!(
+                                        "{} pts{}",
+                                        mask.path.value.points.len(),
+                                        if mask.path.value.closed {
+                                            " (closed)"
+                                        } else {
+                                            ""
+                                        }
+                                    )),
+                            );
+
+                        let path_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                            layer_id: &layer.id,
+                            prop_path: &path_prop_path,
+                            keyframe_times: &path_kf_times,
+                            visible_span: (t_start, visible_duration),
+                            current_time_secs,
+                            fps,
+                            playhead_percent,
+                            panel_entity: &panel_entity,
+                            _state: &panel.state,
+                            sel_keys: &panel.graph_sel_keys,
+                            tl_marquee: panel.tl_marquee.clone(),
+                            tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                            cx,
+                        });
+
+                        rows.push(
+                            h_flex()
+                                .h(px(24.))
+                                .border_b_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .child(path_left)
+                                .child(path_lane),
+                        );
+
+                        let show_sub_props =
+                            state.timeline_masks_reveal_all || !state.timeline_masks_reveal_path;
+                        if show_sub_props {
+                            // 2. Mask Feather
+                            let feather_val = mask.feather.evaluate_at(&current_tc);
+                            let f_anim = mask.feather.is_animated();
+                            let f_has_kf = mask.feather.has_keyframe_at(&current_tc);
+                            let f_prev = mask.feather.previous_keyframe_time(&current_tc).is_some();
+                            let f_next = mask.feather.next_keyframe_time(&current_tc).is_some();
+                            let f_kf_times: Vec<f64> = mask
+                                .feather
+                                .keyframes()
+                                .iter()
+                                .map(|k| k.time_seconds())
+                                .collect();
+                            let f_prop_path = format!("mask:{}:feather", mask.id);
+                            let f_key = format!("mask:{}:feather", mask.id);
+
+                            let feather_left = h_flex()
+                                .w(px(380.))
+                                .h(px(24.))
+                                .pl(px(44.))
+                                .pr_2()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                            state: &panel.state,
+                                            layer_id: &layer.id,
+                                            prop_path: &f_prop_path,
+                                            is_animated: f_anim,
+                                            has_kf_at_playhead: f_has_kf,
+                                            has_prev_kf: f_prev,
+                                            has_next_kf: f_next,
+                                            cx,
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .text_color(cx.theme().foreground)
+                                                .child("Mask Feather"),
+                                        ),
+                                )
+                                .child(timeline_scrub(TimelineScrubArgs {
+                                    id: (SharedString::from(format!(
+                                        "tl_scrub_{}_{}_feather",
+                                        layer.id, mask.id
+                                    )))
+                                    .into(),
+                                    label: "px",
+                                    val_str: format!("{:.1}", feather_val),
+                                    layer_id: layer.id.clone(),
+                                    value_key: f_key,
+                                    drag_factor: 0.5,
+                                    wheel_step: 1.0,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                }));
+                            let feather_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                layer_id: &layer.id,
+                                prop_path: &f_prop_path,
+                                keyframe_times: &f_kf_times,
+                                visible_span: (t_start, visible_duration),
+                                current_time_secs,
+                                fps,
+                                playhead_percent,
+                                panel_entity: &panel_entity,
+                                _state: &panel.state,
+                                sel_keys: &panel.graph_sel_keys,
+                                tl_marquee: panel.tl_marquee.clone(),
+                                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                                cx,
+                            });
+
+                            rows.push(
+                                h_flex()
+                                    .h(px(24.))
+                                    .border_b_1()
+                                    .border_color(cx.theme().border)
+                                    .items_center()
+                                    .child(feather_left)
+                                    .child(feather_lane),
+                            );
+
+                            // 3. Mask Opacity
+                            let opacity_val = mask.opacity.evaluate_at(&current_tc);
+                            let o_anim = mask.opacity.is_animated();
+                            let o_has_kf = mask.opacity.has_keyframe_at(&current_tc);
+                            let o_prev = mask.opacity.previous_keyframe_time(&current_tc).is_some();
+                            let o_next = mask.opacity.next_keyframe_time(&current_tc).is_some();
+                            let o_kf_times: Vec<f64> = mask
+                                .opacity
+                                .keyframes()
+                                .iter()
+                                .map(|k| k.time_seconds())
+                                .collect();
+                            let o_prop_path = format!("mask:{}:opacity", mask.id);
+                            let o_key = format!("mask:{}:opacity", mask.id);
+
+                            let opacity_left = h_flex()
+                                .w(px(380.))
+                                .h(px(24.))
+                                .pl(px(44.))
+                                .pr_2()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                            state: &panel.state,
+                                            layer_id: &layer.id,
+                                            prop_path: &o_prop_path,
+                                            is_animated: o_anim,
+                                            has_kf_at_playhead: o_has_kf,
+                                            has_prev_kf: o_prev,
+                                            has_next_kf: o_next,
+                                            cx,
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .text_color(cx.theme().foreground)
+                                                .child("Mask Opacity"),
+                                        ),
+                                )
+                                .child(timeline_scrub(TimelineScrubArgs {
+                                    id: (SharedString::from(format!(
+                                        "tl_scrub_{}_{}_opacity",
+                                        layer.id, mask.id
+                                    )))
+                                    .into(),
+                                    label: "%",
+                                    val_str: format!("{:.0}%", opacity_val),
+                                    layer_id: layer.id.clone(),
+                                    value_key: o_key,
+                                    drag_factor: 0.5,
+                                    wheel_step: 1.0,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                }));
+                            let opacity_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                layer_id: &layer.id,
+                                prop_path: &o_prop_path,
+                                keyframe_times: &o_kf_times,
+                                visible_span: (t_start, visible_duration),
+                                current_time_secs,
+                                fps,
+                                playhead_percent,
+                                panel_entity: &panel_entity,
+                                _state: &panel.state,
+                                sel_keys: &panel.graph_sel_keys,
+                                tl_marquee: panel.tl_marquee.clone(),
+                                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                                cx,
+                            });
+
+                            rows.push(
+                                h_flex()
+                                    .h(px(24.))
+                                    .border_b_1()
+                                    .border_color(cx.theme().border)
+                                    .items_center()
+                                    .child(opacity_left)
+                                    .child(opacity_lane),
+                            );
+
+                            // 4. Mask Expansion
+                            let exp_val = mask.expansion.evaluate_at(&current_tc);
+                            let e_anim = mask.expansion.is_animated();
+                            let e_has_kf = mask.expansion.has_keyframe_at(&current_tc);
+                            let e_prev =
+                                mask.expansion.previous_keyframe_time(&current_tc).is_some();
+                            let e_next = mask.expansion.next_keyframe_time(&current_tc).is_some();
+                            let e_kf_times: Vec<f64> = mask
+                                .expansion
+                                .keyframes()
+                                .iter()
+                                .map(|k| k.time_seconds())
+                                .collect();
+                            let e_prop_path = format!("mask:{}:expansion", mask.id);
+                            let e_key = format!("mask:{}:expansion", mask.id);
+
+                            let exp_left = h_flex()
+                                .w(px(380.))
+                                .h(px(24.))
+                                .pl(px(44.))
+                                .pr_2()
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                                .items_center()
+                                .justify_between()
+                                .text_xs()
+                                .child(
+                                    h_flex()
+                                        .gap_1()
+                                        .items_center()
+                                        .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
+                                            state: &panel.state,
+                                            layer_id: &layer.id,
+                                            prop_path: &e_prop_path,
+                                            is_animated: e_anim,
+                                            has_kf_at_playhead: e_has_kf,
+                                            has_prev_kf: e_prev,
+                                            has_next_kf: e_next,
+                                            cx,
+                                        }))
+                                        .child(
+                                            div()
+                                                .w(px(100.))
+                                                .text_color(cx.theme().foreground)
+                                                .child("Mask Expansion"),
+                                        ),
+                                )
+                                .child(timeline_scrub(TimelineScrubArgs {
+                                    id: (SharedString::from(format!(
+                                        "tl_scrub_{}_{}_expansion",
+                                        layer.id, mask.id
+                                    )))
+                                    .into(),
+                                    label: "px",
+                                    val_str: format!("{:.1}", exp_val),
+                                    layer_id: layer.id.clone(),
+                                    value_key: e_key,
+                                    drag_factor: 0.5,
+                                    wheel_step: 1.0,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                }));
+                            let exp_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
+                                layer_id: &layer.id,
+                                prop_path: &e_prop_path,
+                                keyframe_times: &e_kf_times,
+                                visible_span: (t_start, visible_duration),
+                                current_time_secs,
+                                fps,
+                                playhead_percent,
+                                panel_entity: &panel_entity,
+                                _state: &panel.state,
+                                sel_keys: &panel.graph_sel_keys,
+                                tl_marquee: panel.tl_marquee.clone(),
+                                tl_geom: (panel.tl_lane_x, panel.tl_lane_w),
+                                cx,
+                            });
+
+                            rows.push(
+                                h_flex()
+                                    .h(px(24.))
+                                    .border_b_1()
+                                    .border_color(cx.theme().border)
+                                    .items_center()
+                                    .child(exp_left)
+                                    .child(exp_lane),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
 impl TimelinePanel {
     pub fn new(state: Entity<EditorState>, cx: &mut Context<Self>) -> Self {
         let _subscription = cx.observe(&state, |_this, _state, cx| {
@@ -3624,2422 +5965,22 @@ impl Render for TimelinePanel {
 
         if let Some(comp) = comp_opt {
             for (idx, layer) in comp.layers.iter().enumerate() {
-                let is_selected = state.selected_layer_id.as_deref() == Some(&layer.id);
-                let label_color = layer.label_color(idx);
-                let is_layer_exp = self.expanded_layers.contains(&layer.id);
-
-                let sel_state = self.state.clone();
-                let vis_state = self.state.clone();
-                let solo_state = self.state.clone();
-                let lock_state = self.state.clone();
-
-                let lid = layer.id.clone();
-                let lid_vis = layer.id.clone();
-                let lid_solo = layer.id.clone();
-                let lid_lock = layer.id.clone();
-
-                let p_twirl = panel_entity.clone();
-                let lid_twirl = layer.id.clone();
-
-                let in_sec = layer.in_point.seconds();
-                let out_sec = layer.out_point.seconds();
-                let in_ratio = (((in_sec - t_start) / visible_duration) * 100.0) as f32;
-                let out_ratio = (((out_sec - t_start) / visible_duration) * 100.0) as f32;
-                let span_w = (out_ratio - in_ratio).max(2.0);
-                let span_left = in_ratio;
-
-                // --- 1. Main Layer Row ---
-                let mut left_col = h_flex()
-                    .w(px(380.))
-                    .h(px(26.))
-                    .px_2()
-                    .border_r_1()
-                    .border_color(cx.theme().border)
-                    .items_center()
-                    .justify_between()
-                    .text_xs()
-                    .cursor_pointer()
-                    .overflow_hidden();
-
-                if is_selected {
-                    left_col = left_col
-                        .bg(ae::span())
-                        .border_l_2()
-                        .border_color(ae::accent())
-                        .text_color(ae::white());
-                } else {
-                    left_col = left_col
-                        .bg(if idx % 2 == 0 {
-                            ae::bg()
-                        } else {
-                            ae::c101013()
-                        })
-                        .text_color(ae::text())
-                        .hover(|s| s.bg(ae::hover()));
-                }
-
-                let p_layer_ctx = panel_entity.clone();
-                let lid_layer_ctx = layer.id.clone();
-                let p_reorder = panel_entity.clone();
-                let p_reorder_hover = panel_entity.clone();
-                let lid_reorder = layer.id.clone();
-                let row_idx = idx;
-                // Drop indicator: accent line above the hovered row.
-                if self.reorder_hover == Some(idx)
-                    && self
-                        .reorder_drag
-                        .as_ref()
-                        .map(|(id, _)| id != &layer.id)
-                        .unwrap_or(false)
-                {
-                    left_col = left_col.border_t_2().border_color(ae::fog());
-                }
-                let left_col = left_col
-                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                        let start_y = event.position.y / px(1.0);
-                        sel_state.update(cx, |s, cx| {
-                            s.select_layer(Some(lid.clone()));
-                            cx.notify();
-                        });
-                        // Arm a potential reorder drag (commits on mouseup
-                        // over another row; plain clicks just select).
-                        p_reorder.update(cx, |this, cx| {
-                            this.reorder_drag = Some((lid_reorder.clone(), row_idx));
-                            this.reorder_hover = None;
-                            this.reorder_start_y = start_y;
-                            cx.notify();
-                        });
-                    })
-                    .on_mouse_move(move |event, _window, cx| {
-                        // Another row hovered mid-drag → drop target.
-                        let y = event.position.y / px(1.0);
-                        p_reorder_hover.update(cx, |this, cx| {
-                            if let Some((_, from)) = this.reorder_drag.clone() {
-                                if (y - this.reorder_start_y).abs() > 4.0
-                                    && from != row_idx
-                                    && this.reorder_hover != Some(row_idx)
-                                {
-                                    this.reorder_hover = Some(row_idx);
-                                    cx.notify();
-                                }
-                            }
-                        });
-                    })
-                    .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                        let pos = event.position;
-                        p_layer_ctx.update(cx, |this, cx| {
-                            this.open_context_menu(
-                                ContextMenuTarget::Layer(lid_layer_ctx.clone()),
-                                pos,
-                            );
-                            cx.notify();
-                        });
-                    })
-                    .child(
-                        h_flex()
-                            .gap_0p5()
-                            .items_center()
-                            // Twirl arrow
-                            .child(
-                                div()
-                                    .cursor_pointer()
-                                    .w(px(12.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .hover(|s| s.text_color(ae::fog()))
-                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                        p_twirl.update(cx, |this, cx| {
-                                            this.toggle_layer_expanded(&lid_twirl);
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(if is_layer_exp { "▾" } else { "▸" }),
-                            )
-                            // Visibility (Eye)
-                            .child(
-                                div()
-                                    .cursor_pointer()
-                                    .text_color(if layer.visible {
-                                        cx.theme().foreground
-                                    } else {
-                                        cx.theme().muted_foreground
-                                    })
-                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                        vis_state.update(cx, |s, cx| {
-                                            s.toggle_layer_visibility(&lid_vis);
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(icon_box(if layer.visible {
-                                        IconName::Eye
-                                    } else {
-                                        IconName::EyeOff
-                                    })),
-                            )
-                            // Lock
-                            .child(
-                                div()
-                                    .cursor_pointer()
-                                    .text_color(if layer.locked {
-                                        ae::amber()
-                                    } else {
-                                        ae::dimmed()
-                                    })
-                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                        lock_state.update(cx, |s, cx| {
-                                            s.toggle_layer_lock(&lid_lock);
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(icon_box(IconName::Lock)),
-                            )
-                            // Solo
-                            .child(
-                                div()
-                                    .cursor_pointer()
-                                    .px_1()
-                                    .rounded_sm()
-                                    .font_bold()
-                                    .text_xs()
-                                    .bg(if layer.is_solo() {
-                                        ae::accent()
-                                    } else {
-                                        ae::control()
-                                    })
-                                    .text_color(if layer.is_solo() { ae::bg() } else { ae::dim() })
-                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                        solo_state.update(cx, |s, cx| {
-                                            s.toggle_layer_solo(&lid_solo);
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child("S"),
-                            )
-                            // AE Color Tag Swatch
-                            .child(div().w(px(10.)).h(px(10.)).rounded_sm().bg(Rgba {
-                                r: label_color.r,
-                                g: label_color.g,
-                                b: label_color.b,
-                                a: label_color.a,
-                            }))
-                            // Layer Name (reorder via drag-and-drop onto rows)
-                            .child(
-                                div()
-                                    .max_w(px(72.))
-                                    .truncate()
-                                    .font_semibold()
-                                    .child(layer.name.clone()),
-                            ),
-                    )
-                    // Right controls: Mode, Matte, Parent, Delete
-                    .child(
-                        h_flex()
-                            .gap_0p5()
-                            .items_center()
-                            // Blend Mode (kit Combobox).
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("tl_blend_{}", layer.id)))
-                                    .test_support()
-                                    .w(px(68.))
-                                    .overflow_hidden()
-                                    .child({
-                                        let key = format!("tl_blend_{}", layer.id);
-                                        if let Some(cb) = self.tl_combos.get(&key) {
-                                            Combobox::new(cb)
-                                                .menu_width(px(260.))
-                                                .xsmall()
-                                                .into_any_element()
-                                        } else {
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(layer.blend_mode.as_str())
-                                                .into_any_element()
-                                        }
-                                    }),
-                            )
-                            // Track Matte (kit Combobox).
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("tl_matte_{}", layer.id)))
-                                    .test_support()
-                                    .w(px(60.))
-                                    .overflow_hidden()
-                                    .child({
-                                        let key = format!("tl_matte_{}", layer.id);
-                                        if let Some(cb) = self.tl_combos.get(&key) {
-                                            Combobox::new(cb)
-                                                .menu_width(px(260.))
-                                                .xsmall()
-                                                .into_any_element()
-                                        } else {
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(track_matte_label(layer.matte_mode))
-                                                .into_any_element()
-                                        }
-                                    }),
-                            )
-                            // Parent picker: any layer can parent any other
-                            // (except itself and its own descendants, which
-                            // would cycle). (Un)parenting preserves the
-                            // child's world transform.
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("parent_picker_{}", layer.id)))
-                                    .test_support()
-                                    .w(px(84.))
-                                    .overflow_hidden()
-                                    .child({
-                                        let key = format!("tl_parent_{}", layer.id);
-                                        if let Some(cb) = self.tl_combos.get(&key) {
-                                            Combobox::new(cb)
-                                                .menu_width(px(260.))
-                                                .xsmall()
-                                                .into_any_element()
-                                        } else {
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(
-                                                    layer
-                                                        .parent_id
-                                                        .clone()
-                                                        .unwrap_or_else(|| "None".to_string()),
-                                                )
-                                                .into_any_element()
-                                        }
-                                    }),
-                            ),
-                    );
-
-                let span_state = self.state.clone();
-                let lid_span = layer.id.clone();
-                let p_layer_rclick = panel_entity.clone();
-                let lid_rclick = layer.id.clone();
-
-                // Drag-start clones for trim-in, body-slip, trim-out
-                let p_drag_tin = panel_entity.clone();
-                let lid_drag_tin = layer.id.clone();
-                let s_drag_tin = self.state.clone();
-                let p_drag_slip = panel_entity.clone();
-                let lid_drag_slip = layer.id.clone();
-                let s_drag_slip = self.state.clone();
-                let p_drag_tout = panel_entity.clone();
-                let lid_drag_tout = layer.id.clone();
-                let s_drag_tout = self.state.clone();
-                let layer_in_frame = layer.in_point.frames();
-                let layer_out_frame = layer.out_point.frames();
-
-                let mut layer_kf_times: Vec<f64> = Vec::new();
-                for k in layer.transform.anchor_point.keyframes() {
-                    layer_kf_times.push(k.time_seconds());
-                }
-                for k in layer.transform.position.keyframes() {
-                    layer_kf_times.push(k.time_seconds());
-                }
-                for k in layer.transform.scale.keyframes() {
-                    layer_kf_times.push(k.time_seconds());
-                }
-                for k in layer.transform.rotation.keyframes() {
-                    layer_kf_times.push(k.time_seconds());
-                }
-                for k in layer.opacity.keyframes() {
-                    layer_kf_times.push(k.time_seconds());
-                }
-                for fx in &layer.effects {
-                    for decl in fx.declarations() {
-                        if let Some(p) = fx.get_param_property(&decl.field) {
-                            for k in p.keyframes() {
-                                layer_kf_times.push(k.time_seconds());
-                            }
-                        } else if let Some(c) = fx.get_color_property(&decl.field) {
-                            for k in c.keyframes() {
-                                layer_kf_times.push(k.time_seconds());
-                            }
-                        } else if let Some(b) = fx.get_bool_property(&decl.field) {
-                            for k in b.keyframes() {
-                                layer_kf_times.push(k.time_seconds());
-                            }
-                        }
-                    }
-                }
-                for m in &layer.masks {
-                    for k in m.path.keyframes() {
-                        layer_kf_times.push(k.time_seconds());
-                    }
-                    for k in m.feather.keyframes() {
-                        layer_kf_times.push(k.time_seconds());
-                    }
-                    for k in m.opacity.keyframes() {
-                        layer_kf_times.push(k.time_seconds());
-                    }
-                    for k in m.expansion.keyframes() {
-                        layer_kf_times.push(k.time_seconds());
-                    }
-                }
-                layer_kf_times.sort_by(|a, b| a.total_cmp(b));
-                let kf_dedup_tol = 0.5 / fps.max(1.0);
-                layer_kf_times.dedup_by(|a, b| (*a - *b).abs() <= kf_dedup_tol);
-
-                let mut track_col = div()
-                    .flex_1()
-                    .h(px(26.))
-                    .relative()
-                    .overflow_hidden()
-                    .child(
-                        // Layer span bar
-                        h_flex()
-                            .id(SharedString::from(format!("track_span_{}", layer.id)))
-                            .test_support()
-                            .absolute()
-                            .top(px(3.))
-                            .bottom(px(3.))
-                            .left(relative(span_left / 100.0))
-                            .w(relative(span_w / 100.0))
-                            .rounded_sm()
-                            .bg(Rgba {
-                                r: label_color.r,
-                                g: label_color.g,
-                                b: label_color.b,
-                                a: if is_selected { 0.88 } else { 0.72 },
-                            })
-                            .border_1()
-                            .border_color(Rgba {
-                                r: label_color.r,
-                                g: label_color.g,
-                                b: label_color.b,
-                                a: 1.0,
-                            })
-                            .opacity(if layer.visible { 1.0 } else { 0.35 })
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                // Left Trim Handle (In-point) — drag to trim
-                                div()
-                                    .id(SharedString::from(format!("track_trim_in_{}", layer.id)))
-                                    .test_support()
-                                    .w(px(6.))
-                                    .h_full()
-                                    .cursor_col_resize()
-                                    .bg(rgba(0x00000044))
-                                    .hover(|s| s.bg(rgba(0xffffff66)))
-                                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                        let mx = event.position.x / px(1.0);
-                                        p_drag_tin.update(cx, |this, cx| {
-                                            this.drag_action = Some(TimelineDragAction::TrimIn {
-                                                layer_id: lid_drag_tin.clone(),
-                                                initial_mouse_x: mx,
-                                                initial_in_frame: layer_in_frame,
-                                                initial_out_frame: layer_out_frame,
-                                            });
-                                            this.drag_last_x = mx;
-                                            cx.notify();
-                                        });
-                                        // Trim gesture start: one undo step.
-                                        s_drag_tin.update(cx, |s, cx| {
-                                            s.checkpoint();
-                                            s.preview_fast = true;
-                                            cx.notify();
-                                        });
-                                    }),
-                            )
-                            .child(
-                                // Center Body — drag to slip/move the layer strip
-                                h_flex()
-                                    .id(SharedString::from(format!("track_slip_{}", layer.id)))
-                                    .test_support()
-                                    .flex_1()
-                                    .h_full()
-                                    .px_1()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_grab()
-                                    .overflow_hidden()
-                                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                        let mx = event.position.x / px(1.0);
-                                        // Select the layer and start dragging
-                                        span_state.update(cx, |s, cx| {
-                                            s.select_layer(Some(lid_span.clone()));
-                                            cx.notify();
-                                        });
-                                        p_drag_slip.update(cx, |this, cx| {
-                                            this.drag_action =
-                                                Some(TimelineDragAction::SlipLayer {
-                                                    layer_id: lid_drag_slip.clone(),
-                                                    initial_mouse_x: mx,
-                                                    initial_in_frame: layer_in_frame,
-                                                    initial_out_frame: layer_out_frame,
-                                                });
-                                            this.drag_last_x = mx;
-                                            cx.notify();
-                                        });
-                                        // Slip gesture start: one undo step.
-                                        s_drag_slip.update(cx, |s, cx| {
-                                            s.checkpoint();
-                                            s.preview_fast = true;
-                                            cx.notify();
-                                        });
-                                    })
-                                    .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                        let pos = event.position;
-                                        p_layer_rclick.update(cx, |this, cx| {
-                                            this.open_context_menu(
-                                                ContextMenuTarget::Layer(lid_rclick.clone()),
-                                                pos,
-                                            );
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(
-                                        div().text_xs().text_color(ae::white()).truncate().child(
-                                            format!(
-                                                "{} [{} - {}]",
-                                                layer.name, layer.in_point, layer.out_point
-                                            ),
-                                        ),
-                                    ),
-                            )
-                            .child(
-                                // Right Trim Handle (Out-point) — drag to trim
-                                div()
-                                    .id(SharedString::from(format!("track_trim_out_{}", layer.id)))
-                                    .test_support()
-                                    .w(px(6.))
-                                    .h_full()
-                                    .cursor_col_resize()
-                                    .bg(rgba(0x00000044))
-                                    .hover(|s| s.bg(rgba(0xffffff66)))
-                                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                        let mx = event.position.x / px(1.0);
-                                        p_drag_tout.update(cx, |this, cx| {
-                                            this.drag_action = Some(TimelineDragAction::TrimOut {
-                                                layer_id: lid_drag_tout.clone(),
-                                                initial_mouse_x: mx,
-                                                initial_in_frame: layer_in_frame,
-                                                initial_out_frame: layer_out_frame,
-                                            });
-                                            this.drag_last_x = mx;
-                                            cx.notify();
-                                        });
-                                        // Trim gesture start: one undo step.
-                                        s_drag_tout.update(cx, |s, cx| {
-                                            s.checkpoint();
-                                            s.preview_fast = true;
-                                            cx.notify();
-                                        });
-                                    }),
-                            ),
-                    );
-                for &kf_t in &layer_kf_times {
-                    let kf_pct = (((kf_t - t_start) / visible_duration.max(0.001)) * 100.0) as f32;
-                    if (-2.0..=102.0).contains(&kf_pct) {
-                        track_col = track_col.child(
-                            div()
-                                .id(SharedString::from(format!(
-                                    "tl_layer_kf_{}_{}",
-                                    layer.id,
-                                    (kf_t * 1000.0).round() as i64
-                                )))
-                                .test_support()
-                                .absolute()
-                                .top(px(6.))
-                                .left(relative(kf_pct / 100.0))
-                                .ml(px(-5.))
-                                .w(px(10.))
-                                .h(px(14.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_xs()
-                                .font_bold()
-                                .text_color(ae::amber())
-                                .child("◆"),
-                        );
-                    }
-                }
-
-                let track_col = track_col.child(
-                    // Playhead line across track
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .w(px(1.))
-                        .bg(rgba(0x3b82f6bb))
-                        .left(relative(playhead_percent / 100.0)),
-                );
-
-                let main_row = h_flex()
-                    .h(px(26.))
-                    .border_b_1()
-                    .border_color(cx.theme().border)
-                    .items_center()
-                    .child(left_col)
-                    .child(track_col);
-
-                timeline_rows.push(main_row);
-
-                // --- 2. Twirled-Down Hierarchy ---
-                if is_layer_exp {
-                    // Group: Transform
-                    let trans_key = format!("{}:transform", layer.id);
-                    let is_trans_exp = self.expanded_groups.contains(&trans_key);
-                    let p_trans = panel_entity.clone();
-                    let tkey_click = trans_key.clone();
-
-                    let trans_header_left = h_flex()
-                        .w(px(380.))
-                        .h(px(24.))
-                        .pl_6()
-                        .pr_2()
-                        .border_r_1()
-                        .border_color(cx.theme().border)
-                        .items_center()
-                        .gap_1p5()
-                        .bg(cx.theme().secondary.opacity(0.4))
-                        .text_xs()
-                        .font_semibold()
-                        .text_color(cx.theme().foreground)
-                        .cursor_pointer()
-                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                            p_trans.update(cx, |this, cx| {
-                                this.toggle_group_expanded(&tkey_click);
-                                cx.notify();
-                            });
-                        })
-                        .child(div().w(px(10.)).child(if is_trans_exp { "▾" } else { "▸" }))
-                        .child(icon_box(IconName::Move))
-                        .child("Transform");
-
-                    let trans_header_lane = div()
-                        .flex_1()
-                        .h(px(24.))
-                        .relative()
-                        .bg(cx.theme().secondary.opacity(0.2))
-                        .border_b_1()
-                        .border_color(cx.theme().border.opacity(0.2))
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .bottom_0()
-                                .w(px(1.))
-                                .bg(rgba(0x3b82f6bb))
-                                .left(relative(playhead_percent / 100.0)),
-                        );
-
-                    timeline_rows.push(
-                        h_flex()
-                            .h(px(24.))
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .child(trans_header_left)
-                            .child(trans_header_lane),
-                    );
-
-                    if is_trans_exp {
-                        // 1. Anchor Point
-                        let ap = layer.transform.anchor_point.evaluate_at(&current_tc);
-                        let ap_anim = layer.transform.anchor_point.is_animated();
-                        let ap_has_kf = layer.transform.anchor_point.has_keyframe_at(&current_tc);
-                        let ap_prev = layer
-                            .transform
-                            .anchor_point
-                            .previous_keyframe_time(&current_tc)
-                            .is_some();
-                        let ap_next = layer
-                            .transform
-                            .anchor_point
-                            .next_keyframe_time(&current_tc)
-                            .is_some();
-                        let ap_times: Vec<f64> = layer
-                            .transform
-                            .anchor_point
-                            .keyframes()
-                            .iter()
-                            .map(|k| k.time_seconds())
-                            .collect();
-
-                        let p_prop_ap = panel_entity.clone();
-                        let lid_prop_ap = layer.id.clone();
-                        let ap_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl(px(32.))
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_prop_ap.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Property {
-                                            layer_id: lid_prop_ap.clone(),
-                                            prop_path: "transform.anchor_point",
-                                        },
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
-                                        state: &self.state,
-                                        layer_id: &layer.id,
-                                        prop_path: "transform.anchor_point",
-                                        is_animated: ap_anim,
-                                        has_kf_at_playhead: ap_has_kf,
-                                        has_prev_kf: ap_prev,
-                                        has_next_kf: ap_next,
-                                        cx,
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_color(cx.theme().foreground)
-                                            .child("Anchor Point"),
-                                    ),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_anchor_x",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "X",
-                                        val_str: format!("{:.0}", ap.x),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "anchor_x".to_string(),
-                                        drag_factor: 1.0,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    }))
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_anchor_y",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "Y",
-                                        val_str: format!("{:.0}", ap.y),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "anchor_y".to_string(),
-                                        drag_factor: 1.0,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    })),
-                            );
-                        let ap_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                            layer_id: &layer.id,
-                            prop_path: "transform.anchor_point",
-                            keyframe_times: &ap_times,
-                            visible_span: (t_start, visible_duration),
-                            current_time_secs,
-                            fps,
-                            playhead_percent,
-                            panel_entity: &panel_entity,
-                            _state: &self.state,
-                            sel_keys: &self.graph_sel_keys,
-                            tl_marquee: self.tl_marquee.clone(),
-                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                            cx,
-                        });
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .items_center()
-                                .child(ap_left)
-                                .child(ap_lane),
-                        );
-
-                        // 2. Position
-                        let pos = layer.transform.position.evaluate_at(&current_tc);
-                        let pos_anim = layer.transform.position.is_animated();
-                        let pos_has_kf = layer.transform.position.has_keyframe_at(&current_tc);
-                        let pos_prev = layer
-                            .transform
-                            .position
-                            .previous_keyframe_time(&current_tc)
-                            .is_some();
-                        let pos_next = layer
-                            .transform
-                            .position
-                            .next_keyframe_time(&current_tc)
-                            .is_some();
-                        let pos_times: Vec<f64> = layer
-                            .transform
-                            .position
-                            .keyframes()
-                            .iter()
-                            .map(|k| k.time_seconds())
-                            .collect();
-
-                        let p_prop_pos = panel_entity.clone();
-                        let lid_prop_pos = layer.id.clone();
-                        let pos_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl(px(32.))
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_prop_pos.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Property {
-                                            layer_id: lid_prop_pos.clone(),
-                                            prop_path: "transform.position",
-                                        },
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
-                                        state: &self.state,
-                                        layer_id: &layer.id,
-                                        prop_path: "transform.position",
-                                        is_animated: pos_anim,
-                                        has_kf_at_playhead: pos_has_kf,
-                                        has_prev_kf: pos_prev,
-                                        has_next_kf: pos_next,
-                                        cx,
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_color(cx.theme().foreground)
-                                            .child("Position"),
-                                    ),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_pos_x",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "X",
-                                        val_str: format!("{:.0}", pos.x),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "pos_x".to_string(),
-                                        drag_factor: 1.0,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    }))
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_pos_y",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "Y",
-                                        val_str: format!("{:.0}", pos.y),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "pos_y".to_string(),
-                                        drag_factor: 1.0,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    })),
-                            );
-                        let pos_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                            layer_id: &layer.id,
-                            prop_path: "transform.position",
-                            keyframe_times: &pos_times,
-                            visible_span: (t_start, visible_duration),
-                            current_time_secs,
-                            fps,
-                            playhead_percent,
-                            panel_entity: &panel_entity,
-                            _state: &self.state,
-                            sel_keys: &self.graph_sel_keys,
-                            tl_marquee: self.tl_marquee.clone(),
-                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                            cx,
-                        });
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .items_center()
-                                .child(pos_left)
-                                .child(pos_lane),
-                        );
-
-                        // 3. Scale
-                        let sc = layer.transform.scale.evaluate_at(&current_tc);
-                        let sc_anim = layer.transform.scale.is_animated();
-                        let sc_has_kf = layer.transform.scale.has_keyframe_at(&current_tc);
-                        let sc_prev = layer
-                            .transform
-                            .scale
-                            .previous_keyframe_time(&current_tc)
-                            .is_some();
-                        let sc_next = layer
-                            .transform
-                            .scale
-                            .next_keyframe_time(&current_tc)
-                            .is_some();
-                        let sc_times: Vec<f64> = layer
-                            .transform
-                            .scale
-                            .keyframes()
-                            .iter()
-                            .map(|k| k.time_seconds())
-                            .collect();
-
-                        let p_prop_sc = panel_entity.clone();
-                        let lid_prop_sc = layer.id.clone();
-                        let sc_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl(px(32.))
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_prop_sc.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Property {
-                                            layer_id: lid_prop_sc.clone(),
-                                            prop_path: "transform.scale",
-                                        },
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
-                                        state: &self.state,
-                                        layer_id: &layer.id,
-                                        prop_path: "transform.scale",
-                                        is_animated: sc_anim,
-                                        has_kf_at_playhead: sc_has_kf,
-                                        has_prev_kf: sc_prev,
-                                        has_next_kf: sc_next,
-                                        cx,
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_color(cx.theme().foreground)
-                                            .child("Scale"),
-                                    ),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_scale_x",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "X",
-                                        val_str: format!("{:.0}%", sc.x),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "scale_x".to_string(),
-                                        drag_factor: 0.5,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    }))
-                                    .child(timeline_scrub(TimelineScrubArgs {
-                                        id: (SharedString::from(format!(
-                                            "tl_scrub_{}_scale_y",
-                                            layer.id
-                                        )))
-                                        .into(),
-                                        label: "Y",
-                                        val_str: format!("{:.0}%", sc.y),
-                                        layer_id: layer.id.clone(),
-                                        value_key: "scale_y".to_string(),
-                                        drag_factor: 0.5,
-                                        wheel_step: 1.0,
-                                        state: &self.state,
-                                        panel_entity: &panel_entity,
-                                        cx,
-                                    })),
-                            );
-                        let sc_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                            layer_id: &layer.id,
-                            prop_path: "transform.scale",
-                            keyframe_times: &sc_times,
-                            visible_span: (t_start, visible_duration),
-                            current_time_secs,
-                            fps,
-                            playhead_percent,
-                            panel_entity: &panel_entity,
-                            _state: &self.state,
-                            sel_keys: &self.graph_sel_keys,
-                            tl_marquee: self.tl_marquee.clone(),
-                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                            cx,
-                        });
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .items_center()
-                                .child(sc_left)
-                                .child(sc_lane),
-                        );
-
-                        // 4. Rotation
-                        let rot = layer.transform.rotation.evaluate_at(&current_tc);
-                        let rot_anim = layer.transform.rotation.is_animated();
-                        let rot_has_kf = layer.transform.rotation.has_keyframe_at(&current_tc);
-                        let rot_prev = layer
-                            .transform
-                            .rotation
-                            .previous_keyframe_time(&current_tc)
-                            .is_some();
-                        let rot_next = layer
-                            .transform
-                            .rotation
-                            .next_keyframe_time(&current_tc)
-                            .is_some();
-                        let rot_times: Vec<f64> = layer
-                            .transform
-                            .rotation
-                            .keyframes()
-                            .iter()
-                            .map(|k| k.time_seconds())
-                            .collect();
-
-                        let p_prop_rot = panel_entity.clone();
-                        let lid_prop_rot = layer.id.clone();
-                        let rot_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl(px(32.))
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_prop_rot.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Property {
-                                            layer_id: lid_prop_rot.clone(),
-                                            prop_path: "transform.rotation",
-                                        },
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
-                                        state: &self.state,
-                                        layer_id: &layer.id,
-                                        prop_path: "transform.rotation",
-                                        is_animated: rot_anim,
-                                        has_kf_at_playhead: rot_has_kf,
-                                        has_prev_kf: rot_prev,
-                                        has_next_kf: rot_next,
-                                        cx,
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_color(cx.theme().foreground)
-                                            .child("Rotation"),
-                                    ),
-                            )
-                            .child(timeline_scrub(TimelineScrubArgs {
-                                id: (SharedString::from(format!("tl_scrub_{}_rotation", layer.id)))
-                                    .into(),
-                                label: "Angle",
-                                val_str: format!("{:.1}°", rot),
-                                layer_id: layer.id.clone(),
-                                value_key: "rotation".to_string(),
-                                drag_factor: 0.25,
-                                wheel_step: 1.0,
-                                state: &self.state,
-                                panel_entity: &panel_entity,
-                                cx,
-                            }));
-                        let rot_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                            layer_id: &layer.id,
-                            prop_path: "transform.rotation",
-                            keyframe_times: &rot_times,
-                            visible_span: (t_start, visible_duration),
-                            current_time_secs,
-                            fps,
-                            playhead_percent,
-                            panel_entity: &panel_entity,
-                            _state: &self.state,
-                            sel_keys: &self.graph_sel_keys,
-                            tl_marquee: self.tl_marquee.clone(),
-                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                            cx,
-                        });
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .items_center()
-                                .child(rot_left)
-                                .child(rot_lane),
-                        );
-
-                        // 5. Opacity
-                        let op = layer.opacity.evaluate_at(&current_tc);
-                        let op_anim = layer.opacity.is_animated();
-                        let op_has_kf = layer.opacity.has_keyframe_at(&current_tc);
-                        let op_prev = layer.opacity.previous_keyframe_time(&current_tc).is_some();
-                        let op_next = layer.opacity.next_keyframe_time(&current_tc).is_some();
-                        let op_times: Vec<f64> = layer
-                            .opacity
-                            .keyframes()
-                            .iter()
-                            .map(|k| k.time_seconds())
-                            .collect();
-
-                        let p_prop_op = panel_entity.clone();
-                        let lid_prop_op = layer.id.clone();
-                        let op_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl(px(32.))
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_prop_op.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Property {
-                                            layer_id: lid_prop_op.clone(),
-                                            prop_path: "opacity",
-                                        },
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(timeline_stopwatch_nav(TimelineStopwatchNavArgs {
-                                        state: &self.state,
-                                        layer_id: &layer.id,
-                                        prop_path: "opacity",
-                                        is_animated: op_anim,
-                                        has_kf_at_playhead: op_has_kf,
-                                        has_prev_kf: op_prev,
-                                        has_next_kf: op_next,
-                                        cx,
-                                    }))
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_color(cx.theme().foreground)
-                                            .child("Opacity"),
-                                    ),
-                            )
-                            .child(timeline_scrub(TimelineScrubArgs {
-                                id: (SharedString::from(format!("tl_scrub_{}_opacity", layer.id)))
-                                    .into(),
-                                label: "Op",
-                                val_str: format!("{:.0}%", op),
-                                layer_id: layer.id.clone(),
-                                value_key: "opacity".to_string(),
-                                drag_factor: 0.25,
-                                wheel_step: 1.0,
-                                state: &self.state,
-                                panel_entity: &panel_entity,
-                                cx,
-                            }));
-                        let op_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                            layer_id: &layer.id,
-                            prop_path: "opacity",
-                            keyframe_times: &op_times,
-                            visible_span: (t_start, visible_duration),
-                            current_time_secs,
-                            fps,
-                            playhead_percent,
-                            panel_entity: &panel_entity,
-                            _state: &self.state,
-                            sel_keys: &self.graph_sel_keys,
-                            tl_marquee: self.tl_marquee.clone(),
-                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                            cx,
-                        });
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .items_center()
-                                .child(op_left)
-                                .child(op_lane),
-                        );
-                    }
-
-                    // Group: Effects
-                    if !layer.effects.is_empty() {
-                        let fx_grp_key = format!("{}:effects", layer.id);
-                        let is_fx_grp_exp = self.expanded_groups.contains(&fx_grp_key);
-                        let p_fx_grp = panel_entity.clone();
-                        let fx_grp_click = fx_grp_key.clone();
-
-                        let fx_header_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl_6()
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .bg(cx.theme().secondary.opacity(0.4))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(cx.theme().foreground)
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                p_fx_grp.update(cx, |this, cx| {
-                                    this.toggle_group_expanded(&fx_grp_click);
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .items_center()
-                                    .child(div().w(px(10.)).child(if is_fx_grp_exp {
-                                        "▾"
-                                    } else {
-                                        "▸"
-                                    }))
-                                    .child(icon_box(IconName::SlidersHorizontal))
-                                    .child(format!("Effects ({})", layer.effects.len())),
-                            );
-
-                        let fx_header_lane = div()
-                            .flex_1()
-                            .h(px(24.))
-                            .relative()
-                            .bg(cx.theme().secondary.opacity(0.2))
-                            .border_b_1()
-                            .border_color(cx.theme().border.opacity(0.2))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(px(1.))
-                                    .bg(ae::danger())
-                                    .left(relative(playhead_percent / 100.0)),
-                            );
-
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .border_b_1()
-                                .border_color(cx.theme().border)
-                                .items_center()
-                                .child(fx_header_left)
-                                .child(fx_header_lane),
-                        );
-
-                        if is_fx_grp_exp {
-                            for effect in &layer.effects {
-                                let fx_item_key = format!("{}:effect:{}", layer.id, effect.id);
-                                let is_fx_item_exp = self.expanded_groups.contains(&fx_item_key);
-                                let p_fx_item = panel_entity.clone();
-                                let fx_item_click = fx_item_key.clone();
-
-                                let s_fx_toggle = self.state.clone();
-                                let s_fx_del = self.state.clone();
-                                let lid_fx1 = layer.id.clone();
-                                let lid_fx2 = layer.id.clone();
-                                let eid1 = effect.id.clone();
-                                let eid2 = effect.id.clone();
-
-                                let fx_item_left = h_flex()
-                                    .w(px(380.))
-                                    .h(px(24.))
-                                    .pl(px(32.))
-                                    .pr_2()
-                                    .border_r_1()
-                                    .border_color(cx.theme().border)
-                                    .items_center()
-                                    .justify_between()
-                                    .text_xs()
-                                    .bg(cx.theme().muted.opacity(0.3))
-                                    .child(
-                                        h_flex()
-                                            .gap_1p5()
-                                            .items_center()
-                                            .child(
-                                                div()
-                                                    .cursor_pointer()
-                                                    .w(px(10.))
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        move |_event, _window, cx| {
-                                                            p_fx_item.update(cx, |this, cx| {
-                                                                this.toggle_group_expanded(
-                                                                    &fx_item_click,
-                                                                );
-                                                                cx.notify();
-                                                            });
-                                                        },
-                                                    )
-                                                    .child(if is_fx_item_exp {
-                                                        "▾"
-                                                    } else {
-                                                        "▸"
-                                                    }),
-                                            )
-                                            .child(
-                                                div()
-                                                    .cursor_pointer()
-                                                    .text_color(if effect.enabled {
-                                                        cx.theme().foreground
-                                                    } else {
-                                                        cx.theme().muted_foreground
-                                                    })
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        move |_event, _window, cx| {
-                                                            s_fx_toggle.update(cx, |s, cx| {
-                                                                let _ = s
-                                                                    .toggle_layer_effect_enabled(
-                                                                        &lid_fx1, &eid1,
-                                                                    );
-                                                                cx.notify();
-                                                            });
-                                                        },
-                                                    )
-                                                    .child(icon_box(if effect.enabled {
-                                                        IconName::Eye
-                                                    } else {
-                                                        IconName::EyeOff
-                                                    })),
-                                            )
-                                            .child(div().font_medium().child(effect.name.clone())),
-                                    )
-                                    .child(
-                                        // Trash Delete Effect button
-                                        div()
-                                            .cursor_pointer()
-                                            .p_0p5()
-                                            .rounded_sm()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                move |_event, _window, cx| {
-                                                    s_fx_del.update(cx, |s, cx| {
-                                                        let _ =
-                                                            s.remove_layer_effect(&lid_fx2, &eid2);
-                                                        cx.notify();
-                                                    });
-                                                },
-                                            )
-                                            .child(icon_box(IconName::Trash)),
-                                    );
-
-                                let p_fx_menu = panel_entity.clone();
-                                let lid_fx_menu = layer.id.clone();
-                                let eid_fx_menu = effect.id.clone();
-                                let fx_item_left = fx_item_left.cursor_pointer().on_mouse_down(
-                                    MouseButton::Right,
-                                    move |event, _window, cx| {
-                                        let pos = event.position;
-                                        p_fx_menu.update(cx, |this, cx| {
-                                            this.open_context_menu(
-                                                ContextMenuTarget::Effect {
-                                                    layer_id: lid_fx_menu.clone(),
-                                                    effect_id: eid_fx_menu.clone(),
-                                                },
-                                                pos,
-                                            );
-                                            cx.notify();
-                                        });
-                                    },
-                                );
-
-                                let fx_item_lane = div()
-                                    .flex_1()
-                                    .h(px(24.))
-                                    .relative()
-                                    .border_b_1()
-                                    .border_color(cx.theme().border.opacity(0.2))
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .top_0()
-                                            .bottom_0()
-                                            .w(px(1.))
-                                            .bg(rgba(0x3b82f6bb))
-                                            .left(relative(playhead_percent / 100.0)),
-                                    );
-
-                                timeline_rows.push(
-                                    h_flex()
-                                        .h(px(24.))
-                                        .border_b_1()
-                                        .border_color(cx.theme().border)
-                                        .items_center()
-                                        .child(fx_item_left)
-                                        .child(fx_item_lane),
-                                );
-
-                                if is_fx_item_exp {
-                                    // Animatable parameters render from the
-                                    // effect's widget declarations (the same
-                                    // data as the Properties panel — no
-                                    // per-effect UI in the timeline either).
-                                    let mut param_entries: Vec<(String, String, f32, f32)> =
-                                        Vec::new();
-                                    // Color/bool params get label + nav + lane rows (no numeric scrub).
-                                    let mut swatch_entries: Vec<(String, String, Vec<f64>)> =
-                                        Vec::new();
-                                    for decl in effect.declarations() {
-                                        if !decl.is_scalar() {
-                                            let kf_times: Vec<f64> = effect
-                                                .get_color_property(&decl.field)
-                                                .map(|p| {
-                                                    p.keyframes()
-                                                        .iter()
-                                                        .map(|k| k.time_seconds())
-                                                        .collect()
-                                                })
-                                                .or_else(|| {
-                                                    effect.get_bool_property(&decl.field).map(|p| {
-                                                        p.keyframes()
-                                                            .iter()
-                                                            .map(|k| k.time_seconds())
-                                                            .collect()
-                                                    })
-                                                })
-                                                .unwrap_or_default();
-                                            swatch_entries.push((
-                                                decl.field.clone(),
-                                                decl.label.clone(),
-                                                kf_times,
-                                            ));
-                                            continue;
-                                        }
-                                        if let Some(prop) = effect.get_param_property(&decl.field) {
-                                            param_entries.push((
-                                                decl.field.clone(),
-                                                decl.label.clone(),
-                                                prop.evaluate_at(&current_tc),
-                                                decl.meta.step,
-                                            ));
-                                        }
-                                    }
-
-                                    for (p_slug, p_label, p_val, p_step) in param_entries {
-                                        // Full effect path carries the effect id, so the
-                                        // stopwatch / diamond / prev-next nav resolve the
-                                        // exact keyframed property.
-                                        let fx_prop_path = format!("effect:{}:{p_slug}", effect.id);
-
-                                        let prop_ref = effect.get_param_property(&p_slug);
-                                        let is_anim =
-                                            prop_ref.map(|p| p.is_animated()).unwrap_or(false);
-                                        let has_kf = prop_ref
-                                            .map(|p| p.has_keyframe_at(&current_tc))
-                                            .unwrap_or(false);
-                                        let prev_kf = prop_ref
-                                            .and_then(|p| p.previous_keyframe_time(&current_tc))
-                                            .is_some();
-                                        let next_kf = prop_ref
-                                            .and_then(|p| p.next_keyframe_time(&current_tc))
-                                            .is_some();
-                                        let kf_times: Vec<f64> = prop_ref
-                                            .map(|p| {
-                                                p.keyframes()
-                                                    .iter()
-                                                    .map(|k| k.time_seconds())
-                                                    .collect()
-                                            })
-                                            .unwrap_or_default();
-
-                                        let fx_key = format!("fx:{}:{}", effect.id, p_slug);
-                                        let fx_drag = (p_step * 0.25).max(0.05);
-
-                                        let param_left = h_flex()
-                                            .w(px(380.))
-                                            .h(px(24.))
-                                            .pl(px(44.))
-                                            .pr_2()
-                                            .border_r_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(timeline_stopwatch_nav(
-                                                        TimelineStopwatchNavArgs {
-                                                            state: &self.state,
-                                                            layer_id: &layer.id,
-                                                            prop_path: &fx_prop_path,
-                                                            is_animated: is_anim,
-                                                            has_kf_at_playhead: has_kf,
-                                                            has_prev_kf: prev_kf,
-                                                            has_next_kf: next_kf,
-                                                            cx,
-                                                        },
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .w(px(100.))
-                                                            .truncate()
-                                                            .text_color(cx.theme().foreground)
-                                                            .child(p_label),
-                                                    ),
-                                            )
-                                            .child(timeline_scrub(TimelineScrubArgs {
-                                                id: (SharedString::from(format!(
-                                                    "tl_scrub_{}_{}_{}",
-                                                    layer.id, effect.id, p_slug
-                                                )))
-                                                .into(),
-                                                label: "Val",
-                                                val_str: format!("{:.1}", p_val),
-                                                layer_id: layer.id.clone(),
-                                                value_key: fx_key,
-                                                drag_factor: fx_drag,
-                                                wheel_step: p_step,
-                                                state: &self.state,
-                                                panel_entity: &panel_entity,
-                                                cx,
-                                            }));
-
-                                        let param_lane =
-                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                                layer_id: &layer.id,
-                                                prop_path: &fx_prop_path,
-                                                keyframe_times: &kf_times,
-                                                visible_span: (t_start, visible_duration),
-                                                current_time_secs,
-                                                fps,
-                                                playhead_percent,
-                                                panel_entity: &panel_entity,
-                                                _state: &self.state,
-                                                sel_keys: &self.graph_sel_keys,
-                                                tl_marquee: self.tl_marquee.clone(),
-                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                                cx,
-                                            });
-
-                                        timeline_rows.push(
-                                            h_flex()
-                                                .h(px(24.))
-                                                .border_b_1()
-                                                .border_color(cx.theme().border)
-                                                .items_center()
-                                                .child(param_left)
-                                                .child(param_lane),
-                                        );
-                                    }
-
-                                    for (p_slug, p_label, kf_times) in swatch_entries {
-                                        let fx_prop_path = format!("effect:{}:{p_slug}", effect.id);
-
-                                        let is_anim = effect
-                                            .get_color_property(&p_slug)
-                                            .map(|p| p.is_animated())
-                                            .or_else(|| {
-                                                effect
-                                                    .get_bool_property(&p_slug)
-                                                    .map(|p| p.is_animated())
-                                            })
-                                            .unwrap_or(false);
-                                        let has_kf = effect
-                                            .get_color_property(&p_slug)
-                                            .map(|p| p.has_keyframe_at(&current_tc))
-                                            .or_else(|| {
-                                                effect
-                                                    .get_bool_property(&p_slug)
-                                                    .map(|p| p.has_keyframe_at(&current_tc))
-                                            })
-                                            .unwrap_or(false);
-                                        let prev_kf = effect
-                                            .get_color_property(&p_slug)
-                                            .and_then(|p| p.previous_keyframe_time(&current_tc))
-                                            .or_else(|| {
-                                                effect.get_bool_property(&p_slug).and_then(|p| {
-                                                    p.previous_keyframe_time(&current_tc)
-                                                })
-                                            })
-                                            .is_some();
-                                        let next_kf = effect
-                                            .get_color_property(&p_slug)
-                                            .and_then(|p| p.next_keyframe_time(&current_tc))
-                                            .or_else(|| {
-                                                effect
-                                                    .get_bool_property(&p_slug)
-                                                    .and_then(|p| p.next_keyframe_time(&current_tc))
-                                            })
-                                            .is_some();
-
-                                        let swatch_left = h_flex()
-                                            .w(px(380.))
-                                            .h(px(24.))
-                                            .pl(px(44.))
-                                            .pr_2()
-                                            .border_r_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .text_xs()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(timeline_stopwatch_nav(
-                                                        TimelineStopwatchNavArgs {
-                                                            state: &self.state,
-                                                            layer_id: &layer.id,
-                                                            prop_path: &fx_prop_path,
-                                                            is_animated: is_anim,
-                                                            has_kf_at_playhead: has_kf,
-                                                            has_prev_kf: prev_kf,
-                                                            has_next_kf: next_kf,
-                                                            cx,
-                                                        },
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .w(px(100.))
-                                                            .truncate()
-                                                            .text_color(cx.theme().foreground)
-                                                            .child(p_label),
-                                                    ),
-                                            );
-
-                                        let swatch_lane =
-                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                                layer_id: &layer.id,
-                                                prop_path: &fx_prop_path,
-                                                keyframe_times: &kf_times,
-                                                visible_span: (t_start, visible_duration),
-                                                current_time_secs,
-                                                fps,
-                                                playhead_percent,
-                                                panel_entity: &panel_entity,
-                                                _state: &self.state,
-                                                sel_keys: &self.graph_sel_keys,
-                                                tl_marquee: self.tl_marquee.clone(),
-                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                                cx,
-                                            });
-
-                                        timeline_rows.push(
-                                            h_flex()
-                                                .h(px(24.))
-                                                .border_b_1()
-                                                .border_color(cx.theme().border)
-                                                .items_center()
-                                                .child(swatch_left)
-                                                .child(swatch_lane),
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Group: Masks (After Effects parity: Masks twirl-down with Mode, Invert, Feather, Opacity, Expansion)
-                    if !layer.masks.is_empty() {
-                        let masks_grp_key = format!("{}:masks", layer.id);
-                        let is_masks_grp_exp = self.expanded_groups.contains(&masks_grp_key)
-                            || (is_selected
-                                && (state.timeline_masks_reveal_all
-                                    || state.timeline_masks_reveal_path));
-                        let p_masks_grp = panel_entity.clone();
-                        let masks_grp_click = masks_grp_key.clone();
-
-                        let masks_header_left = h_flex()
-                            .w(px(380.))
-                            .h(px(24.))
-                            .pl_6()
-                            .pr_2()
-                            .border_r_1()
-                            .border_color(cx.theme().border)
-                            .items_center()
-                            .justify_between()
-                            .bg(cx.theme().secondary.opacity(0.4))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(cx.theme().foreground)
-                            .cursor_pointer()
-                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                p_masks_grp.update(cx, |this, cx| {
-                                    this.toggle_group_expanded(&masks_grp_click);
-                                    cx.notify();
-                                });
-                            })
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .items_center()
-                                    .child(div().w(px(10.)).child(if is_masks_grp_exp {
-                                        "▾"
-                                    } else {
-                                        "▸"
-                                    }))
-                                    .child(icon_box(IconName::Scissors))
-                                    .child(format!("Masks ({})", layer.masks.len())),
-                            );
-
-                        let masks_header_lane = div()
-                            .flex_1()
-                            .h(px(24.))
-                            .relative()
-                            .bg(cx.theme().secondary.opacity(0.2))
-                            .border_b_1()
-                            .border_color(cx.theme().border.opacity(0.2))
-                            .child(
-                                div()
-                                    .absolute()
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(px(1.))
-                                    .bg(rgba(0x3b82f6bb))
-                                    .left(relative(playhead_percent / 100.0)),
-                            );
-
-                        timeline_rows.push(
-                            h_flex()
-                                .h(px(24.))
-                                .border_b_1()
-                                .border_color(cx.theme().border)
-                                .items_center()
-                                .child(masks_header_left)
-                                .child(masks_header_lane),
-                        );
-
-                        if is_masks_grp_exp {
-                            for mask in &layer.masks {
-                                let mask_item_key = format!("{}:mask:{}", layer.id, mask.id);
-                                let is_mask_item_exp =
-                                    self.expanded_groups.contains(&mask_item_key)
-                                        || (is_selected
-                                            && (state.timeline_masks_reveal_all
-                                                || state.timeline_masks_reveal_path));
-                                let p_m_item = panel_entity.clone();
-                                let m_item_click = mask_item_key.clone();
-                                let s_inv = self.state.clone();
-                                let s_del = self.state.clone();
-                                let s_lock = self.state.clone();
-                                let mid_inv = mask.id.clone();
-                                let mid_del = mask.id.clone();
-                                let mid_lock = mask.id.clone();
-                                let m_mode = mask.mode;
-                                let m_inv = mask.invert;
-                                let m_locked = mask.locked;
-
-                                let is_active_mask = state
-                                    .active_mask_edit
-                                    .as_ref()
-                                    .map(|(l, m)| l == &layer.id && m == &mask.id)
-                                    .unwrap_or(false);
-                                let p_mask_ctx = p_m_item.clone();
-                                let lid_ctx = layer.id.clone();
-                                let mid_ctx = mask.id.clone();
-
-                                let mask_item_left = h_flex()
-                                    .w(px(380.))
-                                    .h(px(24.))
-                                    .pl(px(32.))
-                                    .pr_2()
-                                    .border_r_1()
-                                    .border_color(cx.theme().border)
-                                    .items_center()
-                                    .justify_between()
-                                    .bg(if is_active_mask {
-                                        cx.theme().accent.opacity(0.15)
-                                    } else {
-                                        cx.theme().secondary.opacity(0.25)
-                                    })
-                                    .text_xs()
-                                    .overflow_hidden()
-                                    .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                        let pos = event.position;
-                                        let (l, m) = (lid_ctx.clone(), mid_ctx.clone());
-                                        p_mask_ctx.update(cx, |this, cx| {
-                                            this.open_context_menu(
-                                                ContextMenuTarget::Mask {
-                                                    layer_id: l,
-                                                    mask_id: m,
-                                                },
-                                                pos,
-                                            );
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(
-                                        h_flex()
-                                            .gap_1p5()
-                                            .items_center()
-                                            .child(
-                                                div()
-                                                    .cursor_pointer()
-                                                    .on_mouse_down(
-                                                        MouseButton::Left,
-                                                        move |_event, _window, cx| {
-                                                            p_m_item.update(cx, |this, cx| {
-                                                                this.toggle_group_expanded(
-                                                                    &m_item_click,
-                                                                );
-                                                                cx.notify();
-                                                            });
-                                                        },
-                                                    )
-                                                    .child(div().w(px(10.)).child(
-                                                        if is_mask_item_exp {
-                                                            "▾"
-                                                        } else {
-                                                            "▸"
-                                                        },
-                                                    )),
-                                            )
-                                            .child(
-                                                div()
-                                                    .w(px(10.))
-                                                    .h(px(10.))
-                                                    .rounded_xs()
-                                                    .bg(ae::haze()),
-                                            )
-                                            .child(
-                                                div()
-                                                    .cursor_pointer()
-                                                    .font_medium()
-                                                    .max_w(px(90.))
-                                                    .truncate()
-                                                    .text_color(if is_active_mask {
-                                                        cx.theme().accent
-                                                    } else {
-                                                        cx.theme().foreground
-                                                    })
-                                                    .on_mouse_down(MouseButton::Left, {
-                                                        let lid = layer.id.clone();
-                                                        let mid = mask.id.clone();
-                                                        let s_sel = s_inv.clone();
-                                                        move |_event, _window, cx| {
-                                                            let (l, m) = (lid.clone(), mid.clone());
-                                                            s_sel.update(cx, |s, cx| {
-                                                                s.select_layer(Some(l.clone()));
-                                                                s.set_active_mask_edit(Some((
-                                                                    l, m,
-                                                                )));
-                                                                cx.notify();
-                                                            });
-                                                        }
-                                                    })
-                                                    .child(mask.name.clone()),
-                                            ),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .gap_1()
-                                            .items_center()
-                                            .child(
-                                                div()
-                                                    .id(SharedString::from(format!(
-                                                        "tl_mask_mode_{}_{}",
-                                                        layer.id, mask.id
-                                                    )))
-                                                    .test_support()
-                                                    .w(px(88.))
-                                                    .overflow_hidden()
-                                                    .child({
-                                                        let key = format!(
-                                                            "tl_maskmode_{}_{}",
-                                                            layer.id, mask.id
-                                                        );
-                                                        if let Some(cb) = self.tl_combos.get(&key) {
-                                                            Combobox::new(cb)
-                                                                .menu_width(px(260.))
-                                                                .xsmall()
-                                                                .into_any_element()
-                                                        } else {
-                                                            div()
-                                                                .text_xs()
-                                                                .text_color(
-                                                                    cx.theme().muted_foreground,
-                                                                )
-                                                                .child(m_mode.label())
-                                                                .into_any_element()
-                                                        }
-                                                    }),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id(SharedString::from(format!(
-                                                        "tl_mask_inv_{}_{}",
-                                                        layer.id, mask.id
-                                                    )))
-                                                    .test_support()
-                                                    .cursor_pointer()
-                                                    .px_1p5()
-                                                    .py_0p5()
-                                                    .rounded_sm()
-                                                    .bg(if m_inv {
-                                                        cx.theme().accent
-                                                    } else {
-                                                        cx.theme().muted
-                                                    })
-                                                    .text_color(if m_inv {
-                                                        cx.theme().accent_foreground
-                                                    } else {
-                                                        cx.theme().muted_foreground
-                                                    })
-                                                    .text_xs()
-                                                    .on_mouse_down(MouseButton::Left, {
-                                                        let lid = layer.id.clone();
-                                                        move |_event, _window, cx| {
-                                                            let (l, m) =
-                                                                (lid.clone(), mid_inv.clone());
-                                                            s_inv.update(cx, |s, cx| {
-                                                                let _ =
-                                                                    s.toggle_mask_invert(&l, &m);
-                                                                cx.notify();
-                                                            });
-                                                        }
-                                                    })
-                                                    .child("Inv"),
-                                            )
-                                            .child(
-                                                div()
-                                                    .cursor_pointer()
-                                                    .px_1()
-                                                    .py_0p5()
-                                                    .rounded_sm()
-                                                    .bg(if m_locked {
-                                                        ae::mist().opacity(0.3)
-                                                    } else {
-                                                        Rgba::from(cx.theme().muted)
-                                                    })
-                                                    .text_color(if m_locked {
-                                                        ae::mist()
-                                                    } else {
-                                                        Rgba::from(cx.theme().muted_foreground)
-                                                    })
-                                                    .text_xs()
-                                                    .on_mouse_down(MouseButton::Left, {
-                                                        let lid = layer.id.clone();
-                                                        move |_event, _window, cx| {
-                                                            let (l, m) =
-                                                                (lid.clone(), mid_lock.clone());
-                                                            s_lock.update(cx, |s, cx| {
-                                                                let _ = s.toggle_mask_lock(&l, &m);
-                                                                cx.notify();
-                                                            });
-                                                        }
-                                                    })
-                                                    .child(if m_locked { "🔒" } else { "🔓" }),
-                                            )
-                                            .child(
-                                                div()
-                                                    .id(SharedString::from(format!(
-                                                        "tl_mask_delete_{}_{}",
-                                                        layer.id, mask.id
-                                                    )))
-                                                    .test_support()
-                                                    .cursor_pointer()
-                                                    .w(px(16.))
-                                                    .h(px(16.))
-                                                    .flex()
-                                                    .items_center()
-                                                    .justify_center()
-                                                    .rounded_sm()
-                                                    .hover(|s| {
-                                                        s.bg(ae::danger().opacity(0.2))
-                                                            .text_color(ae::danger())
-                                                    })
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .text_xs()
-                                                    .on_mouse_down(MouseButton::Left, {
-                                                        let lid = layer.id.clone();
-                                                        move |_event, _window, cx| {
-                                                            let (l, m) =
-                                                                (lid.clone(), mid_del.clone());
-                                                            s_del.update(cx, |s, cx| {
-                                                                let _ = s.delete_mask(&l, &m);
-                                                                cx.notify();
-                                                            });
-                                                        }
-                                                    })
-                                                    .child(icon_box(IconName::Trash)),
-                                            ),
-                                    );
-
-                                let mask_item_lane = div()
-                                    .flex_1()
-                                    .h(px(24.))
-                                    .relative()
-                                    .border_b_1()
-                                    .border_color(cx.theme().border.opacity(0.2))
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .top_0()
-                                            .bottom_0()
-                                            .w(px(1.))
-                                            .bg(rgba(0x3b82f6bb))
-                                            .left(relative(playhead_percent / 100.0)),
-                                    );
-
-                                timeline_rows.push(
-                                    h_flex()
-                                        .h(px(24.))
-                                        .border_b_1()
-                                        .border_color(cx.theme().border)
-                                        .items_center()
-                                        .child(mask_item_left)
-                                        .child(mask_item_lane),
-                                );
-
-                                if is_mask_item_exp {
-                                    // 1. Mask Path property row
-                                    let path_prop_path = format!("mask:{}:path", mask.id);
-                                    let is_path_anim = mask.path.is_animated();
-                                    let path_has_kf = mask.path.has_keyframe_at(&current_tc);
-                                    let path_prev =
-                                        mask.path.previous_keyframe_time(&current_tc).is_some();
-                                    let path_next =
-                                        mask.path.next_keyframe_time(&current_tc).is_some();
-                                    let path_kf_times: Vec<f64> = mask
-                                        .path
-                                        .keyframes()
-                                        .iter()
-                                        .map(|k| k.time_seconds())
-                                        .collect();
-
-                                    let path_left = h_flex()
-                                        .w(px(380.))
-                                        .h(px(24.))
-                                        .pl(px(44.))
-                                        .pr_2()
-                                        .border_r_1()
-                                        .border_color(cx.theme().border)
-                                        .items_center()
-                                        .justify_between()
-                                        .text_xs()
-                                        .child(
-                                            h_flex()
-                                                .gap_1()
-                                                .items_center()
-                                                .child(timeline_stopwatch_nav(
-                                                    TimelineStopwatchNavArgs {
-                                                        state: &self.state,
-                                                        layer_id: &layer.id,
-                                                        prop_path: &path_prop_path,
-                                                        is_animated: is_path_anim,
-                                                        has_kf_at_playhead: path_has_kf,
-                                                        has_prev_kf: path_prev,
-                                                        has_next_kf: path_next,
-                                                        cx,
-                                                    },
-                                                ))
-                                                .child(
-                                                    div()
-                                                        .w(px(100.))
-                                                        .text_color(cx.theme().foreground)
-                                                        .child("Mask Path"),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(format!(
-                                                    "{} pts{}",
-                                                    mask.path.value.points.len(),
-                                                    if mask.path.value.closed {
-                                                        " (closed)"
-                                                    } else {
-                                                        ""
-                                                    }
-                                                )),
-                                        );
-
-                                    let path_lane =
-                                        timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                            layer_id: &layer.id,
-                                            prop_path: &path_prop_path,
-                                            keyframe_times: &path_kf_times,
-                                            visible_span: (t_start, visible_duration),
-                                            current_time_secs,
-                                            fps,
-                                            playhead_percent,
-                                            panel_entity: &panel_entity,
-                                            _state: &self.state,
-                                            sel_keys: &self.graph_sel_keys,
-                                            tl_marquee: self.tl_marquee.clone(),
-                                            tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                            cx,
-                                        });
-
-                                    timeline_rows.push(
-                                        h_flex()
-                                            .h(px(24.))
-                                            .border_b_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .child(path_left)
-                                            .child(path_lane),
-                                    );
-
-                                    let show_sub_props = state.timeline_masks_reveal_all
-                                        || !state.timeline_masks_reveal_path;
-                                    if show_sub_props {
-                                        // 2. Mask Feather
-                                        let feather_val = mask.feather.evaluate_at(&current_tc);
-                                        let f_anim = mask.feather.is_animated();
-                                        let f_has_kf = mask.feather.has_keyframe_at(&current_tc);
-                                        let f_prev = mask
-                                            .feather
-                                            .previous_keyframe_time(&current_tc)
-                                            .is_some();
-                                        let f_next =
-                                            mask.feather.next_keyframe_time(&current_tc).is_some();
-                                        let f_kf_times: Vec<f64> = mask
-                                            .feather
-                                            .keyframes()
-                                            .iter()
-                                            .map(|k| k.time_seconds())
-                                            .collect();
-                                        let f_prop_path = format!("mask:{}:feather", mask.id);
-                                        let f_key = format!("mask:{}:feather", mask.id);
-
-                                        let feather_left = h_flex()
-                                            .w(px(380.))
-                                            .h(px(24.))
-                                            .pl(px(44.))
-                                            .pr_2()
-                                            .border_r_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(timeline_stopwatch_nav(
-                                                        TimelineStopwatchNavArgs {
-                                                            state: &self.state,
-                                                            layer_id: &layer.id,
-                                                            prop_path: &f_prop_path,
-                                                            is_animated: f_anim,
-                                                            has_kf_at_playhead: f_has_kf,
-                                                            has_prev_kf: f_prev,
-                                                            has_next_kf: f_next,
-                                                            cx,
-                                                        },
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .w(px(100.))
-                                                            .text_color(cx.theme().foreground)
-                                                            .child("Mask Feather"),
-                                                    ),
-                                            )
-                                            .child(timeline_scrub(TimelineScrubArgs {
-                                                id: (SharedString::from(format!(
-                                                    "tl_scrub_{}_{}_feather",
-                                                    layer.id, mask.id
-                                                )))
-                                                .into(),
-                                                label: "px",
-                                                val_str: format!("{:.1}", feather_val),
-                                                layer_id: layer.id.clone(),
-                                                value_key: f_key,
-                                                drag_factor: 0.5,
-                                                wheel_step: 1.0,
-                                                state: &self.state,
-                                                panel_entity: &panel_entity,
-                                                cx,
-                                            }));
-                                        let feather_lane =
-                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                                layer_id: &layer.id,
-                                                prop_path: &f_prop_path,
-                                                keyframe_times: &f_kf_times,
-                                                visible_span: (t_start, visible_duration),
-                                                current_time_secs,
-                                                fps,
-                                                playhead_percent,
-                                                panel_entity: &panel_entity,
-                                                _state: &self.state,
-                                                sel_keys: &self.graph_sel_keys,
-                                                tl_marquee: self.tl_marquee.clone(),
-                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                                cx,
-                                            });
-
-                                        timeline_rows.push(
-                                            h_flex()
-                                                .h(px(24.))
-                                                .border_b_1()
-                                                .border_color(cx.theme().border)
-                                                .items_center()
-                                                .child(feather_left)
-                                                .child(feather_lane),
-                                        );
-
-                                        // 3. Mask Opacity
-                                        let opacity_val = mask.opacity.evaluate_at(&current_tc);
-                                        let o_anim = mask.opacity.is_animated();
-                                        let o_has_kf = mask.opacity.has_keyframe_at(&current_tc);
-                                        let o_prev = mask
-                                            .opacity
-                                            .previous_keyframe_time(&current_tc)
-                                            .is_some();
-                                        let o_next =
-                                            mask.opacity.next_keyframe_time(&current_tc).is_some();
-                                        let o_kf_times: Vec<f64> = mask
-                                            .opacity
-                                            .keyframes()
-                                            .iter()
-                                            .map(|k| k.time_seconds())
-                                            .collect();
-                                        let o_prop_path = format!("mask:{}:opacity", mask.id);
-                                        let o_key = format!("mask:{}:opacity", mask.id);
-
-                                        let opacity_left = h_flex()
-                                            .w(px(380.))
-                                            .h(px(24.))
-                                            .pl(px(44.))
-                                            .pr_2()
-                                            .border_r_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(timeline_stopwatch_nav(
-                                                        TimelineStopwatchNavArgs {
-                                                            state: &self.state,
-                                                            layer_id: &layer.id,
-                                                            prop_path: &o_prop_path,
-                                                            is_animated: o_anim,
-                                                            has_kf_at_playhead: o_has_kf,
-                                                            has_prev_kf: o_prev,
-                                                            has_next_kf: o_next,
-                                                            cx,
-                                                        },
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .w(px(100.))
-                                                            .text_color(cx.theme().foreground)
-                                                            .child("Mask Opacity"),
-                                                    ),
-                                            )
-                                            .child(timeline_scrub(TimelineScrubArgs {
-                                                id: (SharedString::from(format!(
-                                                    "tl_scrub_{}_{}_opacity",
-                                                    layer.id, mask.id
-                                                )))
-                                                .into(),
-                                                label: "%",
-                                                val_str: format!("{:.0}%", opacity_val),
-                                                layer_id: layer.id.clone(),
-                                                value_key: o_key,
-                                                drag_factor: 0.5,
-                                                wheel_step: 1.0,
-                                                state: &self.state,
-                                                panel_entity: &panel_entity,
-                                                cx,
-                                            }));
-                                        let opacity_lane =
-                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                                layer_id: &layer.id,
-                                                prop_path: &o_prop_path,
-                                                keyframe_times: &o_kf_times,
-                                                visible_span: (t_start, visible_duration),
-                                                current_time_secs,
-                                                fps,
-                                                playhead_percent,
-                                                panel_entity: &panel_entity,
-                                                _state: &self.state,
-                                                sel_keys: &self.graph_sel_keys,
-                                                tl_marquee: self.tl_marquee.clone(),
-                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                                cx,
-                                            });
-
-                                        timeline_rows.push(
-                                            h_flex()
-                                                .h(px(24.))
-                                                .border_b_1()
-                                                .border_color(cx.theme().border)
-                                                .items_center()
-                                                .child(opacity_left)
-                                                .child(opacity_lane),
-                                        );
-
-                                        // 4. Mask Expansion
-                                        let exp_val = mask.expansion.evaluate_at(&current_tc);
-                                        let e_anim = mask.expansion.is_animated();
-                                        let e_has_kf = mask.expansion.has_keyframe_at(&current_tc);
-                                        let e_prev = mask
-                                            .expansion
-                                            .previous_keyframe_time(&current_tc)
-                                            .is_some();
-                                        let e_next = mask
-                                            .expansion
-                                            .next_keyframe_time(&current_tc)
-                                            .is_some();
-                                        let e_kf_times: Vec<f64> = mask
-                                            .expansion
-                                            .keyframes()
-                                            .iter()
-                                            .map(|k| k.time_seconds())
-                                            .collect();
-                                        let e_prop_path = format!("mask:{}:expansion", mask.id);
-                                        let e_key = format!("mask:{}:expansion", mask.id);
-
-                                        let exp_left = h_flex()
-                                            .w(px(380.))
-                                            .h(px(24.))
-                                            .pl(px(44.))
-                                            .pr_2()
-                                            .border_r_1()
-                                            .border_color(cx.theme().border)
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(timeline_stopwatch_nav(
-                                                        TimelineStopwatchNavArgs {
-                                                            state: &self.state,
-                                                            layer_id: &layer.id,
-                                                            prop_path: &e_prop_path,
-                                                            is_animated: e_anim,
-                                                            has_kf_at_playhead: e_has_kf,
-                                                            has_prev_kf: e_prev,
-                                                            has_next_kf: e_next,
-                                                            cx,
-                                                        },
-                                                    ))
-                                                    .child(
-                                                        div()
-                                                            .w(px(100.))
-                                                            .text_color(cx.theme().foreground)
-                                                            .child("Mask Expansion"),
-                                                    ),
-                                            )
-                                            .child(timeline_scrub(TimelineScrubArgs {
-                                                id: (SharedString::from(format!(
-                                                    "tl_scrub_{}_{}_expansion",
-                                                    layer.id, mask.id
-                                                )))
-                                                .into(),
-                                                label: "px",
-                                                val_str: format!("{:.1}", exp_val),
-                                                layer_id: layer.id.clone(),
-                                                value_key: e_key,
-                                                drag_factor: 0.5,
-                                                wheel_step: 1.0,
-                                                state: &self.state,
-                                                panel_entity: &panel_entity,
-                                                cx,
-                                            }));
-                                        let exp_lane =
-                                            timeline_keyframe_lane(TimelineKeyframeLaneArgs {
-                                                layer_id: &layer.id,
-                                                prop_path: &e_prop_path,
-                                                keyframe_times: &e_kf_times,
-                                                visible_span: (t_start, visible_duration),
-                                                current_time_secs,
-                                                fps,
-                                                playhead_percent,
-                                                panel_entity: &panel_entity,
-                                                _state: &self.state,
-                                                sel_keys: &self.graph_sel_keys,
-                                                tl_marquee: self.tl_marquee.clone(),
-                                                tl_geom: (self.tl_lane_x, self.tl_lane_w),
-                                                cx,
-                                            });
-
-                                        timeline_rows.push(
-                                            h_flex()
-                                                .h(px(24.))
-                                                .border_b_1()
-                                                .border_color(cx.theme().border)
-                                                .items_center()
-                                                .child(exp_left)
-                                                .child(exp_lane),
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                timeline_rows.extend(render_timeline_layer_row(
+                    self,
+                    TimelineLayerRowArgs {
+                        idx,
+                        layer,
+                        state,
+                        current_tc,
+                        fps,
+                        current_time_secs,
+                        t_start,
+                        visible_duration,
+                        playhead_percent,
+                        panel_entity: &panel_entity,
+                    },
+                    cx,
+                ));
             }
         }
 
