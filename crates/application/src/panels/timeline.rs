@@ -3745,7 +3745,7 @@ fn render_timeline_layer_row(
                             drag_factor: 1.0,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         }))
                         .child(timeline_scrub(TimelineScrubArgs {
@@ -3758,7 +3758,7 @@ fn render_timeline_layer_row(
                             drag_factor: 1.0,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         })),
                 );
@@ -3770,7 +3770,7 @@ fn render_timeline_layer_row(
                 current_time_secs,
                 fps,
                 playhead_percent,
-                panel_entity: &panel_entity,
+                panel_entity,
                 _state: &panel.state,
                 sel_keys: &panel.graph_sel_keys,
                 tl_marquee: panel.tl_marquee.clone(),
@@ -3866,7 +3866,7 @@ fn render_timeline_layer_row(
                             drag_factor: 1.0,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         }))
                         .child(timeline_scrub(TimelineScrubArgs {
@@ -3878,7 +3878,7 @@ fn render_timeline_layer_row(
                             drag_factor: 1.0,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         })),
                 );
@@ -3890,7 +3890,7 @@ fn render_timeline_layer_row(
                 current_time_secs,
                 fps,
                 playhead_percent,
-                panel_entity: &panel_entity,
+                panel_entity,
                 _state: &panel.state,
                 sel_keys: &panel.graph_sel_keys,
                 tl_marquee: panel.tl_marquee.clone(),
@@ -3987,7 +3987,7 @@ fn render_timeline_layer_row(
                             drag_factor: 0.5,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         }))
                         .child(timeline_scrub(TimelineScrubArgs {
@@ -4000,7 +4000,7 @@ fn render_timeline_layer_row(
                             drag_factor: 0.5,
                             wheel_step: 1.0,
                             state: &panel.state,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             cx,
                         })),
                 );
@@ -4012,7 +4012,7 @@ fn render_timeline_layer_row(
                 current_time_secs,
                 fps,
                 playhead_percent,
-                panel_entity: &panel_entity,
+                panel_entity,
                 _state: &panel.state,
                 sel_keys: &panel.graph_sel_keys,
                 tl_marquee: panel.tl_marquee.clone(),
@@ -4105,7 +4105,7 @@ fn render_timeline_layer_row(
                     drag_factor: 0.25,
                     wheel_step: 1.0,
                     state: &panel.state,
-                    panel_entity: &panel_entity,
+                    panel_entity,
                     cx,
                 }));
             let rot_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
@@ -4116,7 +4116,7 @@ fn render_timeline_layer_row(
                 current_time_secs,
                 fps,
                 playhead_percent,
-                panel_entity: &panel_entity,
+                panel_entity,
                 _state: &panel.state,
                 sel_keys: &panel.graph_sel_keys,
                 tl_marquee: panel.tl_marquee.clone(),
@@ -4200,7 +4200,7 @@ fn render_timeline_layer_row(
                     drag_factor: 0.25,
                     wheel_step: 1.0,
                     state: &panel.state,
-                    panel_entity: &panel_entity,
+                    panel_entity,
                     cx,
                 }));
             let op_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
@@ -4211,7 +4211,7 @@ fn render_timeline_layer_row(
                 current_time_secs,
                 fps,
                 playhead_percent,
-                panel_entity: &panel_entity,
+                panel_entity,
                 _state: &panel.state,
                 sel_keys: &panel.graph_sel_keys,
                 tl_marquee: panel.tl_marquee.clone(),
@@ -4535,7 +4535,7 @@ fn render_timeline_layer_row(
                                     drag_factor: fx_drag,
                                     wheel_step: p_step,
                                     state: &panel.state,
-                                    panel_entity: &panel_entity,
+                                    panel_entity,
                                     cx,
                                 }));
 
@@ -4547,7 +4547,7 @@ fn render_timeline_layer_row(
                                 current_time_secs,
                                 fps,
                                 playhead_percent,
-                                panel_entity: &panel_entity,
+                                panel_entity,
                                 _state: &panel.state,
                                 sel_keys: &panel.graph_sel_keys,
                                 tl_marquee: panel.tl_marquee.clone(),
@@ -4644,7 +4644,7 @@ fn render_timeline_layer_row(
                                 current_time_secs,
                                 fps,
                                 playhead_percent,
-                                panel_entity: &panel_entity,
+                                panel_entity,
                                 _state: &panel.state,
                                 sel_keys: &panel.graph_sel_keys,
                                 tl_marquee: panel.tl_marquee.clone(),
@@ -5064,7 +5064,7 @@ fn render_timeline_layer_row(
                             current_time_secs,
                             fps,
                             playhead_percent,
-                            panel_entity: &panel_entity,
+                            panel_entity,
                             _state: &panel.state,
                             sel_keys: &panel.graph_sel_keys,
                             tl_marquee: panel.tl_marquee.clone(),
@@ -5144,7 +5144,7 @@ fn render_timeline_layer_row(
                                     drag_factor: 0.5,
                                     wheel_step: 1.0,
                                     state: &panel.state,
-                                    panel_entity: &panel_entity,
+                                    panel_entity,
                                     cx,
                                 }));
                             let feather_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
@@ -5155,7 +5155,7 @@ fn render_timeline_layer_row(
                                 current_time_secs,
                                 fps,
                                 playhead_percent,
-                                panel_entity: &panel_entity,
+                                panel_entity,
                                 _state: &panel.state,
                                 sel_keys: &panel.graph_sel_keys,
                                 tl_marquee: panel.tl_marquee.clone(),
@@ -5232,7 +5232,7 @@ fn render_timeline_layer_row(
                                     drag_factor: 0.5,
                                     wheel_step: 1.0,
                                     state: &panel.state,
-                                    panel_entity: &panel_entity,
+                                    panel_entity,
                                     cx,
                                 }));
                             let opacity_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
@@ -5243,7 +5243,7 @@ fn render_timeline_layer_row(
                                 current_time_secs,
                                 fps,
                                 playhead_percent,
-                                panel_entity: &panel_entity,
+                                panel_entity,
                                 _state: &panel.state,
                                 sel_keys: &panel.graph_sel_keys,
                                 tl_marquee: panel.tl_marquee.clone(),
@@ -5321,7 +5321,7 @@ fn render_timeline_layer_row(
                                     drag_factor: 0.5,
                                     wheel_step: 1.0,
                                     state: &panel.state,
-                                    panel_entity: &panel_entity,
+                                    panel_entity,
                                     cx,
                                 }));
                             let exp_lane = timeline_keyframe_lane(TimelineKeyframeLaneArgs {
@@ -5332,7 +5332,7 @@ fn render_timeline_layer_row(
                                 current_time_secs,
                                 fps,
                                 playhead_percent,
-                                panel_entity: &panel_entity,
+                                panel_entity,
                                 _state: &panel.state,
                                 sel_keys: &panel.graph_sel_keys,
                                 tl_marquee: panel.tl_marquee.clone(),

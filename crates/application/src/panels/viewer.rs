@@ -250,7 +250,7 @@ struct ViewerLayerArgs<'a> {
     current_frame: i64,
     cw: u32,
     ch: u32,
-    full_frame_backdrop: Color,
+    full_frame_backdrop: &'a mut Color,
     canvas_comp: &'a mut Option<crate::raster::FloatBuf>,
     h_underlying: &'a mut std::collections::hash_map::DefaultHasher,
     elements: &'a mut Vec<AnyElement>,
@@ -263,12 +263,7 @@ struct ViewerLayerArgs<'a> {
 }
 
 /// One viewport layer: pixmap raster + hit shell + gizmo overlays.
-fn render_viewer_layer(
-    panel: &mut CompositionViewerPanel,
-    args: ViewerLayerArgs<'_>,
-    window: &mut Window,
-    cx: &App,
-) {
+fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs<'_>, cx: &App) {
     let ViewerLayerArgs {
         layer,
         state,
@@ -279,9 +274,9 @@ fn render_viewer_layer(
         scale_y,
         frame_org,
         current_frame,
-        cw,
-        ch,
-        mut full_frame_backdrop,
+        cw: _cw,
+        ch: _ch,
+        full_frame_backdrop,
         canvas_comp,
         mut h_underlying,
         elements,
@@ -664,7 +659,7 @@ fn render_viewer_layer(
 
     // Sample backdrop for this layer from the composition background
     // and all intersecting underlying layers rendered so far.
-    let mut sampled_backdrop = full_frame_backdrop;
+    let mut sampled_backdrop = *full_frame_backdrop;
     for (rx1, ry1, rx2, ry2, rcol) in rendered_regions.iter() {
         if render_bbox.min.x < *rx2
             && render_bbox.max.x > *rx1
@@ -954,7 +949,7 @@ fn render_viewer_layer(
         && bbox.max.x >= comp_w / 2.0
         && bbox.max.y >= comp_h / 2.0;
     if covers_canvas {
-        full_frame_backdrop = recorded_color;
+        *full_frame_backdrop = recorded_color;
     }
 
     let p_drag_layer = panel_entity.clone();
@@ -2522,7 +2517,7 @@ impl Render for CompositionViewerPanel {
                     };
 
                     let mut h_underlying = std::collections::hash_map::DefaultHasher::new();
-                    use std::hash::{Hash, Hasher};
+                    use std::hash::Hash;
                     bg_color.r.to_bits().hash(&mut h_underlying);
                     bg_color.g.to_bits().hash(&mut h_underlying);
                     bg_color.b.to_bits().hash(&mut h_underlying);
@@ -2544,7 +2539,7 @@ impl Render for CompositionViewerPanel {
                                 current_frame,
                                 cw,
                                 ch,
-                                full_frame_backdrop,
+                                full_frame_backdrop: &mut full_frame_backdrop,
                                 canvas_comp: &mut canvas_comp,
                                 h_underlying: &mut h_underlying,
                                 elements: &mut elements,
@@ -2555,7 +2550,6 @@ impl Render for CompositionViewerPanel {
                                 comp_opt,
                                 eval_stack: eval_stack.as_ref(),
                             },
-                            _window,
                             cx,
                         );
                     }

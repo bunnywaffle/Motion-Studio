@@ -7297,7 +7297,7 @@ fn render_applied_effect_card(
     } else {
         div().into_any_element()
     };
-    return v_flex()
+    v_flex()
         .id(SharedString::from(format!("applied_effect_{}", effect.id)))
         .test_support()
         .p_2()
@@ -7349,7 +7349,7 @@ fn render_applied_effect_card(
                 .child(header_row)
                 .content(params_body),
         )
-        .into_any_element();
+        .into_any_element()
 }
 
 fn render_applied_effects(args: RenderAppliedEffectsArgs<'_>) -> AnyElement {
@@ -7451,6 +7451,1220 @@ impl Focusable for PropertiesPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+struct TextSectionArgs<'a> {
+    layer: &'a project::Layer,
+    state: &'a EditorState,
+    panel_entity: Entity<PropertiesPanel>,
+    cx: &'a App,
+    text_inputs: &'a Entity<TextInspectorInputs>,
+    text_fill_editor: &'a Entity<InspectorColorPicker>,
+    text_stroke_editor: &'a Entity<InspectorColorPicker>,
+    grad_stop_editor: &'a Entity<InspectorColorPicker>,
+}
+
+fn render_text_source_section(
+    panel: &mut PropertiesPanel,
+    args: TextSectionArgs<'_>,
+) -> Vec<AnyElement> {
+    let TextSectionArgs {
+        layer,
+        state: _state,
+        panel_entity,
+        cx,
+        text_inputs,
+        text_fill_editor,
+        text_stroke_editor,
+        grad_stop_editor,
+    } = args;
+    let LayerSource::Text {
+        text,
+        font_family,
+        font_size,
+        fill_color,
+        weight,
+        italic,
+        tracking,
+        leading,
+        align: _align,
+        all_caps,
+        stroke_width,
+        stroke_color,
+        baseline_shift,
+        box_width,
+        box_height,
+        underline,
+        small_caps,
+        superscript,
+        subscript,
+        stroke_position: _stroke_position,
+        paint_order: _paint_order,
+        vertical_align: _vertical_align,
+        text_path,
+        ..
+    } = &layer.source
+    else {
+        return Vec::new();
+    };
+    let mut rows: Vec<AnyElement> = Vec::new();
+    let lid_t = layer.id.clone();
+    let s_fs = panel.state.clone();
+    let _s_col = panel.state.clone();
+    let s_typo = panel.state.clone();
+
+    let cur_text = text.value.clone();
+    let cur_fs = font_size.value;
+    let _cur_fam = font_family.clone();
+    let cur_col = fill_color.value;
+    let cur_weight = *weight;
+    let cur_italic = *italic;
+    let cur_tracking = tracking.value;
+    let cur_leading = leading.value;
+    let cur_caps = *all_caps;
+    let cur_stroke_w = stroke_width.value;
+    let cur_stroke = stroke_color.value;
+    let _cur_baseline = baseline_shift.value;
+    let cur_box = box_width.value;
+    let cur_box_h = box_height.value;
+    let cur_underline = *underline;
+    let cur_small_caps = *small_caps;
+    let cur_superscript = *superscript;
+    let cur_subscript = *subscript;
+
+    let inputs = text_inputs.read(cx);
+
+    // 2. Font Group Collapsible
+    let (font_open, fill_open, para_open) = (
+        !panel.text_collapsed.contains("font") && !panel.text_collapsed.contains("character"),
+        !panel.text_collapsed.contains("fill_stroke") && !panel.text_collapsed.contains("stroke"),
+        !panel.text_collapsed.contains("paragraph"),
+    );
+
+    // Comboboxes for Font Family and Font Style
+    let font_family_cb = if let Some(cb) = panel.combobox_states.get("text_font_family") {
+        div()
+            .id("text_font_combobox")
+            .test_support()
+            .w_full()
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        Input::new(&inputs.font_family)
+            .id("text_font_input")
+            .w_full()
+            .into_any_element()
+    };
+
+    let font_style_cb = if let Some(cb) = panel.combobox_states.get("text_font_style") {
+        div()
+            .id("text_style_combobox")
+            .test_support()
+            .w_full()
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child("Regular")
+            .into_any_element()
+    };
+
+    // Style Row: 7 buttons (B, I, U, AB, AA, x², x₂)
+    let s_b = s_typo.clone();
+    let lid_b = lid_t.clone();
+    let s_it = s_typo.clone();
+    let lid_it = lid_t.clone();
+    let s_u = s_typo.clone();
+    let lid_u = lid_t.clone();
+    let s_sc = s_typo.clone();
+    let lid_sc = lid_t.clone();
+    let s_cp = s_typo.clone();
+    let lid_cp = lid_t.clone();
+    let s_sup = s_typo.clone();
+    let lid_sup = lid_t.clone();
+    let s_sub = s_typo.clone();
+    let lid_sub = lid_t.clone();
+
+    let style_row = h_flex()
+        .gap_1()
+        .items_center()
+        .child(
+            div().id("text_weight_700").test_support().child(
+                Button::new("text_weight_btn_700")
+                    .compact()
+                    .selected(cur_weight >= 700)
+                    .child("B")
+                    .on_click(move |_, _, cx| {
+                        let new_w = if cur_weight >= 700 { 400 } else { 700 };
+                        s_b.update(cx, |s, cx| {
+                            let _ = s.set_layer_font_weight(&lid_b, new_w);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_italic_toggle").test_support().child(
+                Button::new("text_italic_btn")
+                    .compact()
+                    .selected(cur_italic)
+                    .child("I")
+                    .on_click(move |_, _, cx| {
+                        s_it.update(cx, |s, cx| {
+                            let _ = s.set_layer_italic(&lid_it, !cur_italic);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_underline_toggle").test_support().child(
+                Button::new("text_underline_btn")
+                    .compact()
+                    .selected(cur_underline)
+                    .child("U")
+                    .on_click(move |_, _, cx| {
+                        s_u.update(cx, |s, cx| {
+                            let _ = s.set_layer_underline(&lid_u, !cur_underline);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_small_caps_toggle").test_support().child(
+                Button::new("text_small_caps_btn")
+                    .compact()
+                    .selected(cur_small_caps)
+                    .child("AB")
+                    .on_click(move |_, _, cx| {
+                        s_sc.update(cx, |s, cx| {
+                            let _ = s.set_layer_small_caps(&lid_sc, !cur_small_caps);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_caps_toggle").test_support().child(
+                Button::new("text_caps_btn")
+                    .compact()
+                    .selected(cur_caps)
+                    .child("AA")
+                    .on_click(move |_, _, cx| {
+                        s_cp.update(cx, |s, cx| {
+                            let _ = s.set_layer_caps(&lid_cp, !cur_caps);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_superscript_toggle").test_support().child(
+                Button::new("text_superscript_btn")
+                    .compact()
+                    .selected(cur_superscript)
+                    .child("x²")
+                    .on_click(move |_, _, cx| {
+                        s_sup.update(cx, |s, cx| {
+                            let _ = s.set_layer_superscript(&lid_sup, !cur_superscript);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        )
+        .child(
+            div().id("text_subscript_toggle").test_support().child(
+                Button::new("text_subscript_btn")
+                    .compact()
+                    .selected(cur_subscript)
+                    .child("x₂")
+                    .on_click(move |_, _, cx| {
+                        s_sub.update(cx, |s, cx| {
+                            let _ = s.set_layer_subscript(&lid_sub, !cur_subscript);
+                            cx.notify();
+                        });
+                    }),
+            ),
+        );
+
+    // 2x2 Numeric Parameter Grid:
+    // Row 1: T (Size) | ↕ (Leading)
+    // Row 2: ↔ (Tracking) | ≡ (Box Width %)
+    let s_fs48 = s_fs.clone();
+    let lid_fs48 = lid_t.clone();
+    let numeric_grid = v_flex()
+        .gap_1p5()
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .justify_between()
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .font_bold()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("T"),
+                        )
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_font_size_scrub").into(),
+                            prop_key: "font_size".to_string(),
+                            label: format!("{cur_fs:.1}"),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        }))
+                        .child(
+                            div().id("text_font_size_48").test_support().child(
+                                Button::new("text_fs_btn_48")
+                                    .compact()
+                                    .selected((cur_fs - 48.0).abs() < 1.0)
+                                    .child("48")
+                                    .on_click(move |_, _, cx| {
+                                        s_fs48.update(cx, |s, cx| {
+                                            let _ = s.set_layer_font_size(&lid_fs48, 48.0);
+                                            cx.notify();
+                                        });
+                                    }),
+                            ),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("↕"),
+                        )
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_leading_scrub").into(),
+                            prop_key: "text_leading:50".to_string(),
+                            label: format!(
+                                "{:.1}",
+                                if cur_leading <= 0.0 {
+                                    1.2
+                                } else {
+                                    cur_leading / cur_fs.max(1.0)
+                                }
+                            ),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                ),
+        )
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .justify_between()
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("↔"),
+                        )
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_tracking_scrub").into(),
+                            prop_key: "text_tracking:50".to_string(),
+                            label: format!("{cur_tracking:.1}"),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                )
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("≡"),
+                        )
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_box_w_scrub_grid").into(),
+                            prop_key: "text_box_w:100".to_string(),
+                            label: format!(
+                                "{:.1}%",
+                                if cur_box <= 0.0 { 100.0 } else { cur_box / 6.0 }
+                            ),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                ),
+        );
+
+    let p_font = panel_entity.clone();
+    let font_group = nested_group(
+        SharedString::from("text_group_character"),
+        div()
+            .font_semibold()
+            .text_color(cx.theme().foreground)
+            .child("FONT")
+            .into_any_element(),
+        font_open,
+        move |cx| {
+            p_font.update(cx, |this, cx| {
+                let is_collapsed = this.text_collapsed.contains("font")
+                    || this.text_collapsed.contains("character");
+                if is_collapsed {
+                    this.text_collapsed.remove("font");
+                    this.text_collapsed.remove("character");
+                } else {
+                    this.text_collapsed.insert("font");
+                    this.text_collapsed.insert("character");
+                }
+                cx.notify();
+            });
+        },
+        v_flex()
+            .gap_2()
+            .child(font_family_cb)
+            .child(font_style_cb)
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Weight"),
+                    )
+                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                        id: ("text_font_weight_scrub").into(),
+                        prop_key: "font_weight".to_string(),
+                        label: format!("{:.1}", cur_weight as f32),
+                        state: &panel.state,
+                        panel_entity: &panel_entity,
+                        cx,
+                        _on_minus: Box::new(move |_| {}),
+                        _on_plus: Box::new(move |_| {}),
+                    })),
+            )
+            .child(style_row)
+            .child(numeric_grid)
+            .into_any_element(),
+    );
+
+    // 3. Fill & Stroke Group Collapsible
+    let fill_model_grad = panel
+        .state
+        .read(cx)
+        .layer_fill_gradient(&lid_t, "text_fill");
+    let fill_mode = panel
+        .color_picker_mode
+        .get("text_fill")
+        .map(|s| s.as_str())
+        .unwrap_or(if fill_model_grad.is_some() {
+            "gradient"
+        } else if cur_col.a <= 0.0 {
+            "none"
+        } else {
+            "color"
+        });
+    let is_fill_active = panel.active_color_picker.as_deref() == Some("text_fill");
+
+    let stroke_model_grad = panel
+        .state
+        .read(cx)
+        .layer_fill_gradient(&lid_t, "text_stroke");
+    let stroke_mode = panel
+        .color_picker_mode
+        .get("text_stroke")
+        .map(|s| s.as_str())
+        .unwrap_or(if stroke_model_grad.is_some() {
+            "gradient"
+        } else if cur_stroke_w <= 0.0 || cur_stroke.a <= 0.0 {
+            "none"
+        } else {
+            "color"
+        });
+    let is_stroke_active = panel.active_color_picker.as_deref() == Some("text_stroke");
+
+    let p_swatch_fill = panel_entity.clone();
+    let p_swatch_stroke = panel_entity.clone();
+
+    let swatches_row = h_flex()
+        .gap_3()
+        .items_center()
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .child(property_stopwatch(
+            &panel.state,
+            &layer.id,
+            "text.fill_color",
+            fill_color.is_animated(),
+            cx,
+        ))
+        .child(property_stopwatch(
+            &panel.state,
+            &layer.id,
+            "text.stroke_color",
+            stroke_color.is_animated(),
+            cx,
+        ))
+        .child({
+            let fill_ed = text_fill_editor.clone();
+            render_color_swatch(
+                "text_fill_swatch",
+                cur_col,
+                fill_mode,
+                fill_model_grad.clone(),
+                is_fill_active,
+                cx,
+                move |_event, window, cx| {
+                    let opening =
+                        p_swatch_fill.read(cx).active_color_picker.as_deref() != Some("text_fill");
+                    p_swatch_fill.update(cx, |this, cx| {
+                        this.active_color_picker = if opening {
+                            Some("text_fill".to_string())
+                        } else {
+                            None
+                        };
+                        cx.notify();
+                    });
+                    if opening {
+                        fill_ed.update(cx, |ed, cx| {
+                            ed.snapshot_orig(cur_col);
+                            cx.notify();
+                        });
+                        InspectorColorPicker::sync_inputs(&fill_ed, None, window, cx);
+                    }
+                },
+            )
+        })
+        .child({
+            let stroke_ed = text_stroke_editor.clone();
+            render_color_swatch(
+                "text_stroke_swatch",
+                cur_stroke,
+                stroke_mode,
+                stroke_model_grad.clone(),
+                is_stroke_active,
+                cx,
+                move |_event, window, cx| {
+                    let opening = p_swatch_stroke.read(cx).active_color_picker.as_deref()
+                        != Some("text_stroke");
+                    p_swatch_stroke.update(cx, |this, cx| {
+                        this.active_color_picker = if opening {
+                            Some("text_stroke".to_string())
+                        } else {
+                            None
+                        };
+                        cx.notify();
+                    });
+                    if opening {
+                        stroke_ed.update(cx, |ed, cx| {
+                            ed.snapshot_orig(cur_stroke);
+                            cx.notify();
+                        });
+                        InspectorColorPicker::sync_inputs(&stroke_ed, None, window, cx);
+                    }
+                },
+            )
+        });
+
+    let color_dialog: Option<AnyElement> = if is_fill_active {
+        Some(
+            render_three_mode_color_picker(RenderThreeModeColorPickerArgs {
+                key: "text_fill",
+                current_color: cur_col,
+                panel_self: panel,
+                panel_entity: &panel_entity,
+                state: &panel.state,
+                fill_editor: text_fill_editor,
+                grad_editor: grad_stop_editor,
+                cx,
+            })
+            .into_any_element(),
+        )
+    } else if is_stroke_active {
+        Some(
+            render_three_mode_color_picker(RenderThreeModeColorPickerArgs {
+                key: "text_stroke",
+                current_color: cur_stroke,
+                panel_self: panel,
+                panel_entity: &panel_entity,
+                state: &panel.state,
+                fill_editor: text_stroke_editor,
+                grad_editor: grad_stop_editor,
+                cx,
+            })
+            .into_any_element(),
+        )
+    } else {
+        None
+    };
+
+    let s_st2 = s_typo.clone();
+    let lid_st2 = lid_t.clone();
+
+    // Option dropdowns (retained Combobox states,
+    // same pattern as font family/style above).
+    let stroke_pos_combo = if let Some(cb) = panel.combobox_states.get("text_stroke_pos") {
+        div()
+            .id("text_stroke_pos_combobox")
+            .test_support()
+            .w(px(140.))
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child("Center")
+            .into_any_element()
+    };
+    let paint_order_combo = if let Some(cb) = panel.combobox_states.get("text_paint_order") {
+        div()
+            .id("text_paint_order_combobox")
+            .test_support()
+            .w(px(140.))
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child("Fill over Stroke")
+            .into_any_element()
+    };
+
+    let p_fill_stroke = panel_entity.clone();
+    let fill_stroke_group = nested_group(
+        SharedString::from("text_group_fill_stroke"),
+        div()
+            .font_semibold()
+            .text_color(cx.theme().foreground)
+            .child("FILL & STROKE")
+            .into_any_element(),
+        fill_open,
+        move |cx| {
+            p_fill_stroke.update(cx, |this, cx| {
+                if !this.text_collapsed.remove("fill_stroke") {
+                    this.text_collapsed.insert("fill_stroke");
+                }
+                cx.notify();
+            });
+        },
+        v_flex()
+            .gap_2()
+            .child(swatches_row)
+            .children(color_dialog)
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Stroke Width"),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                                id: ("text_stroke_w_scrub").into(),
+                                prop_key: "text_stroke_w:50".to_string(),
+                                label: format!("{cur_stroke_w:.1}"),
+                                state: &panel.state,
+                                panel_entity: &panel_entity,
+                                cx,
+                                _on_minus: Box::new(move |_| {}),
+                                _on_plus: Box::new(move |_| {}),
+                            }))
+                            .child(
+                                div().id("text_stroke_2").test_support().child(
+                                    Button::new("text_stroke_btn_2")
+                                        .compact()
+                                        .selected((cur_stroke_w - 2.0).abs() < 0.1)
+                                        .child("2px")
+                                        .on_click(move |_, _, cx| {
+                                            s_st2.update(cx, |s, cx| {
+                                                let _ = s.set_layer_text_scalar(
+                                                    &lid_st2,
+                                                    "stroke_width",
+                                                    2.0,
+                                                );
+                                                cx.notify();
+                                            });
+                                        }),
+                                ),
+                            ),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Position"),
+                    )
+                    .child(stroke_pos_combo),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Paint Order"),
+                    )
+                    .child(paint_order_combo),
+            )
+            .into_any_element(),
+    );
+
+    // 4. Paragraph Group Collapsible
+    let align_combo = if let Some(cb) = panel.combobox_states.get("text_align") {
+        div()
+            .id("text_align_combobox")
+            .test_support()
+            .w(px(140.))
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child("Left")
+            .into_any_element()
+    };
+    let vert_combo = if let Some(cb) = panel.combobox_states.get("text_vert") {
+        div()
+            .id("text_vert_combobox")
+            .test_support()
+            .w(px(140.))
+            .child(Combobox::new(cb).menu_width(px(260.)))
+            .into_any_element()
+    } else {
+        div()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .child("Top")
+            .into_any_element()
+    };
+    let p_para = panel_entity.clone();
+    let para_group = nested_group(
+        SharedString::from("text_group_paragraph"),
+        div()
+            .font_semibold()
+            .text_color(cx.theme().foreground)
+            .child("PARAGRAPH")
+            .into_any_element(),
+        para_open,
+        move |cx| {
+            p_para.update(cx, |this, cx| {
+                if !this.text_collapsed.remove("paragraph") {
+                    this.text_collapsed.insert("paragraph");
+                }
+                cx.notify();
+            });
+        },
+        v_flex()
+            .gap_2()
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Horizontal Alignment"),
+                    )
+                    .child(align_combo),
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Vertical Alignment"),
+                    )
+                    .child(vert_combo),
+            )
+            .into_any_element(),
+    );
+
+    // 5. Path Group Collapsible
+    let p_path = panel_entity.clone();
+    let path_group = nested_group(
+        SharedString::from("text_group_path"),
+        div()
+            .font_semibold()
+            .text_color(cx.theme().foreground)
+            .child("PATH")
+            .into_any_element(),
+        !panel.text_collapsed.contains("path"),
+        move |cx| {
+            p_path.update(cx, |this, cx| {
+                if !this.text_collapsed.remove("path") {
+                    this.text_collapsed.insert("path");
+                }
+                cx.notify();
+            });
+        },
+        {
+            let s_tp = panel.state.clone();
+            let lid_tp = lid_t.clone();
+            let has_path = text_path.is_some();
+            let count = text_path.as_ref().map(|p| p.points.len()).unwrap_or(0);
+            h_flex()
+                .gap_1()
+                .items_center()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(if has_path {
+                            format!("Text path: {count} pts (Pen adds points)")
+                        } else {
+                            "Text path: none (select + Pen clicks to draw)".to_string()
+                        }),
+                )
+                .child(
+                    div().id("text_path_clear").test_support().child(
+                        Button::new("text_clear_path_btn")
+                            .compact()
+                            .child("Clear")
+                            .on_click(move |_, _, cx| {
+                                s_tp.update(cx, |s, cx| {
+                                    let _ = s.clear_text_path(&lid_tp);
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+                )
+                .into_any_element()
+        },
+    );
+
+    let p_src = panel_entity.clone();
+    let text_body = v_flex()
+        .id("text_properties_section")
+        .test_support()
+        .gap_3()
+        // Header: red icon + Text
+        .child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(div().w(px(10.)).h(px(10.)).rounded_xs().bg(ae::danger()))
+                .child(
+                    div()
+                        .font_bold()
+                        .text_sm()
+                        .text_color(cx.theme().foreground)
+                        .child("Text"),
+                ),
+        )
+        // Source Text
+        .child(
+            v_flex()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(property_stopwatch(
+                            &panel.state,
+                            &layer.id,
+                            "text.source",
+                            text.is_animated(),
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Source Text"),
+                        ),
+                )
+                .child(Input::new(&inputs.text).id("text_content_input").w_full()),
+        )
+        // Box Size
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .child(
+                    h_flex()
+                        .gap_1p5()
+                        .items_center()
+                        .child(property_stopwatch(
+                            &panel.state,
+                            &layer.id,
+                            "text.box_width",
+                            box_width.is_animated(),
+                            cx,
+                        ))
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Box Size"),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_box_w_scrub").into(),
+                            prop_key: "text_box_w:100".to_string(),
+                            label: format!("{:.1}", if cur_box <= 0.0 { 600.0 } else { cur_box }),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        }))
+                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs {
+                            id: ("text_box_h_scrub").into(),
+                            prop_key: "text_box_h:100".to_string(),
+                            label: format!(
+                                "{:.1}",
+                                if cur_box_h <= 0.0 { 200.0 } else { cur_box_h }
+                            ),
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                ),
+        )
+        // FONT group
+        .child(font_group)
+        // FILL & STROKE group
+        .child(fill_stroke_group)
+        // PARAGRAPH group
+        .child(para_group)
+        // PATH group
+        .child(path_group);
+
+    let text_section = prop_section(
+        "text_source",
+        format!("Typography & Text (\"{}\")", cur_text),
+        IconName::Type,
+        panel.source_expanded,
+        move |cx| {
+            p_src.update(cx, |this, cx| {
+                this.source_expanded = !this.source_expanded;
+                cx.notify();
+            });
+        },
+        cx,
+        Some(text_body.into_any_element()),
+    );
+    rows.push(text_section);
+    rows
+}
+
+struct SolidSectionArgs<'a> {
+    layer: &'a project::Layer,
+    state: &'a EditorState,
+    panel_entity: Entity<PropertiesPanel>,
+    cx: &'a App,
+    solid_color_editor: &'a Entity<InspectorColorPicker>,
+    grad_stop_editor: &'a Entity<InspectorColorPicker>,
+}
+
+fn render_solid_source_section(
+    panel: &mut PropertiesPanel,
+    args: SolidSectionArgs<'_>,
+) -> Vec<AnyElement> {
+    let SolidSectionArgs {
+        layer,
+        state: _state,
+        panel_entity,
+        cx,
+        solid_color_editor,
+        grad_stop_editor,
+    } = args;
+    let LayerSource::Solid {
+        color,
+        width,
+        height,
+        ..
+    } = &layer.source
+    else {
+        return Vec::new();
+    };
+    let mut rows: Vec<AnyElement> = Vec::new();
+    let c = color.value;
+    let w = *width;
+    let h = *height;
+    let lid_c = layer.id.clone();
+    let s_swatch = panel.state.clone();
+
+    let hex_code = format!(
+        "#{:02X}{:02X}{:02X}",
+        (c.r * 255.0) as u8,
+        (c.g * 255.0) as u8,
+        (c.b * 255.0) as u8
+    );
+
+    let presets = [
+        ("#EF4444", Color::from_hex("#EF4444").unwrap()),
+        ("#10B981", Color::from_hex("#10B981").unwrap()),
+        ("#3B82F6", Color::from_hex("#3B82F6").unwrap()),
+        ("#F59E0B", Color::from_hex("#F59E0B").unwrap()),
+        ("#8B5CF6", Color::from_hex("#8B5CF6").unwrap()),
+        ("#06B6D4", Color::from_hex("#06B6D4").unwrap()),
+        ("#FFFFFF", Color::WHITE),
+        ("#121316", Color::from_hex("#121316").unwrap()),
+    ];
+
+    let mut palette_row = h_flex().gap_1().items_center();
+    for (hex_str, col_val) in presets {
+        let s_p = s_swatch.clone();
+        let lid_p = lid_c.clone();
+        palette_row = palette_row.child(
+            div()
+                .id(SharedString::from(format!("solid_color_preset_{hex_str}")))
+                .test_support()
+                .cursor_pointer()
+                .w(px(14.))
+                .h(px(14.))
+                .rounded_sm()
+                .bg(Rgba {
+                    r: col_val.r,
+                    g: col_val.g,
+                    b: col_val.b,
+                    a: 1.0,
+                })
+                .border_1()
+                .border_color(if hex_str == hex_code {
+                    cx.theme().primary
+                } else {
+                    cx.theme().border
+                })
+                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                    s_p.update(cx, |s, cx| {
+                        let _ = s.set_layer_solid_color(&lid_p, col_val);
+                        cx.notify();
+                    });
+                }),
+        );
+    }
+
+    let solid_model_grad = panel
+        .state
+        .read(cx)
+        .layer_fill_gradient(&lid_c, "solid_color");
+    let solid_mode = panel
+        .color_picker_mode
+        .get("solid_color")
+        .map(|s| s.as_str())
+        .unwrap_or(if solid_model_grad.is_some() {
+            "gradient"
+        } else if c.a <= 0.0 {
+            "none"
+        } else {
+            "color"
+        });
+    let is_solid_active = panel.active_color_picker.as_deref() == Some("solid_color");
+    let p_solid_picker = panel_entity.clone();
+    let p_src = panel_entity.clone();
+
+    let solid_dialog: Option<AnyElement> = if is_solid_active {
+        Some(
+            render_three_mode_color_picker(RenderThreeModeColorPickerArgs {
+                key: "solid_color",
+                current_color: c,
+                panel_self: panel,
+                panel_entity: &panel_entity,
+                state: &panel.state,
+                fill_editor: solid_color_editor,
+                grad_editor: grad_stop_editor,
+                cx,
+            })
+            .into_any_element(),
+        )
+    } else {
+        None
+    };
+
+    let solid_body = v_flex()
+        .id("solid_properties_section")
+        .test_support()
+        .gap_2()
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(property_stopwatch(
+                            &panel.state,
+                            &layer.id,
+                            "solid.color",
+                            color.is_animated(),
+                            cx,
+                        ))
+                        .child(div().text_color(ae::dim()).child("Color:"))
+                        .child({
+                            let solid_ed = solid_color_editor.clone();
+                            render_color_swatch(
+                                "solid_color_swatch",
+                                c,
+                                solid_mode,
+                                solid_model_grad.clone(),
+                                is_solid_active,
+                                cx,
+                                move |_event, window, cx| {
+                                    let opening =
+                                        p_solid_picker.read(cx).active_color_picker.as_deref()
+                                            != Some("solid_color");
+                                    p_solid_picker.update(cx, |this, cx| {
+                                        this.active_color_picker = if opening {
+                                            Some("solid_color".to_string())
+                                        } else {
+                                            None
+                                        };
+                                        cx.notify();
+                                    });
+                                    if opening {
+                                        solid_ed.update(cx, |ed, cx| {
+                                            ed.snapshot_orig(c);
+                                            cx.notify();
+                                        });
+                                        InspectorColorPicker::sync_inputs(
+                                            &solid_ed, None, window, cx,
+                                        );
+                                    }
+                                },
+                            )
+                        })
+                        .child(
+                            div()
+                                .id("solid_color_hex")
+                                .test_support()
+                                .font_semibold()
+                                .text_color(ae::text())
+                                .child(hex_code),
+                        ),
+                ),
+        )
+        .children(solid_dialog)
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .child(div().text_color(ae::dim()).child("Native Size:"))
+                .child(
+                    div()
+                        .font_medium()
+                        .text_color(ae::text())
+                        .child(format!("{w} × {h} px")),
+                ),
+        )
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .child(div().text_color(ae::dim()).child("Presets:"))
+                .child(palette_row),
+        )
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .text_xs()
+                .child(div().text_color(ae::dim()).child("Dimensions:"))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(scrub_field(ScrubFieldArgs {
+                            id: ("solid_dim_w").into(),
+                            prop_key: "solid_w".to_string(),
+                            label: format!("{w} px"),
+                            _minus_id: None,
+                            _plus_id: None,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        }))
+                        .child(scrub_field(ScrubFieldArgs {
+                            id: ("solid_dim_h").into(),
+                            prop_key: "solid_h".to_string(),
+                            label: format!("{h} px"),
+                            _minus_id: None,
+                            _plus_id: None,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                ),
+        );
+
+    rows.push(prop_section(
+        "solid_source",
+        format!("Solid Source ({}x{})", w, h),
+        IconName::Square,
+        panel.source_expanded,
+        move |cx| {
+            p_src.update(cx, |this, cx| {
+                this.source_expanded = !this.source_expanded;
+                cx.notify();
+            });
+        },
+        cx,
+        Some(solid_body.into_any_element()),
+    ));
+    rows
 }
 
 impl Render for PropertiesPanel {
@@ -8957,817 +10171,33 @@ impl Render for PropertiesPanel {
 
                         // --- Source-Specific Properties Section ---
                         match &layer.source {
-                            LayerSource::Solid { color, width, height, .. } => {
-                                let c = color.value;
-                                let w = *width;
-                                let h = *height;
-                                let lid_c = layer.id.clone();
-                                let s_swatch = self.state.clone();
-
-                                let hex_code = format!("#{:02X}{:02X}{:02X}", (c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8);
-
-                                let presets = [
-                                    ("#EF4444", Color::from_hex("#EF4444").unwrap()),
-                                    ("#10B981", Color::from_hex("#10B981").unwrap()),
-                                    ("#3B82F6", Color::from_hex("#3B82F6").unwrap()),
-                                    ("#F59E0B", Color::from_hex("#F59E0B").unwrap()),
-                                    ("#8B5CF6", Color::from_hex("#8B5CF6").unwrap()),
-                                    ("#06B6D4", Color::from_hex("#06B6D4").unwrap()),
-                                    ("#FFFFFF", Color::WHITE),
-                                    ("#121316", Color::from_hex("#121316").unwrap()),
-                                ];
-
-                                let mut palette_row = h_flex().gap_1().items_center();
-                                for (hex_str, col_val) in presets {
-                                    let s_p = s_swatch.clone();
-                                    let lid_p = lid_c.clone();
-                                    palette_row = palette_row.child(
-                                        div()
-                                            .id(SharedString::from(format!("solid_color_preset_{hex_str}")))
-                                            .test_support()
-                                            .cursor_pointer()
-                                            .w(px(14.))
-                                            .h(px(14.))
-                                            .rounded_sm()
-                                            .bg(Rgba { r: col_val.r, g: col_val.g, b: col_val.b, a: 1.0 })
-                                            .border_1()
-                                            .border_color(if hex_str == hex_code { cx.theme().primary } else { cx.theme().border })
-                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                s_p.update(cx, |s, cx| {
-                                                    let _ = s.set_layer_solid_color(&lid_p, col_val);
-                                                    cx.notify();
-                                                });
-                                            })
-                                    );
-                                }
-
-                                let solid_model_grad = self.state.read(cx).layer_fill_gradient(&lid_c, "solid_color");
-                                let solid_mode = self.color_picker_mode.get("solid_color").map(|s| s.as_str()).unwrap_or(if solid_model_grad.is_some() { "gradient" } else if c.a <= 0.0 { "none" } else { "color" });
-                                let is_solid_active = self.active_color_picker.as_deref() == Some("solid_color");
-                                let p_solid_picker = panel_entity.clone();
-                                let p_src = panel_entity.clone();
-
-                                let solid_dialog: Option<AnyElement> = if is_solid_active {
-                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "solid_color", current_color: c, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &solid_color_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
-                                } else {
-                                    None
-                                };
-
-                                let solid_body = v_flex()
-                                    .id("solid_properties_section")
-                                    .test_support()
-                                    .gap_2()
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .border_b_1()
-                                            .border_color(cx.theme().border)
-                                            .child(
-                                                h_flex()
-                                                    .gap_2()
-                                                    .items_center()
-                                                    .child(property_stopwatch(&self.state, &layer.id, "solid.color", color.is_animated(), cx))
-                                                    .child(div().text_color(ae::dim()).child("Color:"))
-                                                    .child({
-                                                        let solid_ed = solid_color_editor.clone();
-                                                        render_color_swatch(
-                                                            "solid_color_swatch",
-                                                            c,
-                                                            solid_mode,
-                                                            solid_model_grad.clone(),
-                                                            is_solid_active,
-                                                            cx,
-                                                            move |_event, window, cx| {
-                                                                let opening = p_solid_picker.read(cx).active_color_picker.as_deref() != Some("solid_color");
-                                                                p_solid_picker.update(cx, |this, cx| {
-                                                                    this.active_color_picker = if opening {
-                                                                        Some("solid_color".to_string())
-                                                                    } else {
-                                                                        None
-                                                                    };
-                                                                    cx.notify();
-                                                                });
-                                                                if opening {
-                                                                    solid_ed.update(cx, |ed, cx| {
-                                                                        ed.snapshot_orig(c);
-                                                                        cx.notify();
-                                                                    });
-                                                                    InspectorColorPicker::sync_inputs(&solid_ed, None, window, cx);
-                                                                }
-                                                            },
-                                                        )
-                                                    })
-                                                    .child(
-                                                        div()
-                                                            .id("solid_color_hex")
-                                                            .test_support()
-                                                            .font_semibold()
-                                                            .text_color(ae::text())
-                                                            .child(hex_code),
-                                                    )
-                                            )
-                                    )
-                                    .children(solid_dialog)
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(div().text_color(ae::dim()).child("Native Size:"))
-                                            .child(
-                                                div()
-                                                    .font_medium()
-                                                    .text_color(ae::text())
-                                                    .child(format!("{w} × {h} px")),
-                                            ),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(div().text_color(ae::dim()).child("Presets:"))
-                                            .child(palette_row),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .child(div().text_color(ae::dim()).child("Dimensions:"))
-                                            .child(
-                                                h_flex()
-                                                    .gap_1()
-                                                    .items_center()
-                                                    .child(scrub_field(ScrubFieldArgs { id: ("solid_dim_w").into(), prop_key: "solid_w".to_string(), label: format!("{w} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                    .child(scrub_field(ScrubFieldArgs { id: ("solid_dim_h").into(), prop_key: "solid_h".to_string(), label: format!("{h} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            ),
-                                    );
-
-                                props_items.push(prop_section(
-                                    "solid_source",
-                                    format!("Solid Source ({}x{})", w, h),
-                                    IconName::Square,
-                                    self.source_expanded,
-                                    move |cx| {
-                                        p_src.update(cx, |this, cx| {
-                                            this.source_expanded = !this.source_expanded;
-                                            cx.notify();
-                                        });
+                            LayerSource::Solid { .. } => {
+                                props_items.extend(render_solid_source_section(
+                                    self,
+                                    SolidSectionArgs {
+                                        layer,
+                                        state,
+                                        panel_entity: panel_entity.clone(),
+                                        cx,
+                                        solid_color_editor: &solid_color_editor,
+                                        grad_stop_editor: &grad_stop_editor,
                                     },
-                                    cx,
-                                    Some(solid_body.into_any_element()),
                                 ));
                             }
-                            LayerSource::Text {
-                                text,
-                                font_family,
-                                font_size,
-                                fill_color,
-                                weight,
-                                italic,
-                                tracking,
-                                leading,
-                                align: _align,
-                                all_caps,
-                                stroke_width,
-                                stroke_color,
-                                baseline_shift,
-                                box_width,
-                                box_height,
-                                underline,
-                                small_caps,
-                                superscript,
-                                subscript,
-                                stroke_position: _stroke_position,
-                                paint_order: _paint_order,
-                                vertical_align: _vertical_align,
-                                text_path,
-                                ..
-                            } => {
-                                let lid_t = layer.id.clone();
-                                let s_fs = self.state.clone();
-                                let _s_col = self.state.clone();
-                                let s_typo = self.state.clone();
-
-                                let cur_text = text.value.clone();
-                                let cur_fs = font_size.value;
-                                let _cur_fam = font_family.clone();
-                                let cur_col = fill_color.value;
-                                let cur_weight = *weight;
-                                let cur_italic = *italic;
-                                let cur_tracking = tracking.value;
-                                let cur_leading = leading.value;
-                                let cur_caps = *all_caps;
-                                let cur_stroke_w = stroke_width.value;
-                                let cur_stroke = stroke_color.value;
-                                let _cur_baseline = baseline_shift.value;
-                                let cur_box = box_width.value;
-                                let cur_box_h = box_height.value;
-                                let cur_underline = *underline;
-                                let cur_small_caps = *small_caps;
-                                let cur_superscript = *superscript;
-                                let cur_subscript = *subscript;
-
-                                let inputs = text_inputs.read(cx);
-
-                                // 2. Font Group Collapsible
-                                let (font_open, fill_open, para_open) = (
-                                    !self.text_collapsed.contains("font") && !self.text_collapsed.contains("character"),
-                                    !self.text_collapsed.contains("fill_stroke") && !self.text_collapsed.contains("stroke"),
-                                    !self.text_collapsed.contains("paragraph"),
-                                );
-
-                                // Comboboxes for Font Family and Font Style
-                                let font_family_cb = if let Some(cb) = self.combobox_states.get("text_font_family") {
-                                    div().id("text_font_combobox").test_support().w_full().child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    Input::new(&inputs.font_family).id("text_font_input").w_full().into_any_element()
-                                };
-
-                                let font_style_cb = if let Some(cb) = self.combobox_states.get("text_font_style") {
-                                    div().id("text_style_combobox").test_support().w_full().child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    div().text_xs().text_color(cx.theme().muted_foreground).child("Regular").into_any_element()
-                                };
-
-                                // Style Row: 7 buttons (B, I, U, AB, AA, x², x₂)
-                                let s_b = s_typo.clone();
-                                let lid_b = lid_t.clone();
-                                let s_it = s_typo.clone();
-                                let lid_it = lid_t.clone();
-                                let s_u = s_typo.clone();
-                                let lid_u = lid_t.clone();
-                                let s_sc = s_typo.clone();
-                                let lid_sc = lid_t.clone();
-                                let s_cp = s_typo.clone();
-                                let lid_cp = lid_t.clone();
-                                let s_sup = s_typo.clone();
-                                let lid_sup = lid_t.clone();
-                                let s_sub = s_typo.clone();
-                                let lid_sub = lid_t.clone();
-
-                                let style_row = h_flex()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(
-                                        div()
-                                            .id("text_weight_700")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_weight_btn_700")
-                                                    .compact()
-                                                    .selected(cur_weight >= 700)
-                                                    .child("B")
-                                                    .on_click(move |_, _, cx| {
-                                                        let new_w = if cur_weight >= 700 { 400 } else { 700 };
-                                                        s_b.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_font_weight(&lid_b, new_w);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_italic_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_italic_btn")
-                                                    .compact()
-                                                    .selected(cur_italic)
-                                                    .child("I")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_it.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_italic(&lid_it, !cur_italic);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_underline_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_underline_btn")
-                                                    .compact()
-                                                    .selected(cur_underline)
-                                                    .child("U")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_u.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_underline(&lid_u, !cur_underline);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_small_caps_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_small_caps_btn")
-                                                    .compact()
-                                                    .selected(cur_small_caps)
-                                                    .child("AB")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_sc.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_small_caps(&lid_sc, !cur_small_caps);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_caps_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_caps_btn")
-                                                    .compact()
-                                                    .selected(cur_caps)
-                                                    .child("AA")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_cp.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_caps(&lid_cp, !cur_caps);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_superscript_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_superscript_btn")
-                                                    .compact()
-                                                    .selected(cur_superscript)
-                                                    .child("x²")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_sup.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_superscript(&lid_sup, !cur_superscript);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("text_subscript_toggle")
-                                            .test_support()
-                                            .child(
-                                                Button::new("text_subscript_btn")
-                                                    .compact()
-                                                    .selected(cur_subscript)
-                                                    .child("x₂")
-                                                    .on_click(move |_, _, cx| {
-                                                        s_sub.update(cx, |s, cx| {
-                                                            let _ = s.set_layer_subscript(&lid_sub, !cur_subscript);
-                                                            cx.notify();
-                                                        });
-                                                    }),
-                                            ),
-                                    );
-
-                                // 2x2 Numeric Parameter Grid:
-                                // Row 1: T (Size) | ↕ (Leading)
-                                // Row 2: ↔ (Tracking) | ≡ (Box Width %)
-                                let s_fs48 = s_fs.clone();
-                                let lid_fs48 = lid_t.clone();
-                                let numeric_grid = v_flex()
-                                    .gap_1p5()
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .justify_between()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(div().font_bold().text_xs().text_color(cx.theme().muted_foreground).child("T"))
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_font_size_scrub").into(), prop_key: "font_size".to_string(), label: format!("{cur_fs:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                    .child(
-                                                        div()
-                                                            .id("text_font_size_48")
-                                                            .test_support()
-                                                            .child(
-                                                                Button::new("text_fs_btn_48")
-                                                                    .compact()
-                                                                    .selected((cur_fs - 48.0).abs() < 1.0)
-                                                                    .child("48")
-                                                                    .on_click(move |_, _, cx| {
-                                                                        s_fs48.update(cx, |s, cx| {
-                                                                            let _ = s.set_layer_font_size(&lid_fs48, 48.0);
-                                                                            cx.notify();
-                                                                        });
-                                                                    }),
-                                                            ),
-                                                    ),
-                                            )
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child("↕"))
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_leading_scrub").into(), prop_key: "text_leading:50".to_string(), label: format!("{:.1}", if cur_leading <= 0.0 { 1.2 } else { cur_leading / cur_fs.max(1.0) }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            ),
-                                    )
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .justify_between()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child("↔"))
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_tracking_scrub").into(), prop_key: "text_tracking:50".to_string(), label: format!("{cur_tracking:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            )
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child("≡"))
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_w_scrub_grid").into(), prop_key: "text_box_w:100".to_string(), label: format!("{:.1}%", if cur_box <= 0.0 { 100.0 } else { cur_box / 6.0 }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            ),
-                                    );
-
-                                let p_font = panel_entity.clone();
-                                let font_group = nested_group(
-                                    SharedString::from("text_group_character"),
-                                    div().font_semibold().text_color(cx.theme().foreground).child("FONT").into_any_element(),
-                                    font_open,
-                                    move |cx| {
-                                        p_font.update(cx, |this, cx| {
-                                            let is_collapsed = this.text_collapsed.contains("font") || this.text_collapsed.contains("character");
-                                            if is_collapsed {
-                                                this.text_collapsed.remove("font");
-                                                this.text_collapsed.remove("character");
-                                            } else {
-                                                this.text_collapsed.insert("font");
-                                                this.text_collapsed.insert("character");
-                                            }
-                                            cx.notify();
-                                        });
+                            LayerSource::Text { .. } => {
+                                props_items.extend(render_text_source_section(
+                                    self,
+                                    TextSectionArgs {
+                                        layer,
+                                        state,
+                                        panel_entity: panel_entity.clone(),
+                                        cx,
+                                        text_inputs: &text_inputs,
+                                        text_fill_editor: &text_fill_editor,
+                                        text_stroke_editor: &text_stroke_editor,
+                                        grad_stop_editor: &grad_stop_editor,
                                     },
-                                    v_flex()
-                                        .gap_2()
-                                        .child(font_family_cb)
-                                        .child(font_style_cb)
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Weight"))
-                                                .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_font_weight_scrub").into(), prop_key: "font_weight".to_string(), label: format!("{:.1}", cur_weight as f32), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                        )
-                                        .child(style_row)
-                                        .child(numeric_grid)
-                                        .into_any_element(),
-                                );
-
-                                // 3. Fill & Stroke Group Collapsible
-                                let fill_model_grad = self.state.read(cx).layer_fill_gradient(&lid_t, "text_fill");
-                                let fill_mode = self.color_picker_mode.get("text_fill").map(|s| s.as_str()).unwrap_or(if fill_model_grad.is_some() { "gradient" } else if cur_col.a <= 0.0 { "none" } else { "color" });
-                                let is_fill_active = self.active_color_picker.as_deref() == Some("text_fill");
-
-                                let stroke_model_grad = self.state.read(cx).layer_fill_gradient(&lid_t, "text_stroke");
-                                let stroke_mode = self.color_picker_mode.get("text_stroke").map(|s| s.as_str()).unwrap_or(if stroke_model_grad.is_some() { "gradient" } else if cur_stroke_w <= 0.0 || cur_stroke.a <= 0.0 { "none" } else { "color" });
-                                let is_stroke_active = self.active_color_picker.as_deref() == Some("text_stroke");
-
-                                let p_swatch_fill = panel_entity.clone();
-                                let p_swatch_stroke = panel_entity.clone();
-
-                                let swatches_row = h_flex()
-                                    .gap_3()
-                                    .items_center()
-                                    .border_b_1()
-                                    .border_color(cx.theme().border)
-                                    .child(property_stopwatch(&self.state, &layer.id, "text.fill_color", fill_color.is_animated(), cx))
-                                    .child(property_stopwatch(&self.state, &layer.id, "text.stroke_color", stroke_color.is_animated(), cx))
-                                    .child({
-                                        let fill_ed = text_fill_editor.clone();
-                                        render_color_swatch(
-                                            "text_fill_swatch",
-                                            cur_col,
-                                            fill_mode,
-                                            fill_model_grad.clone(),
-                                            is_fill_active,
-                                            cx,
-                                            move |_event, window, cx| {
-                                                let opening = p_swatch_fill.read(cx).active_color_picker.as_deref() != Some("text_fill");
-                                                p_swatch_fill.update(cx, |this, cx| {
-                                                    this.active_color_picker = if opening {
-                                                        Some("text_fill".to_string())
-                                                    } else {
-                                                        None
-                                                    };
-                                                    cx.notify();
-                                                });
-                                                if opening {
-                                                    fill_ed.update(cx, |ed, cx| {
-                                                        ed.snapshot_orig(cur_col);
-                                                        cx.notify();
-                                                    });
-                                                    InspectorColorPicker::sync_inputs(&fill_ed, None, window, cx);
-                                                }
-                                            },
-                                        )
-                                    })
-                                    .child({
-                                        let stroke_ed = text_stroke_editor.clone();
-                                        render_color_swatch(
-                                            "text_stroke_swatch",
-                                            cur_stroke,
-                                            stroke_mode,
-                                            stroke_model_grad.clone(),
-                                            is_stroke_active,
-                                            cx,
-                                            move |_event, window, cx| {
-                                                let opening = p_swatch_stroke.read(cx).active_color_picker.as_deref() != Some("text_stroke");
-                                                p_swatch_stroke.update(cx, |this, cx| {
-                                                    this.active_color_picker = if opening {
-                                                        Some("text_stroke".to_string())
-                                                    } else {
-                                                        None
-                                                    };
-                                                    cx.notify();
-                                                });
-                                                if opening {
-                                                    stroke_ed.update(cx, |ed, cx| {
-                                                        ed.snapshot_orig(cur_stroke);
-                                                        cx.notify();
-                                                    });
-                                                    InspectorColorPicker::sync_inputs(&stroke_ed, None, window, cx);
-                                                }
-                                            },
-                                        )
-                                    });
-
-                                let color_dialog: Option<AnyElement> = if is_fill_active {
-                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "text_fill", current_color: cur_col, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &text_fill_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
-                                } else if is_stroke_active {
-                                    Some(render_three_mode_color_picker(RenderThreeModeColorPickerArgs { key: "text_stroke", current_color: cur_stroke, panel_self: self, panel_entity: &panel_entity, state: &self.state, fill_editor: &text_stroke_editor, grad_editor: &grad_stop_editor, cx }).into_any_element())
-                                } else {
-                                    None
-                                };
-
-                                let s_st2 = s_typo.clone();
-                                let lid_st2 = lid_t.clone();
-
-                                // Option dropdowns (retained Combobox states,
-                                // same pattern as font family/style above).
-                                let stroke_pos_combo = if let Some(cb) = self.combobox_states.get("text_stroke_pos") {
-                                    div().id("text_stroke_pos_combobox").test_support().w(px(140.)).child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    div().text_xs().text_color(cx.theme().muted_foreground).child("Center").into_any_element()
-                                };
-                                let paint_order_combo = if let Some(cb) = self.combobox_states.get("text_paint_order") {
-                                    div().id("text_paint_order_combobox").test_support().w(px(140.)).child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    div().text_xs().text_color(cx.theme().muted_foreground).child("Fill over Stroke").into_any_element()
-                                };
-
-                                let p_fill_stroke = panel_entity.clone();
-                                let fill_stroke_group = nested_group(
-                                    SharedString::from("text_group_fill_stroke"),
-                                    div().font_semibold().text_color(cx.theme().foreground).child("FILL & STROKE").into_any_element(),
-                                    fill_open,
-                                    move |cx| {
-                                        p_fill_stroke.update(cx, |this, cx| {
-                                            if !this.text_collapsed.remove("fill_stroke") {
-                                                this.text_collapsed.insert("fill_stroke");
-                                            }
-                                            cx.notify();
-                                        });
-                                    },
-                                    v_flex()
-                                        .gap_2()
-                                        .child(swatches_row)
-                                        .children(color_dialog)
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Stroke Width"))
-                                                .child(
-                                                    h_flex()
-                                                        .gap_2()
-                                                        .items_center()
-                                                        .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_stroke_w_scrub").into(), prop_key: "text_stroke_w:50".to_string(), label: format!("{cur_stroke_w:.1}"), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                        .child(
-                                                            div()
-                                                                .id("text_stroke_2")
-                                                                .test_support()
-                                                                .child(
-                                                                    Button::new("text_stroke_btn_2")
-                                                                        .compact()
-                                                                        .selected((cur_stroke_w - 2.0).abs() < 0.1)
-                                                                        .child("2px")
-                                                                        .on_click(move |_, _, cx| {
-                                                                            s_st2.update(cx, |s, cx| {
-                                                                                let _ = s.set_layer_text_scalar(&lid_st2, "stroke_width", 2.0);
-                                                                                cx.notify();
-                                                                            });
-                                                                        }),
-                                                                ),
-                                                        ),
-                                                ),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Position"))
-                                                .child(stroke_pos_combo),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Paint Order"))
-                                                .child(paint_order_combo),
-                                        )
-                                        .into_any_element(),
-                                );
-
-                                // 4. Paragraph Group Collapsible
-                                let align_combo = if let Some(cb) = self.combobox_states.get("text_align") {
-                                    div().id("text_align_combobox").test_support().w(px(140.)).child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    div().text_xs().text_color(cx.theme().muted_foreground).child("Left").into_any_element()
-                                };
-                                let vert_combo = if let Some(cb) = self.combobox_states.get("text_vert") {
-                                    div().id("text_vert_combobox").test_support().w(px(140.)).child(Combobox::new(cb).menu_width(px(260.))).into_any_element()
-                                } else {
-                                    div().text_xs().text_color(cx.theme().muted_foreground).child("Top").into_any_element()
-                                };
-                                let p_para = panel_entity.clone();
-                                let para_group = nested_group(
-                                    SharedString::from("text_group_paragraph"),
-                                    div().font_semibold().text_color(cx.theme().foreground).child("PARAGRAPH").into_any_element(),
-                                    para_open,
-                                    move |cx| {
-                                        p_para.update(cx, |this, cx| {
-                                            if !this.text_collapsed.remove("paragraph") {
-                                                this.text_collapsed.insert("paragraph");
-                                            }
-                                            cx.notify();
-                                        });
-                                    },
-                                    v_flex()
-                                        .gap_2()
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Horizontal Alignment"))
-                                                .child(align_combo),
-                                        )
-                                        .child(
-                                            h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .text_xs()
-                                                .child(div().text_color(cx.theme().muted_foreground).child("Vertical Alignment"))
-                                                .child(vert_combo),
-                                        )
-                                        .into_any_element(),
-                                );
-
-                                // 5. Path Group Collapsible
-                                let p_path = panel_entity.clone();
-                                let path_group = nested_group(
-                                    SharedString::from("text_group_path"),
-                                    div().font_semibold().text_color(cx.theme().foreground).child("PATH").into_any_element(),
-                                    !self.text_collapsed.contains("path"),
-                                    move |cx| {
-                                        p_path.update(cx, |this, cx| {
-                                            if !this.text_collapsed.remove("path") {
-                                                this.text_collapsed.insert("path");
-                                            }
-                                            cx.notify();
-                                        });
-                                    },
-                                    {
-                                        let s_tp = self.state.clone();
-                                        let lid_tp = lid_t.clone();
-                                        let has_path = text_path.is_some();
-                                        let count = text_path.as_ref().map(|p| p.points.len()).unwrap_or(0);
-                                        h_flex()
-                                            .gap_1()
-                                            .items_center()
-                                            .child(div().text_xs().text_color(cx.theme().muted_foreground).child(
-                                                if has_path {
-                                                    format!("Text path: {count} pts (Pen adds points)")
-                                                } else {
-                                                    "Text path: none (select + Pen clicks to draw)".to_string()
-                                                },
-                                            ))
-                                            .child(
-                                                div()
-                                                    .id("text_path_clear")
-                                                    .test_support()
-                                                    .child(
-                                                        Button::new("text_clear_path_btn")
-                                                            .compact()
-                                                            .child("Clear")
-                                                            .on_click(move |_, _, cx| {
-                                                                s_tp.update(cx, |s, cx| {
-                                                                    let _ = s.clear_text_path(&lid_tp);
-                                                                    cx.notify();
-                                                                });
-                                                            }),
-                                                    ),
-                                            )
-                                            .into_any_element()
-                                    },
-                                );
-
-                                let p_src = panel_entity.clone();
-                                let text_body = v_flex()
-                                    .id("text_properties_section")
-                                    .test_support()
-                                    .gap_3()
-                                    // Header: red icon + Text
-                                    .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .items_center()
-                                            .child(div().w(px(10.)).h(px(10.)).rounded_xs().bg(ae::danger()))
-                                            .child(div().font_bold().text_sm().text_color(cx.theme().foreground).child("Text")),
-                                    )
-                                    // Source Text
-                                    .child(
-                                        v_flex()
-                                            .gap_1()
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(property_stopwatch(&self.state, &layer.id, "text.source", text.is_animated(), cx))
-                                                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child("Source Text")),
-                                            )
-                                            .child(Input::new(&inputs.text).id("text_content_input").w_full())
-                                    )
-                                    // Box Size
-                                    .child(
-                                        h_flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .text_xs()
-                                            .border_b_1()
-                                            .border_color(cx.theme().border)
-                                            .child(
-                                                h_flex()
-                                                    .gap_1p5()
-                                                    .items_center()
-                                                    .child(property_stopwatch(&self.state, &layer.id, "text.box_width", box_width.is_animated(), cx))
-                                                    .child(div().text_color(cx.theme().muted_foreground).child("Box Size")),
-                                            )
-                                            .child(
-                                                h_flex()
-                                                    .gap_2()
-                                                    .items_center()
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_w_scrub").into(), prop_key: "text_box_w:100".to_string(), label: format!("{:.1}", if cur_box <= 0.0 { 600.0 } else { cur_box }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                    .child(ae_blue_scrub_field(AeBlueScrubFieldArgs { id: ("text_box_h_scrub").into(), prop_key: "text_box_h:100".to_string(), label: format!("{:.1}", if cur_box_h <= 0.0 { 200.0 } else { cur_box_h }), state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            ),
-                                    )
-                                    // FONT group
-                                    .child(font_group)
-                                    // FILL & STROKE group
-                                    .child(fill_stroke_group)
-                                    // PARAGRAPH group
-                                    .child(para_group)
-                                    // PATH group
-                                    .child(path_group);
-
-                                let text_section = prop_section(
-                                    "text_source",
-                                    format!("Typography & Text (\"{}\")", cur_text),
-                                    IconName::Type,
-                                    self.source_expanded,
-                                    move |cx| {
-                                        p_src.update(cx, |this, cx| {
-                                            this.source_expanded = !this.source_expanded;
-                                            cx.notify();
-                                        });
-                                    },
-                                    cx,
-                                    Some(text_body.into_any_element()),
-                                );
-                                props_items.push(text_section);
+                                ));
                             }
                             LayerSource::Shape { shape_type } => {
                                 match shape_type {
