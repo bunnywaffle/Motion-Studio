@@ -92,7 +92,7 @@ impl AffineTransform3D {
     }
 
     /// Layer transform at a timecode: T(position) * R(euler) * S(scale)
-    /// * T(-anchor), with Z components included (today's 2D evaluator
+    /// times T(-anchor), with Z components included (today's 2D evaluator
     /// uses only the XY/Z-rotation part of this).
     pub fn from_layer_transform(transform: &Transform, time: &TimeCode) -> Self {
         let (anchor, position, scale, euler) = transform.evaluate_at_3d(time);
@@ -139,6 +139,7 @@ impl AffineTransform3D {
     }
 
     /// General 4x4 inverse (adjugate); None when singular.
+    #[allow(clippy::needless_range_loop)] // index math is the algorithm
     pub fn inverse(&self) -> Option<Self> {
         let m = &self.columns;
         // Rows for readability: r[row][col] = m[col][row].
@@ -195,6 +196,7 @@ impl Default for AffineTransform3D {
 impl std::ops::Mul for AffineTransform3D {
     type Output = Self;
     /// self * rhs: apply rhs first, then self.
+    #[allow(clippy::needless_range_loop)] // index math is the algorithm
     fn mul(self, rhs: Self) -> Self {
         let mut out = [[0.0f32; 4]; 4];
         for col in 0..4 {

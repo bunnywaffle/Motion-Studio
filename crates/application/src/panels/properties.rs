@@ -8683,7 +8683,7 @@ fn render_shape_source_section(
 ) -> Vec<AnyElement> {
     let ShapeSectionArgs {
         layer,
-        state,
+        state: _state,
         panel_entity,
         cx,
         shape_fill_editor,
@@ -8797,9 +8797,9 @@ fn render_shape_source_section(
                     swatch_id: "shape_fill_swatch",
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     fill_editor: shape_fill_editor.clone(),
-                    grad_editor: &grad_stop_editor,
+                    grad_editor: grad_stop_editor,
                     cx,
                 }))
                 .child(
@@ -8828,7 +8828,7 @@ fn render_shape_source_section(
                 .children(shape_stroke_rows(
                     stroke,
                     stroke_width,
-                    &shape_stroke_editor,
+                    shape_stroke_editor,
                     &panel.state,
                     &layer.id,
                     &panel_entity,
@@ -8878,7 +8878,7 @@ fn render_shape_source_section(
                 rows.push(shape_profile_section(ShapeProfileSectionArgs {
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     layer,
                     profile: width_profile,
                     expanded: panel.profile_section_expanded,
@@ -8992,15 +8992,15 @@ fn render_shape_source_section(
                     swatch_id: "ellipse_fill_swatch",
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     fill_editor: shape_fill_editor.clone(),
-                    grad_editor: &grad_stop_editor,
+                    grad_editor: grad_stop_editor,
                     cx,
                 }))
                 .children(shape_stroke_rows(
                     stroke,
                     stroke_width,
-                    &shape_stroke_editor,
+                    shape_stroke_editor,
                     &panel.state,
                     &layer.id,
                     &panel_entity,
@@ -9050,7 +9050,7 @@ fn render_shape_source_section(
                 rows.push(shape_profile_section(ShapeProfileSectionArgs {
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     layer,
                     profile: width_profile,
                     expanded: panel.profile_section_expanded,
@@ -9101,15 +9101,15 @@ fn render_shape_source_section(
                     swatch_id: "path_fill_swatch",
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     fill_editor: shape_fill_editor.clone(),
-                    grad_editor: &grad_stop_editor,
+                    grad_editor: grad_stop_editor,
                     cx,
                 }));
             let path_body = path_body.children(shape_stroke_rows(
                 stroke,
                 stroke_width,
-                &shape_stroke_editor,
+                shape_stroke_editor,
                 &panel.state,
                 &layer.id,
                 &panel_entity,
@@ -9161,7 +9161,7 @@ fn render_shape_source_section(
                 rows.push(shape_profile_section(ShapeProfileSectionArgs {
                     state: &panel.state,
                     panel_entity: &panel_entity,
-                    panel: panel,
+                    panel,
                     layer,
                     profile: width_profile,
                     expanded: panel.profile_section_expanded,
