@@ -8667,6 +8667,518 @@ fn render_solid_source_section(
     rows
 }
 
+struct ShapeSectionArgs<'a> {
+    layer: &'a project::Layer,
+    state: &'a EditorState,
+    panel_entity: Entity<PropertiesPanel>,
+    cx: &'a App,
+    shape_fill_editor: &'a Entity<InspectorColorPicker>,
+    shape_stroke_editor: &'a Entity<InspectorColorPicker>,
+    grad_stop_editor: &'a Entity<InspectorColorPicker>,
+}
+
+fn render_shape_source_section(
+    panel: &mut PropertiesPanel,
+    args: ShapeSectionArgs<'_>,
+) -> Vec<AnyElement> {
+    let ShapeSectionArgs {
+        layer,
+        state,
+        panel_entity,
+        cx,
+        shape_fill_editor,
+        shape_stroke_editor,
+        grad_stop_editor,
+    } = args;
+    let LayerSource::Shape { shape_type } = &layer.source else {
+        return Vec::new();
+    };
+    let mut rows: Vec<AnyElement> = Vec::new();
+    match shape_type {
+        ShapeType::Rectangle {
+            width,
+            height,
+            corner_radius,
+            fill,
+            stroke,
+            stroke_width,
+            size_linked,
+            stroke_position,
+            line_cap,
+            line_join,
+            dash,
+            dash_gap,
+            dash_offset,
+            width_profile,
+            ..
+        } => {
+            let w = width.value;
+            let h = height.value;
+            let cr = corner_radius.value;
+            let linked = *size_linked;
+            let s_link = panel.state.clone();
+
+            let rect_body = v_flex()
+                .id("shape_properties_section")
+                .test_support()
+                .gap_2()
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .id("rect_size_link")
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .p_0p5()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(cx.theme().muted))
+                                        .text_color(if linked {
+                                            cx.theme().primary
+                                        } else {
+                                            cx.theme().muted_foreground
+                                        })
+                                        .child(icon_box(IconName::Link))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                s_link.update(cx, |s, cx| {
+                                                    if let Some(lid) = s.selected_layer_id.clone() {
+                                                        let _ = s.set_layer_shape_size_linked(
+                                                            &lid, !linked,
+                                                        );
+                                                        cx.notify();
+                                                    }
+                                                });
+                                            },
+                                        ),
+                                )
+                                .child(div().text_color(cx.theme().muted_foreground).child("Size")),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(scrub_field(ScrubFieldArgs {
+                                    id: ("rect_w_field").into(),
+                                    prop_key: "rect_w".to_string(),
+                                    label: format!("{w:.1}"),
+                                    _minus_id: None,
+                                    _plus_id: None,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                    _on_minus: Box::new(move |_| {}),
+                                    _on_plus: Box::new(move |_| {}),
+                                }))
+                                .child(scrub_field(ScrubFieldArgs {
+                                    id: ("rect_h_field").into(),
+                                    prop_key: "rect_h".to_string(),
+                                    label: format!("{h:.1}"),
+                                    _minus_id: None,
+                                    _plus_id: None,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                    _on_minus: Box::new(move |_| {}),
+                                    _on_plus: Box::new(move |_| {}),
+                                })),
+                        ),
+                )
+                .children(shape_fill_row(ShapeFillRowArgs {
+                    fill,
+                    layer_id: &layer.id,
+                    swatch_id: "shape_fill_swatch",
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    fill_editor: shape_fill_editor.clone(),
+                    grad_editor: &grad_stop_editor,
+                    cx,
+                }))
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Corner Radius"),
+                        )
+                        .child(scrub_field(ScrubFieldArgs {
+                            id: ("rect_cr_field").into(),
+                            prop_key: "rect_cr".to_string(),
+                            label: format!("{cr:.0} px"),
+                            _minus_id: None,
+                            _plus_id: None,
+                            state: &panel.state,
+                            panel_entity: &panel_entity,
+                            cx,
+                            _on_minus: Box::new(move |_| {}),
+                            _on_plus: Box::new(move |_| {}),
+                        })),
+                )
+                .children(shape_stroke_rows(
+                    stroke,
+                    stroke_width,
+                    &shape_stroke_editor,
+                    &panel.state,
+                    &layer.id,
+                    &panel_entity,
+                    cx,
+                ));
+
+            let p_src = panel_entity.clone();
+            let rect_section = prop_section(
+                "shape_source",
+                "Rectangle Shape Geometry".to_string(),
+                IconName::Square,
+                panel.source_expanded,
+                move |cx| {
+                    p_src.update(cx, |this, cx| {
+                        this.source_expanded = !this.source_expanded;
+                        cx.notify();
+                    });
+                },
+                cx,
+                Some(rect_body.into_any_element()),
+            );
+            rows.push(rect_section);
+            {
+                let p_stroke = panel_entity.clone();
+                rows.push(shape_stroke_section(ShapeStrokeSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    layer,
+                    line_cap,
+                    line_join,
+                    stroke_position,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    expanded: panel.stroke_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_stroke.update(cx, |this, cx| {
+                            this.stroke_section_expanded = !this.stroke_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+            {
+                let p_prof = panel_entity.clone();
+                rows.push(shape_profile_section(ShapeProfileSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    layer,
+                    profile: width_profile,
+                    expanded: panel.profile_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_prof.update(cx, |this, cx| {
+                            this.profile_section_expanded = !this.profile_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+        }
+        ShapeType::Ellipse {
+            radius_x,
+            radius_y,
+            fill,
+            stroke,
+            stroke_width,
+            size_linked,
+            stroke_position,
+            line_cap,
+            line_join,
+            dash,
+            dash_gap,
+            dash_offset,
+            width_profile,
+            ..
+        } => {
+            let rx = radius_x.value;
+            let ry = radius_y.value;
+            let linked = *size_linked;
+            let s_link = panel.state.clone();
+
+            let ellipse_body = v_flex()
+                .id("shape_properties_section")
+                .test_support()
+                .gap_2()
+                .child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .id("ellipse_size_link")
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .p_0p5()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(cx.theme().muted))
+                                        .text_color(if linked {
+                                            cx.theme().primary
+                                        } else {
+                                            cx.theme().muted_foreground
+                                        })
+                                        .child(icon_box(IconName::Link))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                s_link.update(cx, |s, cx| {
+                                                    if let Some(lid) = s.selected_layer_id.clone() {
+                                                        let _ = s.set_layer_shape_size_linked(
+                                                            &lid, !linked,
+                                                        );
+                                                        cx.notify();
+                                                    }
+                                                });
+                                            },
+                                        ),
+                                )
+                                .child(div().text_color(cx.theme().muted_foreground).child("Size")),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(scrub_field(ScrubFieldArgs {
+                                    id: ("ellipse_sw_field").into(),
+                                    prop_key: "ellipse_sw".to_string(),
+                                    label: format!("{:.1}", rx * 2.0),
+                                    _minus_id: None,
+                                    _plus_id: None,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                    _on_minus: Box::new(move |_| {}),
+                                    _on_plus: Box::new(move |_| {}),
+                                }))
+                                .child(scrub_field(ScrubFieldArgs {
+                                    id: ("ellipse_sh_field").into(),
+                                    prop_key: "ellipse_sh".to_string(),
+                                    label: format!("{:.1}", ry * 2.0),
+                                    _minus_id: None,
+                                    _plus_id: None,
+                                    state: &panel.state,
+                                    panel_entity: &panel_entity,
+                                    cx,
+                                    _on_minus: Box::new(move |_| {}),
+                                    _on_plus: Box::new(move |_| {}),
+                                })),
+                        ),
+                )
+                .children(shape_fill_row(ShapeFillRowArgs {
+                    fill,
+                    layer_id: &layer.id,
+                    swatch_id: "ellipse_fill_swatch",
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    fill_editor: shape_fill_editor.clone(),
+                    grad_editor: &grad_stop_editor,
+                    cx,
+                }))
+                .children(shape_stroke_rows(
+                    stroke,
+                    stroke_width,
+                    &shape_stroke_editor,
+                    &panel.state,
+                    &layer.id,
+                    &panel_entity,
+                    cx,
+                ));
+
+            let p_src = panel_entity.clone();
+            let ellipse_section = prop_section(
+                "shape_source",
+                "Ellipse Shape Geometry".to_string(),
+                IconName::Circle,
+                panel.source_expanded,
+                move |cx| {
+                    p_src.update(cx, |this, cx| {
+                        this.source_expanded = !this.source_expanded;
+                        cx.notify();
+                    });
+                },
+                cx,
+                Some(ellipse_body.into_any_element()),
+            );
+            rows.push(ellipse_section);
+            {
+                let p_stroke = panel_entity.clone();
+                rows.push(shape_stroke_section(ShapeStrokeSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    layer,
+                    line_cap,
+                    line_join,
+                    stroke_position,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    expanded: panel.stroke_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_stroke.update(cx, |this, cx| {
+                            this.stroke_section_expanded = !this.stroke_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+            {
+                let p_prof = panel_entity.clone();
+                rows.push(shape_profile_section(ShapeProfileSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    layer,
+                    profile: width_profile,
+                    expanded: panel.profile_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_prof.update(cx, |this, cx| {
+                            this.profile_section_expanded = !this.profile_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+        }
+        ShapeType::Path {
+            path_data,
+            fill,
+            stroke,
+            stroke_width,
+            stroke_position,
+            line_cap,
+            line_join,
+            dash,
+            dash_gap,
+            dash_offset,
+            width_profile,
+            ..
+        } => {
+            let path_body = v_flex()
+                .id("shape_properties_section")
+                .test_support()
+                .gap_2()
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!(
+                            "Path: {}",
+                            if path_data.len() > 40 {
+                                format!("{}...", &path_data[..40])
+                            } else {
+                                path_data.clone()
+                            }
+                        )),
+                )
+                .children(shape_fill_row(ShapeFillRowArgs {
+                    fill,
+                    layer_id: &layer.id,
+                    swatch_id: "path_fill_swatch",
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    fill_editor: shape_fill_editor.clone(),
+                    grad_editor: &grad_stop_editor,
+                    cx,
+                }));
+            let path_body = path_body.children(shape_stroke_rows(
+                stroke,
+                stroke_width,
+                &shape_stroke_editor,
+                &panel.state,
+                &layer.id,
+                &panel_entity,
+                cx,
+            ));
+            // Trim lives in the STROKE section below
+            // (Add Trim Path button, then bound
+            // Start/End/Offset rows).
+            let p_src = panel_entity.clone();
+            let path_section = prop_section(
+                "shape_source",
+                "Vector Pen Path".to_string(),
+                IconName::Pen,
+                panel.source_expanded,
+                move |cx| {
+                    p_src.update(cx, |this, cx| {
+                        this.source_expanded = !this.source_expanded;
+                        cx.notify();
+                    });
+                },
+                cx,
+                Some(path_body.into_any_element()),
+            );
+            rows.push(path_section);
+            {
+                let p_stroke = panel_entity.clone();
+                rows.push(shape_stroke_section(ShapeStrokeSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    layer,
+                    line_cap,
+                    line_join,
+                    stroke_position,
+                    dash,
+                    dash_gap,
+                    dash_offset,
+                    expanded: panel.stroke_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_stroke.update(cx, |this, cx| {
+                            this.stroke_section_expanded = !this.stroke_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+            {
+                let p_prof = panel_entity.clone();
+                rows.push(shape_profile_section(ShapeProfileSectionArgs {
+                    state: &panel.state,
+                    panel_entity: &panel_entity,
+                    panel: panel,
+                    layer,
+                    profile: width_profile,
+                    expanded: panel.profile_section_expanded,
+                    on_toggle: Box::new(move |cx| {
+                        p_prof.update(cx, |this, cx| {
+                            this.profile_section_expanded = !this.profile_section_expanded;
+                            cx.notify();
+                        });
+                    }),
+                    cx,
+                }));
+            }
+        }
+    }
+    rows
+}
+
 impl Render for PropertiesPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let editor_for_inputs = self.state.clone();
@@ -10199,265 +10711,19 @@ impl Render for PropertiesPanel {
                                     },
                                 ));
                             }
-                            LayerSource::Shape { shape_type } => {
-                                match shape_type {
-                                    ShapeType::Rectangle { width, height, corner_radius, fill, stroke, stroke_width, size_linked, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
-                                        let w = width.value;
-                                        let h = height.value;
-                                        let cr = corner_radius.value;
-                                        let linked = *size_linked;
-                                        let s_link = self.state.clone();
-
-                                        let rect_body = v_flex()
-                                            .id("shape_properties_section")
-                                            .test_support()
-                                            .gap_2()
-                                            .child(
-                                                h_flex()
-                                                    .items_center()
-                                                    .justify_between()
-                                                    .text_xs()
-                                                    .child(
-                                                        h_flex()
-                                                            .gap_1()
-                                                            .items_center()
-                                                            .child(
-                                                                div()
-                                                                    .id("rect_size_link")
-                                                                    .test_support()
-                                                                    .cursor_pointer()
-                                                                    .p_0p5()
-                                                                    .rounded_sm()
-                                                                    .hover(|s| s.bg(cx.theme().muted))
-                                                                    .text_color(if linked { cx.theme().primary } else { cx.theme().muted_foreground })
-                                                                    .child(icon_box(IconName::Link))
-                                                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                                        s_link.update(cx, |s, cx| {
-                                                                            if let Some(lid) = s.selected_layer_id.clone() {
-                                                                                let _ = s.set_layer_shape_size_linked(&lid, !linked);
-                                                                                cx.notify();
-                                                                            }
-                                                                        });
-                                                                    }),
-                                                            )
-                                                            .child(div().text_color(cx.theme().muted_foreground).child("Size")),
-                                                    )
-                                                    .child(
-                                                        h_flex()
-                                                            .gap_1()
-                                                            .items_center()
-                                                            .child(scrub_field(ScrubFieldArgs { id: ("rect_w_field").into(), prop_key: "rect_w".to_string(), label: format!("{w:.1}"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                            .child(scrub_field(ScrubFieldArgs { id: ("rect_h_field").into(), prop_key: "rect_h".to_string(), label: format!("{h:.1}"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                                    ),
-                                            )
-                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "shape_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }))
-                                            .child(
-                                                h_flex()
-                                                    .items_center()
-                                                    .justify_between()
-                                                    .text_xs()
-                                                    .child(div().text_color(cx.theme().muted_foreground).child("Corner Radius"))
-                                                    .child(scrub_field(ScrubFieldArgs { id: ("rect_cr_field").into(), prop_key: "rect_cr".to_string(), label: format!("{cr:.0} px"), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                            )
-                                            .children(shape_stroke_rows(
-                                                stroke,
-                                                stroke_width,
-                                                &shape_stroke_editor,
-                                                &self.state,
-                                                &layer.id,
-                                                &panel_entity,
-                                                cx,
-                                            ));
-
-                                        let p_src = panel_entity.clone();
-                                        let rect_section = prop_section(
-                                            "shape_source",
-                                            "Rectangle Shape Geometry".to_string(),
-                                            IconName::Square,
-                                            self.source_expanded,
-                                            move |cx| {
-                                                p_src.update(cx, |this, cx| {
-                                                    this.source_expanded = !this.source_expanded;
-                                                    cx.notify();
-                                                });
-                                            },
-                                            cx,
-                                            Some(rect_body.into_any_element()),
-                                        );
-                                        props_items.push(rect_section);
-                                        {
-                                            let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_stroke.update(cx, |this, cx| {
-                                                        this.stroke_section_expanded = !this.stroke_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                        {
-                                            let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_prof.update(cx, |this, cx| {
-                                                        this.profile_section_expanded = !this.profile_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                    }
-                                    ShapeType::Ellipse { radius_x, radius_y, fill, stroke, stroke_width, size_linked, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
-                                        let rx = radius_x.value;
-                                        let ry = radius_y.value;
-                                        let linked = *size_linked;
-                                        let s_link = self.state.clone();
-
-                                        let ellipse_body = v_flex()
-                                            .id("shape_properties_section")
-                                            .test_support()
-                                            .gap_2()
-                                            .child(
-                                                h_flex()
-                                                    .items_center()
-                                                    .justify_between()
-                                                    .text_xs()
-                                                    .child(
-                                                        h_flex()
-                                                            .gap_1()
-                                                            .items_center()
-                                                            .child(
-                                                                div()
-                                                                    .id("ellipse_size_link")
-                                                                    .test_support()
-                                                                    .cursor_pointer()
-                                                                    .p_0p5()
-                                                                    .rounded_sm()
-                                                                    .hover(|s| s.bg(cx.theme().muted))
-                                                                    .text_color(if linked { cx.theme().primary } else { cx.theme().muted_foreground })
-                                                                    .child(icon_box(IconName::Link))
-                                                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                                        s_link.update(cx, |s, cx| {
-                                                                            if let Some(lid) = s.selected_layer_id.clone() {
-                                                                                let _ = s.set_layer_shape_size_linked(&lid, !linked);
-                                                                                cx.notify();
-                                                                            }
-                                                                        });
-                                                                    }),
-                                                            )
-                                                            .child(div().text_color(cx.theme().muted_foreground).child("Size")),
-                                                    )
-                                                    .child(
-                                                        h_flex()
-                                                            .gap_1()
-                                                            .items_center()
-                                                            .child(scrub_field(ScrubFieldArgs { id: ("ellipse_sw_field").into(), prop_key: "ellipse_sw".to_string(), label: format!("{:.1}", rx * 2.0), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})}))
-                                                            .child(scrub_field(ScrubFieldArgs { id: ("ellipse_sh_field").into(), prop_key: "ellipse_sh".to_string(), label: format!("{:.1}", ry * 2.0), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |_| {}), _on_plus: Box::new(move |_| {})})),
-                                                    ),
-                                            )
-                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "ellipse_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }))
-                                            .children(shape_stroke_rows(
-                                                stroke,
-                                                stroke_width,
-                                                &shape_stroke_editor,
-                                                &self.state,
-                                                &layer.id,
-                                                &panel_entity,
-                                                cx,
-                                            ));
-
-                                        let p_src = panel_entity.clone();
-                                        let ellipse_section = prop_section(
-                                            "shape_source",
-                                            "Ellipse Shape Geometry".to_string(),
-                                            IconName::Circle,
-                                            self.source_expanded,
-                                            move |cx| {
-                                                p_src.update(cx, |this, cx| {
-                                                    this.source_expanded = !this.source_expanded;
-                                                    cx.notify();
-                                                });
-                                            },
-                                            cx,
-                                            Some(ellipse_body.into_any_element()),
-                                        );
-                                        props_items.push(ellipse_section);
-                                        {
-                                            let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_stroke.update(cx, |this, cx| {
-                                                        this.stroke_section_expanded = !this.stroke_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                        {
-                                            let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_prof.update(cx, |this, cx| {
-                                                        this.profile_section_expanded = !this.profile_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                    }
-                                    ShapeType::Path { path_data, fill, stroke, stroke_width, stroke_position, line_cap, line_join, dash, dash_gap, dash_offset, width_profile, .. } => {
-                                        let path_body = v_flex()
-                                            .id("shape_properties_section")
-                                            .test_support()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(format!("Path: {}", if path_data.len() > 40 { format!("{}...", &path_data[..40]) } else { path_data.clone() })),
-                                            )
-                                            .children(shape_fill_row(ShapeFillRowArgs { fill, layer_id: &layer.id, swatch_id: "path_fill_swatch", state: &self.state, panel_entity: &panel_entity, panel: self, fill_editor: shape_fill_editor.clone(), grad_editor: &grad_stop_editor, cx }));
-                                        let path_body = path_body.children(shape_stroke_rows(
-                                            stroke,
-                                            stroke_width,
-                                            &shape_stroke_editor,
-                                            &self.state,
-                                            &layer.id,
-                                            &panel_entity,
-                                            cx,
-                                        ));
-                                        // Trim lives in the STROKE section below
-                                        // (Add Trim Path button, then bound
-                                        // Start/End/Offset rows).
-                                        let p_src = panel_entity.clone();
-                                        let path_section = prop_section(
-                                            "shape_source",
-                                            "Vector Pen Path".to_string(),
-                                            IconName::Pen,
-                                            self.source_expanded,
-                                            move |cx| {
-                                                p_src.update(cx, |this, cx| {
-                                                    this.source_expanded = !this.source_expanded;
-                                                    cx.notify();
-                                                });
-                                            },
-                                            cx,
-                                            Some(path_body.into_any_element()),
-                                        );
-                                        props_items.push(path_section);
-                                        {
-                                            let p_stroke = panel_entity.clone();
-                                            props_items.push(shape_stroke_section(ShapeStrokeSectionArgs { state: &self.state, panel_entity: &panel_entity, layer, line_cap, line_join, stroke_position, dash, dash_gap, dash_offset, expanded: self.stroke_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_stroke.update(cx, |this, cx| {
-                                                        this.stroke_section_expanded = !this.stroke_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                        {
-                                            let p_prof = panel_entity.clone();
-                                            props_items.push(shape_profile_section(ShapeProfileSectionArgs { state: &self.state, panel_entity: &panel_entity, panel: self, layer, profile: width_profile, expanded: self.profile_section_expanded, on_toggle: Box::new(move |cx| {
-                                                    p_prof.update(cx, |this, cx| {
-                                                        this.profile_section_expanded = !this.profile_section_expanded;
-                                                        cx.notify();
-                                                    });
-                                                }), cx }));
-                                        }
-                                    }
-                                }
+                            LayerSource::Shape { .. } => {
+                                props_items.extend(render_shape_source_section(
+                                    self,
+                                    ShapeSectionArgs {
+                                        layer,
+                                        state,
+                                        panel_entity: panel_entity.clone(),
+                                        cx,
+                                        shape_fill_editor: &shape_fill_editor,
+                                        shape_stroke_editor: &shape_stroke_editor,
+                                        grad_stop_editor: &grad_stop_editor,
+                                    },
+                                ));
                             }
                             LayerSource::Image { asset_id } => {
                                 let asset = state.project.get_asset(asset_id);
