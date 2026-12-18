@@ -5685,6 +5685,1673 @@ struct RenderAppliedEffectsArgs<'a> {
     cx: &'a App,
 }
 
+fn render_applied_effect_card(
+    args: &RenderAppliedEffectsArgs<'_>,
+    fx_idx: usize,
+    effect: &project::Effect,
+) -> AnyElement {
+    let &RenderAppliedEffectsArgs {
+        state,
+        layer,
+        panel_entity,
+        chroma_color_picker,
+        tint_black_color_picker,
+        tint_white_color_picker,
+        shadow_color_picker,
+        ref shader_editor_open,
+        ref shader_editor,
+        wheels,
+        ui,
+        selects,
+        enums,
+        balance_cats,
+        collapsed,
+        group_collapsed,
+        fx_drag,
+        fx_hover,
+        cx,
+    } = args;
+    let shader_editor_open = shader_editor_open.clone();
+    let shader_editor = shader_editor.clone();
+    let eff_id = effect.id.clone();
+    let eff_id_toggle = effect.id.clone();
+    let eff_id_del = effect.id.clone();
+    let eff_id_disc = effect.id.clone();
+    let eff_id_drag = effect.id.clone();
+    let s_toggle = state.clone();
+    let s_del = state.clone();
+    let p_disc = panel_entity.clone();
+    let p_drag = panel_entity.clone();
+    let p_hover = panel_entity.clone();
+    let row_idx = fx_idx;
+    // Nested-collapsible state: expanded by default; explicit
+    // user collapses stick in `collapsed`.
+    let fx_open = !collapsed.contains(&eff_id);
+
+    // Parameter body (nested inside the collapsible card below).
+    let mut effect_box = v_flex().gap_1p5();
+
+    let has_any_modifier = layer
+        .modifier_graphs
+        .keys()
+        .any(|k| k.starts_with(&format!("effect:{}:", effect.id)));
+
+    let header_row = h_flex()
+        .items_center()
+        .justify_between()
+        .text_xs()
+        .child(
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "effect_disclosure_{}",
+                            effect.id
+                        )))
+                        .test_support()
+                        .cursor_pointer()
+                        .w(px(10.))
+                        .text_color(cx.theme().muted_foreground)
+                        .hover(|s| s.text_color(ae::text()))
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            let key = eff_id_disc.clone();
+                            p_disc.update(cx, |this, cx| {
+                                if !this.fx_collapsed.remove(key.as_str()) {
+                                    this.fx_collapsed.insert(key);
+                                }
+                                cx.notify();
+                            });
+                        })
+                        .child(if fx_open { "▾" } else { "▸" }),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("effect_toggle_{}", effect.id)))
+                        .test_support()
+                        .cursor_pointer()
+                        .w(px(14.))
+                        .h(px(14.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(if effect.enabled {
+                            cx.theme().foreground
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            s_toggle.update(cx, |s, cx| {
+                                let _ = s.toggle_effect_enabled(&eff_id_toggle);
+                                cx.notify();
+                            });
+                        })
+                        .child(if effect.enabled {
+                            icon_box(IconName::Eye)
+                        } else {
+                            icon_box(IconName::EyeOff)
+                        }),
+                )
+                .child(
+                    div()
+                        .font_semibold()
+                        .text_color(if effect.enabled {
+                            cx.theme().foreground
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .child(effect.name.clone()),
+                )
+                .children(if has_any_modifier {
+                    Some(
+                        div()
+                            .id(SharedString::from(format!(
+                                "effect_graph_badge_{}",
+                                effect.id
+                            )))
+                            .test_support()
+                            .px_1p5()
+                            .py_0p5()
+                            .rounded_sm()
+                            .bg(rgba(0x9a9aa220))
+                            .border_1()
+                            .border_color(ae::haze())
+                            .text_color(ae::haze())
+                            .text_xs()
+                            .font_medium()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(icon_box(IconName::Workflow))
+                            .child("Graph"),
+                    )
+                } else {
+                    None
+                }),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!("effect_delete_{}", effect.id)))
+                .test_support()
+                .cursor_pointer()
+                .w(px(14.))
+                .h(px(14.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(cx.theme().muted_foreground)
+                .hover(|s| s.text_color(ae::danger()))
+                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                    s_del.update(cx, |s, cx| {
+                        let _ = s.remove_effect_from_selected_layer(&eff_id_del);
+                        cx.notify();
+                    });
+                })
+                .child(icon_box(IconName::Trash)),
+        );
+
+    match &effect.effect_type {
+        // Fully declarative arms: every parameter renders from its
+        // declaration (no per-effect UI). Custom arms below keep
+        // only their bespoke parts (pickers, editors, gradients).
+        EffectType::GaussianBlur { .. }
+        | EffectType::BrightnessContrast { .. }
+        | EffectType::OuterGlow { .. } => {
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::Tint {
+            map_black,
+            map_white,
+            ..
+        } => {
+            let mb = map_black.value;
+            let mw = map_white.value;
+            let mb_hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                (mb.r * 255.0) as u8,
+                (mb.g * 255.0) as u8,
+                (mb.b * 255.0) as u8
+            );
+            let mw_hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                (mw.r * 255.0) as u8,
+                (mw.g * 255.0) as u8,
+                (mw.b * 255.0) as u8
+            );
+
+            // Expandable reference-styled editors, zero presets.
+            let mut tint_stack = v_flex().gap_1p5();
+            for (ed, label, color, hex, swatch_id, toggle_id, eid) in [
+                (
+                    &tint_black_color_picker,
+                    "Map Black",
+                    mb,
+                    mb_hex.as_str(),
+                    "tint_black_swatch",
+                    "tint_black_color_wheel",
+                    "tint_black",
+                ),
+                (
+                    &tint_white_color_picker,
+                    "Map White",
+                    mw,
+                    mw_hex.as_str(),
+                    "tint_white_swatch",
+                    "tint_white_color_wheel",
+                    "tint_white",
+                ),
+            ] {
+                let open = ed.read(cx).expanded;
+                let ed_toggle: Entity<InspectorColorPicker> = (**ed).clone();
+                let ed_render: Entity<InspectorColorPicker> = (**ed).clone();
+                tint_stack = tint_stack.child(
+                    h_flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            h_flex()
+                                .gap_1p5()
+                                .items_center()
+                                .child(div().text_color(cx.theme().muted_foreground).child(label))
+                                .child(
+                                    div()
+                                        .id(swatch_id)
+                                        .test_support()
+                                        .w(px(20.))
+                                        .h(px(14.))
+                                        .rounded_sm()
+                                        .border_1()
+                                        .border_color(cx.theme().border)
+                                        .bg(Rgba {
+                                            r: color.r,
+                                            g: color.g,
+                                            b: color.b,
+                                            a: color.a,
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(cx.theme().foreground)
+                                        .child(hex.to_string()),
+                                )
+                                .children(fx_color_modify_pill(state, &layer.id, &eff_id, eid, cx))
+                                .child(
+                                    div()
+                                        .id(toggle_id)
+                                        .test_support()
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_sm()
+                                        .cursor_pointer()
+                                        .text_xs()
+                                        .text_color(if open {
+                                            cx.theme().accent_foreground
+                                        } else {
+                                            cx.theme().muted_foreground
+                                        })
+                                        .bg(if open {
+                                            cx.theme().accent
+                                        } else {
+                                            cx.theme().muted
+                                        })
+                                        .child(if open { "Close" } else { "Edit" })
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, window, cx| {
+                                                ed_toggle.update(cx, |this, cx| {
+                                                    this.set_expanded(!open, color);
+                                                    cx.notify();
+                                                });
+                                                if !open {
+                                                    InspectorColorPicker::sync_inputs(
+                                                        &ed_toggle, None, window, cx,
+                                                    );
+                                                }
+                                            },
+                                        ),
+                                ),
+                        ),
+                );
+                if open {
+                    tint_stack = tint_stack.child(crate::color_editor::render_color_editor(
+                        &ed_render,
+                        eid,
+                        color,
+                        panel_entity,
+                        cx,
+                    ));
+                }
+            }
+            effect_box = effect_box.child(tint_stack);
+            // Amount rides the declaration (scalar widget); the
+            // bespoke rows above keep the fixed Black/White editors.
+            for decl in effect.declarations() {
+                if decl.is_scalar() {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: &decl,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::Invert { .. } => {
+            // Fully declarative: the amount row renders from its
+            // declaration (scalar widget).
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::DropShadow { color, .. } => {
+            let sc = color.value;
+            let sc_hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                (sc.r * 255.0) as u8,
+                (sc.g * 255.0) as u8,
+                (sc.b * 255.0) as u8
+            );
+            let open = shadow_color_picker.read(cx).expanded;
+            let ed_toggle = shadow_color_picker.clone();
+            let ed_render = shadow_color_picker.clone();
+            effect_box = effect_box.child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .items_center()
+                            .child(div().text_color(cx.theme().muted_foreground).child("Color"))
+                            .child(
+                                div()
+                                    .id("shadow_color_swatch")
+                                    .test_support()
+                                    .w(px(20.))
+                                    .h(px(14.))
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(cx.theme().border)
+                                    .bg(Rgba {
+                                        r: sc.r,
+                                        g: sc.g,
+                                        b: sc.b,
+                                        a: sc.a,
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(sc_hex),
+                            )
+                            .children(fx_color_modify_pill(state, &layer.id, &eff_id, "color", cx))
+                            .child(
+                                div()
+                                    .id("shadow_color_wheel")
+                                    .test_support()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .text_color(if open {
+                                        cx.theme().accent_foreground
+                                    } else {
+                                        cx.theme().muted_foreground
+                                    })
+                                    .bg(if open {
+                                        cx.theme().accent
+                                    } else {
+                                        cx.theme().muted
+                                    })
+                                    .child(if open { "Close" } else { "Edit" })
+                                    .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                                        ed_toggle.update(cx, |this, cx| {
+                                            this.set_expanded(!open, sc);
+                                            cx.notify();
+                                        });
+                                        if !open {
+                                            InspectorColorPicker::sync_inputs(
+                                                &ed_toggle, None, window, cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    ),
+            );
+            if open {
+                effect_box = effect_box.child(crate::color_editor::render_color_editor(
+                    &ed_render,
+                    "shadow_color",
+                    sc,
+                    panel_entity,
+                    cx,
+                ));
+            }
+            // Distance / Angle / Softness / Opacity ride their
+            // declarations (scalar widgets); the bespoke Color row
+            // above keeps the fixed shadow picker.
+            for decl in effect.declarations() {
+                if decl.is_scalar() {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: &decl,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::GlslShader { code, .. } => {
+            let code_preview = if code.len() > 60 {
+                format!("{}...", &code[..60])
+            } else {
+                code.clone()
+            };
+
+            let mut presets_bar = h_flex().gap_1().items_center().flex_wrap();
+            for (p_name, p_code) in EditorState::GLSL_PRESETS {
+                let s_preset = state.clone();
+                let eff_id_preset = eff_id.clone();
+                let p_name_str = *p_name;
+                let p_code_str = (*p_code).to_string();
+                presets_bar = presets_bar.child(
+                    div()
+                        .cursor_pointer()
+                        .px_1p5()
+                        .py_0p5()
+                        .rounded_sm()
+                        .bg(cx.theme().muted)
+                        .hover(|s| {
+                            s.bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                        })
+                        .text_xs()
+                        .child(p_name_str)
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            let c = p_code_str.clone();
+                            let id = eff_id_preset.clone();
+                            s_preset.update(cx, |s, cx| {
+                                let _ = s.set_glsl_code(&id, c);
+                                cx.notify();
+                            });
+                        }),
+                );
+            }
+
+            // P1..P4 ride their declarations (scalar widgets); the
+            // code editor below stays bespoke.
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+            effect_box = effect_box.child(
+                v_flex()
+                    .gap_1()
+                    .mt_1()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Presets:"),
+                    )
+                    .child(presets_bar)
+                    .child(
+                        div()
+                            .id("glsl_code_preview")
+                            .test_support()
+                            .p_1p5()
+                            .rounded_sm()
+                            .bg(cx.theme().muted)
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .overflow_y_scroll()
+                            .max_h(px(160.))
+                            .child(code_preview),
+                    ),
+            );
+        }
+        EffectType::ShaderLab {
+            source: _,
+            params,
+            values,
+            compile_error,
+        } => {
+            // Resolved live values (overrides win over defaults).
+            let resolved: HashMap<&str, &ShaderParamValue> = params
+                .iter()
+                .map(|p| (p.name.as_str(), values.get(&p.name).unwrap_or(&p.default)))
+                .collect();
+
+            // Status: last-good source always runs; errors show here.
+            let status_row: AnyElement = match compile_error {
+                Some(err) => v_flex()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(ae::danger())
+                            .child("● Apply failed — previous shader still active"),
+                    )
+                    .child(div().text_xs().text_color(ae::danger()).child(err.clone()))
+                    .into_any_element(),
+                None => div()
+                    .text_xs()
+                    .text_color(ae::text())
+                    .child(format!(
+                        "● Ready — {} param{} · GPU validated",
+                        params.len(),
+                        if params.len() == 1 { "" } else { "s" }
+                    ))
+                    .into_any_element(),
+            };
+            effect_box = effect_box.child(status_row);
+
+            // Auto-generated parameter UI, grouped into nested
+            // collapsibles (AE-style twirl-downs). Params without a
+            // declared group render flat; grouped params collapse.
+            let mut groups: Vec<(Option<String>, Vec<AnyElement>)> = Vec::new();
+            for param in params {
+                let gname = param.group.clone();
+                if groups.last().map(|(n, _)| n != &gname).unwrap_or(true) {
+                    groups.push((gname, Vec::new()));
+                }
+                let slot = match groups.last_mut() {
+                    Some(s) => s,
+                    None => continue,
+                };
+                let pname = param.name.clone();
+                let plabel = param.label.clone();
+                let eff_key = eff_id.clone();
+                let row: AnyElement = match param.param_type.widget_kind() {
+                    project::widget::WidgetKind::Slider
+                    | project::widget::WidgetKind::Integer
+                    | project::widget::WidgetKind::Angle => {
+                        let cur = match resolved.get(pname.as_str()) {
+                            Some(ShaderParamValue::Int(v)) => format!("{v}"),
+                            Some(v) => v.display(),
+                            None => String::new(),
+                        };
+                        let unit = if matches!(
+                            param.param_type,
+                            project::shader::ShaderParamType::Angle
+                        ) {
+                            "°"
+                        } else {
+                            ""
+                        };
+                        crate::widgets::widget_scalar(crate::widgets::WidgetScalarArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_key,
+                            field: &pname,
+                            label: &format!("{plabel}{unit}"),
+                            display: cur,
+                            step: param.step.unwrap_or(0.05),
+                            mult100: 100.0,
+                            animated: false,
+                            commit: crate::widgets::ScalarCommit::ShaderLab,
+                            id_prefix: "",
+                            cx,
+                        })
+                    }
+                    project::widget::WidgetKind::Checkbox => {
+                        let on = matches!(
+                            resolved.get(pname.as_str()),
+                            Some(ShaderParamValue::Bool(true))
+                        );
+                        let s_t = state.clone();
+                        let eid = eff_key.clone();
+                        let pn = pname.clone();
+                        crate::widgets::widget_bool(
+                            &plabel,
+                            on,
+                            format!("shader_bool_{eff_key}_{pname}"),
+                            &format!("Toggle {plabel}"),
+                            move |next: bool, cx: &mut App| {
+                                let (eid, pn) = (eid.clone(), pn.clone());
+                                s_t.update(cx, |s, cx| {
+                                    let _ = s.set_shaderlab_param(
+                                        &eid,
+                                        &pn,
+                                        if next { 1.0 } else { 0.0 },
+                                    );
+                                    cx.notify();
+                                });
+                            },
+                            None,
+                            cx,
+                        )
+                    }
+                    project::widget::WidgetKind::Dropdown => crate::widgets::widget_dropdown(
+                        &eff_key,
+                        &pname,
+                        &plabel,
+                        selects.get(&(eff_key.clone(), pname.clone())),
+                        cx,
+                    ),
+                    project::widget::WidgetKind::Vec2
+                    | project::widget::WidgetKind::Vec3
+                    | project::widget::WidgetKind::Vec4
+                    | project::widget::WidgetKind::Color => {
+                        let (count, tags): (usize, &[&str]) = match &param.param_type {
+                            project::shader::ShaderParamType::Vec2 => (2, &["X", "Y"]),
+                            project::shader::ShaderParamType::Vec3 => (3, &["X", "Y", "Z"]),
+                            project::shader::ShaderParamType::Vec4 => (4, &["X", "Y", "Z", "W"]),
+                            _ => (4, &["R", "G", "B", "A"]),
+                        };
+                        let mut values = vec![0.0f32; count];
+                        for (i, slot) in values.iter_mut().enumerate().take(count) {
+                            *slot = match resolved.get(pname.as_str()) {
+                                Some(ShaderParamValue::Vec2(a)) => a.get(i).copied().unwrap_or(0.0),
+                                Some(ShaderParamValue::Vec3(a)) => a.get(i).copied().unwrap_or(0.0),
+                                Some(ShaderParamValue::Vec4(a)) => a.get(i).copied().unwrap_or(0.0),
+                                Some(ShaderParamValue::Color(c)) => {
+                                    [c.r, c.g, c.b, c.a].get(i).copied().unwrap_or(0.0)
+                                }
+                                Some(ShaderParamValue::Float(v)) => *v,
+                                _ => 0.0,
+                            };
+                        }
+                        crate::widgets::widget_vec(crate::widgets::WidgetVecArgs {
+                            state,
+                            panel: panel_entity,
+                            eff_id: &eff_key,
+                            field: &pname,
+                            label: &plabel,
+                            tags,
+                            values: &values,
+                            linked: ui.vec_link.contains(&format!("{eff_key}:{pname}")),
+                            cx,
+                        })
+                    }
+                    // Slider-family fallthrough is handled above;
+                    // unmapped kinds render nothing.
+                    _ => div().into_any_element(),
+                };
+                slot.1.push(row);
+            }
+
+            // Emit groups: declared groups become nested collapsibles,
+            // ungrouped params stay flat.
+            for (gname, rows) in groups {
+                let rows_body = v_flex().gap_1p5().children(rows).into_any_element();
+                match gname {
+                    None => effect_box = effect_box.child(rows_body),
+                    Some(g) => {
+                        let gkey = format!("{eff_id}:{g}");
+                        let gopen = !group_collapsed.contains(&gkey);
+                        let p_grp = panel_entity.clone();
+                        let gkey_t = gkey.clone();
+                        let gtitle = div()
+                            .font_semibold()
+                            .text_color(cx.theme().foreground)
+                            .child(g.clone())
+                            .into_any_element();
+                        effect_box = effect_box.child(nested_group(
+                            SharedString::from(format!("shader_group_{gkey}")),
+                            gtitle,
+                            gopen,
+                            move |cx| {
+                                let key = gkey_t.clone();
+                                p_grp.update(cx, |this, cx| {
+                                    if !this.fx_group_collapsed.remove(key.as_str()) {
+                                        this.fx_group_collapsed.insert(key);
+                                    }
+                                    cx.notify();
+                                });
+                            },
+                            rows_body,
+                        ));
+                    }
+                }
+            }
+
+            // Edit Shader toggle.
+            let p_ed = panel_entity.clone();
+            let eid_ed = eff_id.clone();
+            let editor_open = shader_editor_open.as_deref() == Some(eff_id.as_str());
+            effect_box = effect_box.child(
+                div()
+                    .id(SharedString::from(format!("shader_edit_toggle_{eff_id}")))
+                    .test_support()
+                    .cursor_pointer()
+                    .mt_1()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .font_medium()
+                    .bg(if editor_open {
+                        cx.theme().primary
+                    } else {
+                        cx.theme().muted
+                    })
+                    .text_color(if editor_open {
+                        cx.theme().primary_foreground
+                    } else {
+                        cx.theme().foreground
+                    })
+                    .hover(|s| s.opacity(0.9))
+                    .text_center()
+                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                        p_ed.update(cx, |this, cx| {
+                            if this.shader_editor_open.as_deref() == Some(eid_ed.as_str()) {
+                                this.shader_editor_open = None;
+                            } else {
+                                this.shader_editor_open = Some(eid_ed.clone());
+                            }
+                            cx.notify();
+                        });
+                    })
+                    .child(if editor_open {
+                        "Close Shader Editor"
+                    } else {
+                        "Edit Shader"
+                    }),
+            );
+
+            if editor_open {
+                if let Some(ed) = shader_editor.as_ref() {
+                    let s_apply = state.clone();
+                    let eid_apply = eff_id.clone();
+                    let ed_apply = ed.clone();
+                    let s_export = state.clone();
+                    let eid_export = eff_id.clone();
+                    let s_import = state.clone();
+                    let eid_import = eff_id.clone();
+                    effect_box = effect_box
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("shader_editor_box_{eff_id}")))
+                                .test_support()
+                                .mt_1()
+                                .max_h(px(280.))
+                                .overflow_y_scroll()
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .rounded_sm()
+                                .child(Textarea::new(ed).h(px(220.)).bordered(true)),
+                        )
+                        .child(
+                            h_flex()
+                                .mt_1()
+                                .gap_1p5()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("shader_apply_{eff_id}")))
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .text_xs()
+                                        .font_semibold()
+                                        .bg(cx.theme().primary)
+                                        .text_color(cx.theme().primary_foreground)
+                                        .hover(|s| s.opacity(0.9))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                let src = ed_apply.read(cx).value().to_string();
+                                                s_apply.update(cx, |s, cx| {
+                                                    let _ = s.apply_shader_source(&eid_apply, &src);
+                                                    cx.notify();
+                                                });
+                                            },
+                                        )
+                                        .child("Apply"),
+                                )
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .text_xs()
+                                        .bg(cx.theme().muted)
+                                        .text_color(cx.theme().foreground)
+                                        .hover(|s| s.bg(cx.theme().accent))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                let s_exp = s_export.clone();
+                                                let eid_exp = eid_export.clone();
+                                                let src_now = s_exp
+                                                    .read(cx)
+                                                    .selected_layer()
+                                                    .and_then(|l| l.get_effect(&eid_exp))
+                                                    .and_then(|e| {
+                                                        e.shader_source().map(str::to_string)
+                                                    })
+                                                    .unwrap_or_default();
+                                                cx.spawn(|cx: &mut AsyncApp| {
+                                                    let cx = cx.clone();
+                                                    async move {
+                                                        let (tx, rx) = std::sync::mpsc::channel();
+                                                        let _ = std::thread::Builder::new()
+                                                            .name(
+                                                                "shader-export-worker".to_string(),
+                                                            )
+                                                            .stack_size(8 * 1024 * 1024)
+                                                            .spawn(move || {
+                                                                let file = rfd::FileDialog::new()
+                                                                    .add_filter(
+                                                                        "GLSL Shader",
+                                                                        &["glsl"],
+                                                                    )
+                                                                    .set_file_name("effect.glsl")
+                                                                    .save_file();
+                                                                let _ = tx.send(file);
+                                                            });
+                                                        if let Ok(Some(path)) = rx.recv() {
+                                                            let _ = std::fs::write(&path, &src_now);
+                                                            let _ = cx;
+                                                        }
+                                                    }
+                                                })
+                                                .detach();
+                                            },
+                                        )
+                                        .child("Export"),
+                                )
+                                .child(
+                                    div()
+                                        .cursor_pointer()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .text_xs()
+                                        .bg(cx.theme().muted)
+                                        .text_color(cx.theme().foreground)
+                                        .hover(|s| s.bg(cx.theme().accent))
+                                        .on_mouse_down(
+                                            MouseButton::Left,
+                                            move |_event, _window, cx| {
+                                                let s_imp = s_import.clone();
+                                                let eid_imp = eid_import.clone();
+                                                cx.spawn(|cx: &mut AsyncApp| {
+                                                    let cx = cx.clone();
+                                                    async move {
+                                                        let (tx, rx) = std::sync::mpsc::channel();
+                                                        let _ = std::thread::Builder::new()
+                                                            .name(
+                                                                "shader-import-worker".to_string(),
+                                                            )
+                                                            .stack_size(8 * 1024 * 1024)
+                                                            .spawn(move || {
+                                                                let file = rfd::FileDialog::new()
+                                                                    .add_filter(
+                                                                        "GLSL Shader",
+                                                                        &["glsl", "txt"],
+                                                                    )
+                                                                    .pick_file();
+                                                                let _ = tx.send(file);
+                                                            });
+                                                        if let Ok(Some(path)) = rx.recv() {
+                                                            if let Ok(src) =
+                                                                std::fs::read_to_string(&path)
+                                                            {
+                                                                cx.update(|cx| {
+                                                                    s_imp.update(cx, |s, cx| {
+                                                                        let _ = s
+                                                                            .apply_shader_source(
+                                                                                &eid_imp, &src,
+                                                                            );
+                                                                        cx.notify();
+                                                                    });
+                                                                });
+                                                            }
+                                                        }
+                                                    }
+                                                })
+                                                .detach();
+                                            },
+                                        )
+                                        .child("Import"),
+                                ),
+                        );
+                    // Preset snippets (validate on the way in).
+                    let mut preset_row = h_flex().mt_1().gap_1p5().items_center().flex_wrap();
+                    for (pname, psrc) in [
+                        ("Grade", shader_presets::GRADE),
+                        ("Vignette", shader_presets::VIGNETTE),
+                        ("Scanlines", shader_presets::SCANLINES),
+                        ("Duotone", shader_presets::DUOTONE),
+                    ] {
+                        let s_pre = state.clone();
+                        let eid_pre = eff_id.clone();
+                        let psrc = psrc.to_string();
+                        preset_row = preset_row.child(
+                            div()
+                                .cursor_pointer()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded_sm()
+                                .bg(cx.theme().muted)
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .text_xs()
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    let c = psrc.clone();
+                                    s_pre.update(cx, |s, cx| {
+                                        let _ = s.apply_shader_source(&eid_pre, &c);
+                                        cx.notify();
+                                    });
+                                })
+                                .child(pname),
+                        );
+                    }
+                    effect_box = effect_box.child(preset_row);
+                }
+            }
+        }
+        EffectType::DisplacementMap { .. } => {
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::ChromaKey { key_color, .. } => {
+            let kc = key_color.value;
+            let ck_hex = format!(
+                "#{:02X}{:02X}{:02X}",
+                (kc.r * 255.0) as u8,
+                (kc.g * 255.0) as u8,
+                (kc.b * 255.0) as u8
+            );
+            let open = chroma_color_picker.read(cx).expanded;
+            let ed_toggle = chroma_color_picker.clone();
+            let ed_render = chroma_color_picker.clone();
+
+            effect_box = effect_box.child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("Key Color"),
+                            )
+                            .child(
+                                div()
+                                    .id("chroma_color_swatch")
+                                    .test_support()
+                                    .w(px(20.))
+                                    .h(px(14.))
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(cx.theme().border)
+                                    .bg(Rgba {
+                                        r: kc.r,
+                                        g: kc.g,
+                                        b: kc.b,
+                                        a: kc.a,
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("chroma_color_hex")
+                                    .test_support()
+                                    .text_xs()
+                                    .text_color(cx.theme().foreground)
+                                    .child(ck_hex),
+                            )
+                            .children(fx_color_modify_pill(
+                                state,
+                                &layer.id,
+                                &eff_id,
+                                "key_color",
+                                cx,
+                            ))
+                            .child(
+                                div()
+                                    .id("chroma_color_wheel")
+                                    .test_support()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_sm()
+                                    .cursor_pointer()
+                                    .text_xs()
+                                    .text_color(if open {
+                                        cx.theme().accent_foreground
+                                    } else {
+                                        cx.theme().muted_foreground
+                                    })
+                                    .bg(if open {
+                                        cx.theme().accent
+                                    } else {
+                                        cx.theme().muted
+                                    })
+                                    .child(if open { "Close" } else { "Edit" })
+                                    .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                                        ed_toggle.update(cx, |this, cx| {
+                                            this.set_expanded(!open, kc);
+                                            cx.notify();
+                                        });
+                                        if !open {
+                                            InspectorColorPicker::sync_inputs(
+                                                &ed_toggle, None, window, cx,
+                                            );
+                                        }
+                                    }),
+                            ),
+                    ),
+            );
+            if open {
+                effect_box = effect_box.child(crate::color_editor::render_color_editor(
+                    &ed_render,
+                    "chroma_color",
+                    kc,
+                    panel_entity,
+                    cx,
+                ));
+            }
+            // Tolerance / Feather ride their declarations (scalar
+            // widgets); the bespoke Key Color row above keeps the
+            // fixed chroma picker.
+            for decl in effect.declarations() {
+                if decl.is_scalar() {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: &decl,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::LumaKey { .. } => {
+            // Fully declarative: both rows render from declarations.
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::NoiseGenerator { .. } => {
+            // Amount + monochrome checkbox ride their declarations.
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::Checkerboard { .. } => {
+            // Swatches + size ride their declarations.
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::Curves { curve } => {
+            // Master tone curve editor (linear identity when empty).
+            let key = format!("effect_curve_{eff_id}");
+            let sel = ui.curve_selected.get(&key).copied().unwrap_or(0);
+            effect_box = effect_box.child(crate::widgets::curve_editor(
+                crate::widgets::CurveEditorArgs {
+                    state,
+                    panel_entity,
+                    key: &key,
+                    target: CurveTarget::EffectCurve {
+                        layer_id: layer.id.clone(),
+                        eff_id: eff_id.clone(),
+                    },
+                    points: curve,
+                    selected: sel,
+                    spec: crate::widgets::CurveSpec::TONE,
+                    cx,
+                },
+            ));
+        }
+        EffectType::GradientRamp { .. } => {
+            // N-stop gradient editor over the ramp stops (bar,
+            // draggable diamonds, wheel, reverse, presets) + angle row.
+            let decls = effect.declarations();
+            let find = |f: &str| decls.iter().find(|d| d.field == f).cloned();
+            let stops = effect.effect_type.gradient_ramp_stops().unwrap_or_else(|| {
+                vec![
+                    project::GradientStop::new(0.0, Color::BLACK),
+                    project::GradientStop::new(1.0, Color::WHITE),
+                ]
+            });
+            effect_box = effect_box.child(crate::widgets::widget_gradient(
+                crate::widgets::WidgetGradientArgs {
+                    state,
+                    panel: panel_entity,
+                    layer_id: &layer.id,
+                    eff_id: &eff_id,
+                    stops,
+                    sel: ui.gradient_stop.get(&eff_id).copied().unwrap_or(0),
+                    wheels,
+                    cx,
+                },
+            ));
+            if let Some(angle) = find("angle") {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &angle,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+            // Animatable radial geometry + dither + fill-alpha
+            // share the generic row.
+            for f in &["center_x", "center_y", "radius", "dither", "fill_alpha"] {
+                if let Some(decl) = find(f) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: &decl,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::TextSplitAnimator { .. } => {
+            let decls = effect.declarations();
+            let find_decl = |f: &str| decls.iter().find(|d| d.field == f);
+
+            // Group styling helper
+            let render_group_header = |title: &str| {
+                h_flex()
+                    .items_center()
+                    .pt_1()
+                    .pb_0p5()
+                    .text_xs()
+                    .font_semibold()
+                    .text_color(cx.theme().primary)
+                    .child(format!("[ {} ]", title))
+            };
+
+            // 1. [ SPLIT ENGINE ]
+            effect_box = effect_box.child(render_group_header("SPLIT ENGINE"));
+            for f in &["split_by", "order", "random_seed"] {
+                if let Some(d) = find_decl(f) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: d,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+
+            // 2. [ TIMING & RANGE ]
+            effect_box = effect_box.child(render_group_header("TIMING & RANGE"));
+            for f in &["progress", "spread", "lock_layout", "easing"] {
+                if let Some(d) = find_decl(f) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: d,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+
+            // 3. [ 2D TRANSFORM OFFSETS ]
+            effect_box = effect_box.child(render_group_header("2D TRANSFORM OFFSETS"));
+            for f in &["position_x", "position_y", "rotation", "opacity"] {
+                if let Some(d) = find_decl(f) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: d,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+
+            // 4. [ ALIGNMENT ]
+            effect_box = effect_box.child(render_group_header("ALIGNMENT"));
+            for f in &["anchor_x", "anchor_y"] {
+                if let Some(d) = find_decl(f) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: d,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::Perspective { .. }
+        | EffectType::TextOutline { .. }
+        | EffectType::TextBevel { .. }
+        | EffectType::Bloom { .. }
+        | EffectType::Tiler { .. }
+        | EffectType::SwapColor { .. }
+        | EffectType::Warp { .. }
+        | EffectType::Exposure { .. }
+        | EffectType::Vibrance { .. }
+        | EffectType::Levels { .. }
+        | EffectType::HueSaturation { .. }
+        | EffectType::Sharpen { .. }
+        | EffectType::Vignette { .. }
+        | EffectType::CelShading { .. }
+        | EffectType::OilPaint { .. }
+        | EffectType::MatchColor { .. }
+        | EffectType::MatchLight { .. }
+        | EffectType::InnerGlow { .. }
+        | EffectType::Dither { .. }
+        | EffectType::RimLight { .. }
+        | EffectType::TrimPath { .. }
+        | EffectType::SinePath { .. }
+        | EffectType::InstancePath { .. } => {
+            // Match Color/Light prepend a reference-layer chip row
+            // (layer list is dynamic; declarations stay static).
+            if let EffectType::MatchColor {
+                reference_layer, ..
+            }
+            | EffectType::MatchLight {
+                reference_layer, ..
+            } = &effect.effect_type
+            {
+                let current = reference_layer.clone();
+                let others: Vec<(String, String)> = state
+                    .read(cx)
+                    .active_composition()
+                    .map(|c| {
+                        c.layers
+                            .iter()
+                            .filter(|l| l.id != layer.id)
+                            .map(|l| (l.id.clone(), l.name.clone()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut chips = h_flex().gap_1().items_center().flex_wrap();
+                let s_none = state.clone();
+                let lid_none = layer.id.clone();
+                let eid_none = eff_id.clone();
+                chips = chips.child(
+                    div()
+                        .id(SharedString::from(format!("match_ref_none_{eff_id}")))
+                        .test_support()
+                        .cursor_pointer()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_sm()
+                        .text_xs()
+                        .bg(if current.is_empty() {
+                            cx.theme().accent
+                        } else {
+                            cx.theme().muted
+                        })
+                        .text_color(if current.is_empty() {
+                            cx.theme().accent_foreground
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            s_none.update(cx, |s, cx| {
+                                let _ = s.set_match_reference(&lid_none, &eid_none, "");
+                                cx.notify();
+                            });
+                        })
+                        .child("None"),
+                );
+                for (oid, oname) in others {
+                    let s_c = state.clone();
+                    let lid_c = layer.id.clone();
+                    let eid_c = eff_id.clone();
+                    let sel = current == oid;
+                    chips = chips.child(
+                        div()
+                            .id(SharedString::from(format!("match_ref_{eff_id}_{oid}")))
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_sm()
+                            .text_xs()
+                            .bg(if sel {
+                                cx.theme().accent
+                            } else {
+                                cx.theme().muted
+                            })
+                            .text_color(if sel {
+                                cx.theme().accent_foreground
+                            } else {
+                                cx.theme().muted_foreground
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                let oid_c = oid.clone();
+                                s_c.update(cx, |s, cx| {
+                                    let _ = s.set_match_reference(&lid_c, &eid_c, &oid_c);
+                                    cx.notify();
+                                });
+                            })
+                            .child(oname),
+                    );
+                }
+                effect_box = effect_box.child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child("Reference"),
+                        )
+                        .child(chips),
+                );
+            }
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        // Puppet Warp renders its declarations plus a placement
+        // hint (pins live in the viewport overlay; an empty pin
+        // list would otherwise show nothing at all).
+        EffectType::Puppet { .. } => {
+            effect_box = effect_box.child(
+                div()
+                    .id(SharedString::from(format!("puppet_hint_{eff_id}")))
+                    .test_support()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(
+                        "Double-click the layer to add pins · drag to move · right-click deletes",
+                    ),
+            );
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        // Modular stock plug-ins render from the same declarations
+        // as every other effect (scalars + color slots).
+        // Color Balance gets a range picker (Shadows / Midtones /
+        // Highlights) that filters its nine sliders to one group.
+        EffectType::Stock { plugin, .. } if *plugin == project::StockPlugin::ColorBalance => {
+            let range = balance_cats
+                .get(&eff_id)
+                .and_then(|cb| cb.read(cx).selected_value())
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "Shadows".to_string());
+            let prefix = match range.as_str() {
+                "Midtones" => "midtones_",
+                "Highlights" => "highlights_",
+                _ => "shadows_",
+            };
+            let picker: AnyElement = match balance_cats.get(&eff_id) {
+                Some(cb) => div()
+                    .id(SharedString::from(format!("stock_balance_cat_{eff_id}")))
+                    .test_support()
+                    .w(px(140.))
+                    .child(Combobox::new(cb).menu_width(px(260.)).into_any_element())
+                    .into_any_element(),
+                None => div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(range.clone())
+                    .into_any_element(),
+            };
+            effect_box = effect_box.child(
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_xs()
+                    .child(div().text_color(cx.theme().muted_foreground).child("Range"))
+                    .child(picker),
+            );
+            for decl in effect.declarations() {
+                if decl.field.starts_with(prefix) {
+                    effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                        crate::widgets::WidgetForDeclArgs {
+                            state,
+                            panel: panel_entity,
+                            layer_id: &layer.id,
+                            eff_id: &eff_id,
+                            decl: &decl,
+                            wheels,
+                            enums,
+                            cx,
+                        },
+                    ));
+                }
+            }
+        }
+        EffectType::Stock { .. } => {
+            for decl in effect.declarations() {
+                effect_box = effect_box.child(crate::widgets::widget_for_decl(
+                    crate::widgets::WidgetForDeclArgs {
+                        state,
+                        panel: panel_entity,
+                        layer_id: &layer.id,
+                        eff_id: &eff_id,
+                        decl: &decl,
+                        wheels,
+                        enums,
+                        cx,
+                    },
+                ));
+            }
+        }
+        EffectType::NodeGraph { .. } => {
+            // No params: one Edit Graph button opens the graph window
+            // (graph carried inline on the effect under `graph:{id}`).
+            let st = state.clone();
+            let lid = layer.id.clone();
+            let eid = eff_id.clone();
+            effect_box = effect_box.child(
+                div()
+                    .id(SharedString::from(format!("effect_edit_graph_{eff_id}")))
+                    .test_support()
+                    .cursor_pointer()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .text_xs()
+                    .bg(cx.theme().accent)
+                    .text_color(cx.theme().accent_foreground)
+                    .hover(|h| h.opacity(0.85))
+                    .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                        crate::modifier_graph_view::open_modifier_graph_window(
+                            st.clone(),
+                            lid.clone(),
+                            format!("graph:{eid}"),
+                            window,
+                            cx,
+                        );
+                    })
+                    .child("Edit Graph"),
+            );
+        }
+    }
+
+    // AE-style nested collapsible: the header (disclosure, eye,
+    // name, trash) always mounts so the card keeps its test id and
+    // actions; the parameter body mounts only while expanded.
+    let params_body = if fx_open {
+        effect_box.into_any_element()
+    } else {
+        div().into_any_element()
+    };
+    return v_flex()
+        .id(SharedString::from(format!("applied_effect_{}", effect.id)))
+        .test_support()
+        .p_2()
+        .rounded_sm()
+        .bg(cx.theme().secondary)
+        .gap_1p5()
+        .border_t_2()
+        .border_color({
+            let show = fx_hover == &Some(row_idx)
+                && fx_drag
+                    .as_ref()
+                    .map(|(id, _)| id != &effect.id)
+                    .unwrap_or(false);
+            if show {
+                ae::fog()
+            } else {
+                cx.theme().secondary.into()
+            }
+        })
+        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+            let start_y = event.position.y / px(1.0);
+            // Arm a potential reorder drag (commits on mouseup
+            // over another card; plain clicks just interact).
+            p_drag.update(cx, |this, cx| {
+                this.fx_drag = Some((eff_id_drag.clone(), row_idx));
+                this.fx_hover = None;
+                this.fx_start_y = start_y;
+                cx.notify();
+            });
+        })
+        .on_mouse_move(move |event, _window, cx| {
+            // Another card hovered mid-drag → drop target.
+            let y = event.position.y / px(1.0);
+            p_hover.update(cx, |this, cx| {
+                if let Some((_, from)) = this.fx_drag.clone() {
+                    if (y - this.fx_start_y).abs() > 4.0
+                        && from != row_idx
+                        && this.fx_hover != Some(row_idx)
+                    {
+                        this.fx_hover = Some(row_idx);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .child(
+            Collapsible::new()
+                .open(fx_open)
+                .child(header_row)
+                .content(params_body),
+        )
+        .into_any_element();
+}
+
 fn render_applied_effects(args: RenderAppliedEffectsArgs<'_>) -> AnyElement {
     let RenderAppliedEffectsArgs {
         state,
@@ -5720,1653 +7387,29 @@ fn render_applied_effects(args: RenderAppliedEffectsArgs<'_>) -> AnyElement {
             .into_any_element()
     } else {
         let mut fx_col = v_flex().id("applied_effects_list").test_support().gap_2();
+        let card_args = RenderAppliedEffectsArgs {
+            state,
+            layer,
+            panel_entity,
+            chroma_color_picker,
+            tint_black_color_picker,
+            tint_white_color_picker,
+            shadow_color_picker,
+            shader_editor_open,
+            shader_editor,
+            wheels,
+            ui,
+            selects,
+            enums,
+            balance_cats,
+            collapsed,
+            group_collapsed,
+            fx_drag,
+            fx_hover,
+            cx,
+        };
         for (fx_idx, effect) in layer.effects.iter().enumerate() {
-            let eff_id = effect.id.clone();
-            let eff_id_toggle = effect.id.clone();
-            let eff_id_del = effect.id.clone();
-            let eff_id_disc = effect.id.clone();
-            let eff_id_drag = effect.id.clone();
-            let s_toggle = state.clone();
-            let s_del = state.clone();
-            let p_disc = panel_entity.clone();
-            let p_drag = panel_entity.clone();
-            let p_hover = panel_entity.clone();
-            let row_idx = fx_idx;
-            // Nested-collapsible state: expanded by default; explicit
-            // user collapses stick in `collapsed`.
-            let fx_open = !collapsed.contains(&eff_id);
-
-            // Parameter body (nested inside the collapsible card below).
-            let mut effect_box = v_flex().gap_1p5();
-
-            let has_any_modifier = layer
-                .modifier_graphs
-                .keys()
-                .any(|k| k.starts_with(&format!("effect:{}:", effect.id)));
-
-            let header_row = h_flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!(
-                                    "effect_disclosure_{}",
-                                    effect.id
-                                )))
-                                .test_support()
-                                .cursor_pointer()
-                                .w(px(10.))
-                                .text_color(cx.theme().muted_foreground)
-                                .hover(|s| s.text_color(ae::text()))
-                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                    let key = eff_id_disc.clone();
-                                    p_disc.update(cx, |this, cx| {
-                                        if !this.fx_collapsed.remove(key.as_str()) {
-                                            this.fx_collapsed.insert(key);
-                                        }
-                                        cx.notify();
-                                    });
-                                })
-                                .child(if fx_open { "▾" } else { "▸" }),
-                        )
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("effect_toggle_{}", effect.id)))
-                                .test_support()
-                                .cursor_pointer()
-                                .w(px(14.))
-                                .h(px(14.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_color(if effect.enabled {
-                                    cx.theme().foreground
-                                } else {
-                                    cx.theme().muted_foreground
-                                })
-                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                    s_toggle.update(cx, |s, cx| {
-                                        let _ = s.toggle_effect_enabled(&eff_id_toggle);
-                                        cx.notify();
-                                    });
-                                })
-                                .child(if effect.enabled {
-                                    icon_box(IconName::Eye)
-                                } else {
-                                    icon_box(IconName::EyeOff)
-                                }),
-                        )
-                        .child(
-                            div()
-                                .font_semibold()
-                                .text_color(if effect.enabled {
-                                    cx.theme().foreground
-                                } else {
-                                    cx.theme().muted_foreground
-                                })
-                                .child(effect.name.clone()),
-                        )
-                        .children(if has_any_modifier {
-                            Some(
-                                div()
-                                    .id(SharedString::from(format!(
-                                        "effect_graph_badge_{}",
-                                        effect.id
-                                    )))
-                                    .test_support()
-                                    .px_1p5()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .bg(rgba(0x9a9aa220))
-                                    .border_1()
-                                    .border_color(ae::haze())
-                                    .text_color(ae::haze())
-                                    .text_xs()
-                                    .font_medium()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(icon_box(IconName::Workflow))
-                                    .child("Graph"),
-                            )
-                        } else {
-                            None
-                        }),
-                )
-                .child(
-                    div()
-                        .id(SharedString::from(format!("effect_delete_{}", effect.id)))
-                        .test_support()
-                        .cursor_pointer()
-                        .w(px(14.))
-                        .h(px(14.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_color(cx.theme().muted_foreground)
-                        .hover(|s| s.text_color(ae::danger()))
-                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                            s_del.update(cx, |s, cx| {
-                                let _ = s.remove_effect_from_selected_layer(&eff_id_del);
-                                cx.notify();
-                            });
-                        })
-                        .child(icon_box(IconName::Trash)),
-                );
-
-            match &effect.effect_type {
-                // Fully declarative arms: every parameter renders from its
-                // declaration (no per-effect UI). Custom arms below keep
-                // only their bespoke parts (pickers, editors, gradients).
-                EffectType::GaussianBlur { .. }
-                | EffectType::BrightnessContrast { .. }
-                | EffectType::OuterGlow { .. } => {
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::Tint {
-                    map_black,
-                    map_white,
-                    ..
-                } => {
-                    let mb = map_black.value;
-                    let mw = map_white.value;
-                    let mb_hex = format!(
-                        "#{:02X}{:02X}{:02X}",
-                        (mb.r * 255.0) as u8,
-                        (mb.g * 255.0) as u8,
-                        (mb.b * 255.0) as u8
-                    );
-                    let mw_hex = format!(
-                        "#{:02X}{:02X}{:02X}",
-                        (mw.r * 255.0) as u8,
-                        (mw.g * 255.0) as u8,
-                        (mw.b * 255.0) as u8
-                    );
-
-                    // Expandable reference-styled editors, zero presets.
-                    let mut tint_stack = v_flex().gap_1p5();
-                    for (ed, label, color, hex, swatch_id, toggle_id, eid) in [
-                        (
-                            &tint_black_color_picker,
-                            "Map Black",
-                            mb,
-                            mb_hex.as_str(),
-                            "tint_black_swatch",
-                            "tint_black_color_wheel",
-                            "tint_black",
-                        ),
-                        (
-                            &tint_white_color_picker,
-                            "Map White",
-                            mw,
-                            mw_hex.as_str(),
-                            "tint_white_swatch",
-                            "tint_white_color_wheel",
-                            "tint_white",
-                        ),
-                    ] {
-                        let open = ed.read(cx).expanded;
-                        let ed_toggle: Entity<InspectorColorPicker> = (**ed).clone();
-                        let ed_render: Entity<InspectorColorPicker> = (**ed).clone();
-                        tint_stack = tint_stack.child(
-                            h_flex()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .border_b_1()
-                                .border_color(cx.theme().border)
-                                .child(
-                                    h_flex()
-                                        .gap_1p5()
-                                        .items_center()
-                                        .child(
-                                            div()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(label),
-                                        )
-                                        .child(
-                                            div()
-                                                .id(swatch_id)
-                                                .test_support()
-                                                .w(px(20.))
-                                                .h(px(14.))
-                                                .rounded_sm()
-                                                .border_1()
-                                                .border_color(cx.theme().border)
-                                                .bg(Rgba {
-                                                    r: color.r,
-                                                    g: color.g,
-                                                    b: color.b,
-                                                    a: color.a,
-                                                }),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().foreground)
-                                                .child(hex.to_string()),
-                                        )
-                                        .children(fx_color_modify_pill(
-                                            state, &layer.id, &eff_id, eid, cx,
-                                        ))
-                                        .child(
-                                            div()
-                                                .id(toggle_id)
-                                                .test_support()
-                                                .px_2()
-                                                .py_0p5()
-                                                .rounded_sm()
-                                                .cursor_pointer()
-                                                .text_xs()
-                                                .text_color(if open {
-                                                    cx.theme().accent_foreground
-                                                } else {
-                                                    cx.theme().muted_foreground
-                                                })
-                                                .bg(if open {
-                                                    cx.theme().accent
-                                                } else {
-                                                    cx.theme().muted
-                                                })
-                                                .child(if open { "Close" } else { "Edit" })
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    move |_event, window, cx| {
-                                                        ed_toggle.update(cx, |this, cx| {
-                                                            this.set_expanded(!open, color);
-                                                            cx.notify();
-                                                        });
-                                                        if !open {
-                                                            InspectorColorPicker::sync_inputs(
-                                                                &ed_toggle, None, window, cx,
-                                                            );
-                                                        }
-                                                    },
-                                                ),
-                                        ),
-                                ),
-                        );
-                        if open {
-                            tint_stack =
-                                tint_stack.child(crate::color_editor::render_color_editor(
-                                    &ed_render,
-                                    eid,
-                                    color,
-                                    panel_entity,
-                                    cx,
-                                ));
-                        }
-                    }
-                    effect_box = effect_box.child(tint_stack);
-                    // Amount rides the declaration (scalar widget); the
-                    // bespoke rows above keep the fixed Black/White editors.
-                    for decl in effect.declarations() {
-                        if decl.is_scalar() {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: &decl,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::Invert { .. } => {
-                    // Fully declarative: the amount row renders from its
-                    // declaration (scalar widget).
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::DropShadow { color, .. } => {
-                    let sc = color.value;
-                    let sc_hex = format!(
-                        "#{:02X}{:02X}{:02X}",
-                        (sc.r * 255.0) as u8,
-                        (sc.g * 255.0) as u8,
-                        (sc.b * 255.0) as u8
-                    );
-                    let open = shadow_color_picker.read(cx).expanded;
-                    let ed_toggle = shadow_color_picker.clone();
-                    let ed_render = shadow_color_picker.clone();
-                    effect_box = effect_box.child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .items_center()
-                                    .child(
-                                        div()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("Color"),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("shadow_color_swatch")
-                                            .test_support()
-                                            .w(px(20.))
-                                            .h(px(14.))
-                                            .rounded_sm()
-                                            .border_1()
-                                            .border_color(cx.theme().border)
-                                            .bg(Rgba {
-                                                r: sc.r,
-                                                g: sc.g,
-                                                b: sc.b,
-                                                a: sc.a,
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(sc_hex),
-                                    )
-                                    .children(fx_color_modify_pill(
-                                        state, &layer.id, &eff_id, "color", cx,
-                                    ))
-                                    .child(
-                                        div()
-                                            .id("shadow_color_wheel")
-                                            .test_support()
-                                            .px_2()
-                                            .py_0p5()
-                                            .rounded_sm()
-                                            .cursor_pointer()
-                                            .text_xs()
-                                            .text_color(if open {
-                                                cx.theme().accent_foreground
-                                            } else {
-                                                cx.theme().muted_foreground
-                                            })
-                                            .bg(if open {
-                                                cx.theme().accent
-                                            } else {
-                                                cx.theme().muted
-                                            })
-                                            .child(if open { "Close" } else { "Edit" })
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                move |_event, window, cx| {
-                                                    ed_toggle.update(cx, |this, cx| {
-                                                        this.set_expanded(!open, sc);
-                                                        cx.notify();
-                                                    });
-                                                    if !open {
-                                                        InspectorColorPicker::sync_inputs(
-                                                            &ed_toggle, None, window, cx,
-                                                        );
-                                                    }
-                                                },
-                                            ),
-                                    ),
-                            ),
-                    );
-                    if open {
-                        effect_box = effect_box.child(crate::color_editor::render_color_editor(
-                            &ed_render,
-                            "shadow_color",
-                            sc,
-                            panel_entity,
-                            cx,
-                        ));
-                    }
-                    // Distance / Angle / Softness / Opacity ride their
-                    // declarations (scalar widgets); the bespoke Color row
-                    // above keeps the fixed shadow picker.
-                    for decl in effect.declarations() {
-                        if decl.is_scalar() {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: &decl,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::GlslShader { code, .. } => {
-                    let code_preview = if code.len() > 60 {
-                        format!("{}...", &code[..60])
-                    } else {
-                        code.clone()
-                    };
-
-                    let mut presets_bar = h_flex().gap_1().items_center().flex_wrap();
-                    for (p_name, p_code) in EditorState::GLSL_PRESETS {
-                        let s_preset = state.clone();
-                        let eff_id_preset = eff_id.clone();
-                        let p_name_str = *p_name;
-                        let p_code_str = (*p_code).to_string();
-                        presets_bar = presets_bar.child(
-                            div()
-                                .cursor_pointer()
-                                .px_1p5()
-                                .py_0p5()
-                                .rounded_sm()
-                                .bg(cx.theme().muted)
-                                .hover(|s| {
-                                    s.bg(cx.theme().accent)
-                                        .text_color(cx.theme().accent_foreground)
-                                })
-                                .text_xs()
-                                .child(p_name_str)
-                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                    let c = p_code_str.clone();
-                                    let id = eff_id_preset.clone();
-                                    s_preset.update(cx, |s, cx| {
-                                        let _ = s.set_glsl_code(&id, c);
-                                        cx.notify();
-                                    });
-                                }),
-                        );
-                    }
-
-                    // P1..P4 ride their declarations (scalar widgets); the
-                    // code editor below stays bespoke.
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                    effect_box = effect_box.child(
-                        v_flex()
-                            .gap_1()
-                            .mt_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child("Presets:"),
-                            )
-                            .child(presets_bar)
-                            .child(
-                                div()
-                                    .id("glsl_code_preview")
-                                    .test_support()
-                                    .p_1p5()
-                                    .rounded_sm()
-                                    .bg(cx.theme().muted)
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .overflow_y_scroll()
-                                    .max_h(px(160.))
-                                    .child(code_preview),
-                            ),
-                    );
-                }
-                EffectType::ShaderLab {
-                    source: _,
-                    params,
-                    values,
-                    compile_error,
-                } => {
-                    // Resolved live values (overrides win over defaults).
-                    let resolved: HashMap<&str, &ShaderParamValue> = params
-                        .iter()
-                        .map(|p| (p.name.as_str(), values.get(&p.name).unwrap_or(&p.default)))
-                        .collect();
-
-                    // Status: last-good source always runs; errors show here.
-                    let status_row: AnyElement = match compile_error {
-                        Some(err) => v_flex()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(ae::danger())
-                                    .child("● Apply failed — previous shader still active"),
-                            )
-                            .child(div().text_xs().text_color(ae::danger()).child(err.clone()))
-                            .into_any_element(),
-                        None => div()
-                            .text_xs()
-                            .text_color(ae::text())
-                            .child(format!(
-                                "● Ready — {} param{} · GPU validated",
-                                params.len(),
-                                if params.len() == 1 { "" } else { "s" }
-                            ))
-                            .into_any_element(),
-                    };
-                    effect_box = effect_box.child(status_row);
-
-                    // Auto-generated parameter UI, grouped into nested
-                    // collapsibles (AE-style twirl-downs). Params without a
-                    // declared group render flat; grouped params collapse.
-                    let mut groups: Vec<(Option<String>, Vec<AnyElement>)> = Vec::new();
-                    for param in params {
-                        let gname = param.group.clone();
-                        if groups.last().map(|(n, _)| n != &gname).unwrap_or(true) {
-                            groups.push((gname, Vec::new()));
-                        }
-                        let slot = match groups.last_mut() {
-                            Some(s) => s,
-                            None => continue,
-                        };
-                        let pname = param.name.clone();
-                        let plabel = param.label.clone();
-                        let eff_key = eff_id.clone();
-                        let row: AnyElement = match param.param_type.widget_kind() {
-                            project::widget::WidgetKind::Slider
-                            | project::widget::WidgetKind::Integer
-                            | project::widget::WidgetKind::Angle => {
-                                let cur = match resolved.get(pname.as_str()) {
-                                    Some(ShaderParamValue::Int(v)) => format!("{v}"),
-                                    Some(v) => v.display(),
-                                    None => String::new(),
-                                };
-                                let unit = if matches!(
-                                    param.param_type,
-                                    project::shader::ShaderParamType::Angle
-                                ) {
-                                    "°"
-                                } else {
-                                    ""
-                                };
-                                crate::widgets::widget_scalar(crate::widgets::WidgetScalarArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_key,
-                                    field: &pname,
-                                    label: &format!("{plabel}{unit}"),
-                                    display: cur,
-                                    step: param.step.unwrap_or(0.05),
-                                    mult100: 100.0,
-                                    animated: false,
-                                    commit: crate::widgets::ScalarCommit::ShaderLab,
-                                    id_prefix: "",
-                                    cx,
-                                })
-                            }
-                            project::widget::WidgetKind::Checkbox => {
-                                let on = matches!(
-                                    resolved.get(pname.as_str()),
-                                    Some(ShaderParamValue::Bool(true))
-                                );
-                                let s_t = state.clone();
-                                let eid = eff_key.clone();
-                                let pn = pname.clone();
-                                crate::widgets::widget_bool(
-                                    &plabel,
-                                    on,
-                                    format!("shader_bool_{eff_key}_{pname}"),
-                                    &format!("Toggle {plabel}"),
-                                    move |next: bool, cx: &mut App| {
-                                        let (eid, pn) = (eid.clone(), pn.clone());
-                                        s_t.update(cx, |s, cx| {
-                                            let _ = s.set_shaderlab_param(
-                                                &eid,
-                                                &pn,
-                                                if next { 1.0 } else { 0.0 },
-                                            );
-                                            cx.notify();
-                                        });
-                                    },
-                                    None,
-                                    cx,
-                                )
-                            }
-                            project::widget::WidgetKind::Dropdown => {
-                                crate::widgets::widget_dropdown(
-                                    &eff_key,
-                                    &pname,
-                                    &plabel,
-                                    selects.get(&(eff_key.clone(), pname.clone())),
-                                    cx,
-                                )
-                            }
-                            project::widget::WidgetKind::Vec2
-                            | project::widget::WidgetKind::Vec3
-                            | project::widget::WidgetKind::Vec4
-                            | project::widget::WidgetKind::Color => {
-                                let (count, tags): (usize, &[&str]) = match &param.param_type {
-                                    project::shader::ShaderParamType::Vec2 => (2, &["X", "Y"]),
-                                    project::shader::ShaderParamType::Vec3 => (3, &["X", "Y", "Z"]),
-                                    project::shader::ShaderParamType::Vec4 => {
-                                        (4, &["X", "Y", "Z", "W"])
-                                    }
-                                    _ => (4, &["R", "G", "B", "A"]),
-                                };
-                                let mut values = vec![0.0f32; count];
-                                for (i, slot) in values.iter_mut().enumerate().take(count) {
-                                    *slot = match resolved.get(pname.as_str()) {
-                                        Some(ShaderParamValue::Vec2(a)) => {
-                                            a.get(i).copied().unwrap_or(0.0)
-                                        }
-                                        Some(ShaderParamValue::Vec3(a)) => {
-                                            a.get(i).copied().unwrap_or(0.0)
-                                        }
-                                        Some(ShaderParamValue::Vec4(a)) => {
-                                            a.get(i).copied().unwrap_or(0.0)
-                                        }
-                                        Some(ShaderParamValue::Color(c)) => {
-                                            [c.r, c.g, c.b, c.a].get(i).copied().unwrap_or(0.0)
-                                        }
-                                        Some(ShaderParamValue::Float(v)) => *v,
-                                        _ => 0.0,
-                                    };
-                                }
-                                crate::widgets::widget_vec(crate::widgets::WidgetVecArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    eff_id: &eff_key,
-                                    field: &pname,
-                                    label: &plabel,
-                                    tags,
-                                    values: &values,
-                                    linked: ui.vec_link.contains(&format!("{eff_key}:{pname}")),
-                                    cx,
-                                })
-                            }
-                            // Slider-family fallthrough is handled above;
-                            // unmapped kinds render nothing.
-                            _ => div().into_any_element(),
-                        };
-                        slot.1.push(row);
-                    }
-
-                    // Emit groups: declared groups become nested collapsibles,
-                    // ungrouped params stay flat.
-                    for (gname, rows) in groups {
-                        let rows_body = v_flex().gap_1p5().children(rows).into_any_element();
-                        match gname {
-                            None => effect_box = effect_box.child(rows_body),
-                            Some(g) => {
-                                let gkey = format!("{eff_id}:{g}");
-                                let gopen = !group_collapsed.contains(&gkey);
-                                let p_grp = panel_entity.clone();
-                                let gkey_t = gkey.clone();
-                                let gtitle = div()
-                                    .font_semibold()
-                                    .text_color(cx.theme().foreground)
-                                    .child(g.clone())
-                                    .into_any_element();
-                                effect_box = effect_box.child(nested_group(
-                                    SharedString::from(format!("shader_group_{gkey}")),
-                                    gtitle,
-                                    gopen,
-                                    move |cx| {
-                                        let key = gkey_t.clone();
-                                        p_grp.update(cx, |this, cx| {
-                                            if !this.fx_group_collapsed.remove(key.as_str()) {
-                                                this.fx_group_collapsed.insert(key);
-                                            }
-                                            cx.notify();
-                                        });
-                                    },
-                                    rows_body,
-                                ));
-                            }
-                        }
-                    }
-
-                    // Edit Shader toggle.
-                    let p_ed = panel_entity.clone();
-                    let eid_ed = eff_id.clone();
-                    let editor_open = shader_editor_open.as_deref() == Some(eff_id.as_str());
-                    effect_box = effect_box.child(
-                        div()
-                            .id(SharedString::from(format!("shader_edit_toggle_{eff_id}")))
-                            .test_support()
-                            .cursor_pointer()
-                            .mt_1()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .text_xs()
-                            .font_medium()
-                            .bg(if editor_open {
-                                cx.theme().primary
-                            } else {
-                                cx.theme().muted
-                            })
-                            .text_color(if editor_open {
-                                cx.theme().primary_foreground
-                            } else {
-                                cx.theme().foreground
-                            })
-                            .hover(|s| s.opacity(0.9))
-                            .text_center()
-                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                p_ed.update(cx, |this, cx| {
-                                    if this.shader_editor_open.as_deref() == Some(eid_ed.as_str()) {
-                                        this.shader_editor_open = None;
-                                    } else {
-                                        this.shader_editor_open = Some(eid_ed.clone());
-                                    }
-                                    cx.notify();
-                                });
-                            })
-                            .child(if editor_open {
-                                "Close Shader Editor"
-                            } else {
-                                "Edit Shader"
-                            }),
-                    );
-
-                    if editor_open {
-                        if let Some(ed) = shader_editor.as_ref() {
-                            let s_apply = state.clone();
-                            let eid_apply = eff_id.clone();
-                            let ed_apply = ed.clone();
-                            let s_export = state.clone();
-                            let eid_export = eff_id.clone();
-                            let s_import = state.clone();
-                            let eid_import = eff_id.clone();
-                            effect_box = effect_box
-                                .child(
-                                    div()
-                                        .id(SharedString::from(format!("shader_editor_box_{eff_id}")))
-                                        .test_support()
-                                        .mt_1()
-                                        .max_h(px(280.))
-                                        .overflow_y_scroll()
-                                        .border_1()
-                                        .border_color(cx.theme().border)
-                                        .rounded_sm()
-                                        .child(
-                                            Textarea::new(ed)
-                                                .h(px(220.))
-                                                .bordered(true),
-                                        ),
-                                )
-                                .child(
-                                    h_flex()
-                                        .mt_1()
-                                        .gap_1p5()
-                                        .items_center()
-                                        .child(
-                                            div()
-                                                .id(SharedString::from(format!("shader_apply_{eff_id}")))
-                                                .test_support()
-                                                .cursor_pointer()
-                                                .px_2()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .text_xs()
-                                                .font_semibold()
-                                                .bg(cx.theme().primary)
-                                                .text_color(cx.theme().primary_foreground)
-                                                .hover(|s| s.opacity(0.9))
-                                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                    let src = ed_apply.read(cx).value().to_string();
-                                                    s_apply.update(cx, |s, cx| {
-                                                        let _ = s.apply_shader_source(&eid_apply, &src);
-                                                        cx.notify();
-                                                    });
-                                                })
-                                                .child("Apply"),
-                                        )
-                                        .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .px_2()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .text_xs()
-                                                .bg(cx.theme().muted)
-                                                .text_color(cx.theme().foreground)
-                                                .hover(|s| s.bg(cx.theme().accent))
-                                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                    let s_exp = s_export.clone();
-                                                    let eid_exp = eid_export.clone();
-                                                    let src_now = s_exp.read(cx)
-                                                        .selected_layer()
-                                                        .and_then(|l| l.get_effect(&eid_exp))
-                                                        .and_then(|e| e.shader_source().map(str::to_string))
-                                                        .unwrap_or_default();
-                                                    cx.spawn(|cx: &mut AsyncApp| {
-                                                        let cx = cx.clone();
-                                                        async move {
-                                                            let (tx, rx) = std::sync::mpsc::channel();
-                                                            let _ = std::thread::Builder::new()
-                                                                .name("shader-export-worker".to_string())
-                                                                .stack_size(8 * 1024 * 1024)
-                                                                .spawn(move || {
-                                                                    let file = rfd::FileDialog::new()
-                                                                        .add_filter("GLSL Shader", &["glsl"])
-                                                                        .set_file_name("effect.glsl")
-                                                                        .save_file();
-                                                                    let _ = tx.send(file);
-                                                                });
-                                                            if let Ok(Some(path)) = rx.recv() {
-                                                                let _ = std::fs::write(&path, &src_now);
-                                                                let _ = cx;
-                                                            }
-                                                        }
-                                                    }).detach();
-                                                })
-                                                .child("Export"),
-                                        )
-                                        .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .px_2()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .text_xs()
-                                                .bg(cx.theme().muted)
-                                                .text_color(cx.theme().foreground)
-                                                .hover(|s| s.bg(cx.theme().accent))
-                                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                                    let s_imp = s_import.clone();
-                                                    let eid_imp = eid_import.clone();
-                                                    cx.spawn(|cx: &mut AsyncApp| {
-                                                        let cx = cx.clone();
-                                                        async move {
-                                                            let (tx, rx) = std::sync::mpsc::channel();
-                                                            let _ = std::thread::Builder::new()
-                                                                .name("shader-import-worker".to_string())
-                                                                .stack_size(8 * 1024 * 1024)
-                                                                .spawn(move || {
-                                                                    let file = rfd::FileDialog::new()
-                                                                        .add_filter("GLSL Shader", &["glsl", "txt"])
-                                                                        .pick_file();
-                                                                    let _ = tx.send(file);
-                                                                });
-                                                            if let Ok(Some(path)) = rx.recv() {
-                                                                if let Ok(src) = std::fs::read_to_string(&path) {
-                                                                    cx.update(|cx| {
-                                                                        s_imp.update(cx, |s, cx| {
-                                                                            let _ = s.apply_shader_source(&eid_imp, &src);
-                                                                            cx.notify();
-                                                                        });
-                                                                    });
-                                                                }
-                                                            }
-                                                        }
-                                                    }).detach();
-                                                })
-                                                .child("Import"),
-                                        ),
-                                );
-                            // Preset snippets (validate on the way in).
-                            let mut preset_row =
-                                h_flex().mt_1().gap_1p5().items_center().flex_wrap();
-                            for (pname, psrc) in [
-                                ("Grade", shader_presets::GRADE),
-                                ("Vignette", shader_presets::VIGNETTE),
-                                ("Scanlines", shader_presets::SCANLINES),
-                                ("Duotone", shader_presets::DUOTONE),
-                            ] {
-                                let s_pre = state.clone();
-                                let eid_pre = eff_id.clone();
-                                let psrc = psrc.to_string();
-                                preset_row = preset_row.child(
-                                    div()
-                                        .cursor_pointer()
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded_sm()
-                                        .bg(cx.theme().muted)
-                                        .hover(|s| {
-                                            s.bg(cx.theme().accent)
-                                                .text_color(cx.theme().accent_foreground)
-                                        })
-                                        .text_xs()
-                                        .on_mouse_down(
-                                            MouseButton::Left,
-                                            move |_event, _window, cx| {
-                                                let c = psrc.clone();
-                                                s_pre.update(cx, |s, cx| {
-                                                    let _ = s.apply_shader_source(&eid_pre, &c);
-                                                    cx.notify();
-                                                });
-                                            },
-                                        )
-                                        .child(pname),
-                                );
-                            }
-                            effect_box = effect_box.child(preset_row);
-                        }
-                    }
-                }
-                EffectType::DisplacementMap { .. } => {
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::ChromaKey { key_color, .. } => {
-                    let kc = key_color.value;
-                    let ck_hex = format!(
-                        "#{:02X}{:02X}{:02X}",
-                        (kc.r * 255.0) as u8,
-                        (kc.g * 255.0) as u8,
-                        (kc.b * 255.0) as u8
-                    );
-                    let open = chroma_color_picker.read(cx).expanded;
-                    let ed_toggle = chroma_color_picker.clone();
-                    let ed_render = chroma_color_picker.clone();
-
-                    effect_box = effect_box.child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .items_center()
-                                    .child(
-                                        div()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child("Key Color"),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("chroma_color_swatch")
-                                            .test_support()
-                                            .w(px(20.))
-                                            .h(px(14.))
-                                            .rounded_sm()
-                                            .border_1()
-                                            .border_color(cx.theme().border)
-                                            .bg(Rgba {
-                                                r: kc.r,
-                                                g: kc.g,
-                                                b: kc.b,
-                                                a: kc.a,
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("chroma_color_hex")
-                                            .test_support()
-                                            .text_xs()
-                                            .text_color(cx.theme().foreground)
-                                            .child(ck_hex),
-                                    )
-                                    .children(fx_color_modify_pill(
-                                        state,
-                                        &layer.id,
-                                        &eff_id,
-                                        "key_color",
-                                        cx,
-                                    ))
-                                    .child(
-                                        div()
-                                            .id("chroma_color_wheel")
-                                            .test_support()
-                                            .px_2()
-                                            .py_0p5()
-                                            .rounded_sm()
-                                            .cursor_pointer()
-                                            .text_xs()
-                                            .text_color(if open {
-                                                cx.theme().accent_foreground
-                                            } else {
-                                                cx.theme().muted_foreground
-                                            })
-                                            .bg(if open {
-                                                cx.theme().accent
-                                            } else {
-                                                cx.theme().muted
-                                            })
-                                            .child(if open { "Close" } else { "Edit" })
-                                            .on_mouse_down(
-                                                MouseButton::Left,
-                                                move |_event, window, cx| {
-                                                    ed_toggle.update(cx, |this, cx| {
-                                                        this.set_expanded(!open, kc);
-                                                        cx.notify();
-                                                    });
-                                                    if !open {
-                                                        InspectorColorPicker::sync_inputs(
-                                                            &ed_toggle, None, window, cx,
-                                                        );
-                                                    }
-                                                },
-                                            ),
-                                    ),
-                            ),
-                    );
-                    if open {
-                        effect_box = effect_box.child(crate::color_editor::render_color_editor(
-                            &ed_render,
-                            "chroma_color",
-                            kc,
-                            panel_entity,
-                            cx,
-                        ));
-                    }
-                    // Tolerance / Feather ride their declarations (scalar
-                    // widgets); the bespoke Key Color row above keeps the
-                    // fixed chroma picker.
-                    for decl in effect.declarations() {
-                        if decl.is_scalar() {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: &decl,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::LumaKey { .. } => {
-                    // Fully declarative: both rows render from declarations.
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::NoiseGenerator { .. } => {
-                    // Amount + monochrome checkbox ride their declarations.
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::Checkerboard { .. } => {
-                    // Swatches + size ride their declarations.
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::Curves { curve } => {
-                    // Master tone curve editor (linear identity when empty).
-                    let key = format!("effect_curve_{eff_id}");
-                    let sel = ui.curve_selected.get(&key).copied().unwrap_or(0);
-                    effect_box = effect_box.child(crate::widgets::curve_editor(
-                        crate::widgets::CurveEditorArgs {
-                            state,
-                            panel_entity,
-                            key: &key,
-                            target: CurveTarget::EffectCurve {
-                                layer_id: layer.id.clone(),
-                                eff_id: eff_id.clone(),
-                            },
-                            points: curve,
-                            selected: sel,
-                            spec: crate::widgets::CurveSpec::TONE,
-                            cx,
-                        },
-                    ));
-                }
-                EffectType::GradientRamp { .. } => {
-                    // N-stop gradient editor over the ramp stops (bar,
-                    // draggable diamonds, wheel, reverse, presets) + angle row.
-                    let decls = effect.declarations();
-                    let find = |f: &str| decls.iter().find(|d| d.field == f).cloned();
-                    let stops = effect.effect_type.gradient_ramp_stops().unwrap_or_else(|| {
-                        vec![
-                            project::GradientStop::new(0.0, Color::BLACK),
-                            project::GradientStop::new(1.0, Color::WHITE),
-                        ]
-                    });
-                    effect_box = effect_box.child(crate::widgets::widget_gradient(
-                        crate::widgets::WidgetGradientArgs {
-                            state,
-                            panel: panel_entity,
-                            layer_id: &layer.id,
-                            eff_id: &eff_id,
-                            stops,
-                            sel: ui.gradient_stop.get(&eff_id).copied().unwrap_or(0),
-                            wheels,
-                            cx,
-                        },
-                    ));
-                    if let Some(angle) = find("angle") {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &angle,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                    // Animatable radial geometry + dither + fill-alpha
-                    // share the generic row.
-                    for f in &["center_x", "center_y", "radius", "dither", "fill_alpha"] {
-                        if let Some(decl) = find(f) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: &decl,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::TextSplitAnimator { .. } => {
-                    let decls = effect.declarations();
-                    let find_decl = |f: &str| decls.iter().find(|d| d.field == f);
-
-                    // Group styling helper
-                    let render_group_header = |title: &str| {
-                        h_flex()
-                            .items_center()
-                            .pt_1()
-                            .pb_0p5()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(cx.theme().primary)
-                            .child(format!("[ {} ]", title))
-                    };
-
-                    // 1. [ SPLIT ENGINE ]
-                    effect_box = effect_box.child(render_group_header("SPLIT ENGINE"));
-                    for f in &["split_by", "order", "random_seed"] {
-                        if let Some(d) = find_decl(f) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: d,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-
-                    // 2. [ TIMING & RANGE ]
-                    effect_box = effect_box.child(render_group_header("TIMING & RANGE"));
-                    for f in &["progress", "spread", "lock_layout", "easing"] {
-                        if let Some(d) = find_decl(f) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: d,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-
-                    // 3. [ 2D TRANSFORM OFFSETS ]
-                    effect_box = effect_box.child(render_group_header("2D TRANSFORM OFFSETS"));
-                    for f in &["position_x", "position_y", "rotation", "opacity"] {
-                        if let Some(d) = find_decl(f) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: d,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-
-                    // 4. [ ALIGNMENT ]
-                    effect_box = effect_box.child(render_group_header("ALIGNMENT"));
-                    for f in &["anchor_x", "anchor_y"] {
-                        if let Some(d) = find_decl(f) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: d,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::Perspective { .. }
-                | EffectType::TextOutline { .. }
-                | EffectType::TextBevel { .. }
-                | EffectType::Bloom { .. }
-                | EffectType::Tiler { .. }
-                | EffectType::SwapColor { .. }
-                | EffectType::Warp { .. }
-                | EffectType::Exposure { .. }
-                | EffectType::Vibrance { .. }
-                | EffectType::Levels { .. }
-                | EffectType::HueSaturation { .. }
-                | EffectType::Sharpen { .. }
-                | EffectType::Vignette { .. }
-                | EffectType::CelShading { .. }
-                | EffectType::OilPaint { .. }
-                | EffectType::MatchColor { .. }
-                | EffectType::MatchLight { .. }
-                | EffectType::InnerGlow { .. }
-                | EffectType::Dither { .. }
-                | EffectType::RimLight { .. }
-                | EffectType::TrimPath { .. }
-                | EffectType::SinePath { .. }
-                | EffectType::InstancePath { .. } => {
-                    // Match Color/Light prepend a reference-layer chip row
-                    // (layer list is dynamic; declarations stay static).
-                    if let EffectType::MatchColor {
-                        reference_layer, ..
-                    }
-                    | EffectType::MatchLight {
-                        reference_layer, ..
-                    } = &effect.effect_type
-                    {
-                        let current = reference_layer.clone();
-                        let others: Vec<(String, String)> = state
-                            .read(cx)
-                            .active_composition()
-                            .map(|c| {
-                                c.layers
-                                    .iter()
-                                    .filter(|l| l.id != layer.id)
-                                    .map(|l| (l.id.clone(), l.name.clone()))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        let mut chips = h_flex().gap_1().items_center().flex_wrap();
-                        let s_none = state.clone();
-                        let lid_none = layer.id.clone();
-                        let eid_none = eff_id.clone();
-                        chips = chips.child(
-                            div()
-                                .id(SharedString::from(format!("match_ref_none_{eff_id}")))
-                                .test_support()
-                                .cursor_pointer()
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .text_xs()
-                                .bg(if current.is_empty() {
-                                    cx.theme().accent
-                                } else {
-                                    cx.theme().muted
-                                })
-                                .text_color(if current.is_empty() {
-                                    cx.theme().accent_foreground
-                                } else {
-                                    cx.theme().muted_foreground
-                                })
-                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                    s_none.update(cx, |s, cx| {
-                                        let _ = s.set_match_reference(&lid_none, &eid_none, "");
-                                        cx.notify();
-                                    });
-                                })
-                                .child("None"),
-                        );
-                        for (oid, oname) in others {
-                            let s_c = state.clone();
-                            let lid_c = layer.id.clone();
-                            let eid_c = eff_id.clone();
-                            let sel = current == oid;
-                            chips = chips.child(
-                                div()
-                                    .id(SharedString::from(format!("match_ref_{eff_id}_{oid}")))
-                                    .test_support()
-                                    .cursor_pointer()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .text_xs()
-                                    .bg(if sel {
-                                        cx.theme().accent
-                                    } else {
-                                        cx.theme().muted
-                                    })
-                                    .text_color(if sel {
-                                        cx.theme().accent_foreground
-                                    } else {
-                                        cx.theme().muted_foreground
-                                    })
-                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
-                                        let oid_c = oid.clone();
-                                        s_c.update(cx, |s, cx| {
-                                            let _ = s.set_match_reference(&lid_c, &eid_c, &oid_c);
-                                            cx.notify();
-                                        });
-                                    })
-                                    .child(oname),
-                            );
-                        }
-                        effect_box = effect_box.child(
-                            v_flex()
-                                .gap_1()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground)
-                                        .child("Reference"),
-                                )
-                                .child(chips),
-                        );
-                    }
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                // Puppet Warp renders its declarations plus a placement
-                // hint (pins live in the viewport overlay; an empty pin
-                // list would otherwise show nothing at all).
-                EffectType::Puppet { .. } => {
-                    effect_box = effect_box.child(
-                        div()
-                            .id(SharedString::from(format!("puppet_hint_{eff_id}")))
-                            .test_support()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child("Double-click the layer to add pins · drag to move · right-click deletes"),
-                    );
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                // Modular stock plug-ins render from the same declarations
-                // as every other effect (scalars + color slots).
-                // Color Balance gets a range picker (Shadows / Midtones /
-                // Highlights) that filters its nine sliders to one group.
-                EffectType::Stock { plugin, .. }
-                    if *plugin == project::StockPlugin::ColorBalance =>
-                {
-                    let range = balance_cats
-                        .get(&eff_id)
-                        .and_then(|cb| cb.read(cx).selected_value())
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|| "Shadows".to_string());
-                    let prefix = match range.as_str() {
-                        "Midtones" => "midtones_",
-                        "Highlights" => "highlights_",
-                        _ => "shadows_",
-                    };
-                    let picker: AnyElement = match balance_cats.get(&eff_id) {
-                        Some(cb) => div()
-                            .id(SharedString::from(format!("stock_balance_cat_{eff_id}")))
-                            .test_support()
-                            .w(px(140.))
-                            .child(Combobox::new(cb).menu_width(px(260.)).into_any_element())
-                            .into_any_element(),
-                        None => div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(range.clone())
-                            .into_any_element(),
-                    };
-                    effect_box = effect_box.child(
-                        h_flex()
-                            .items_center()
-                            .justify_between()
-                            .text_xs()
-                            .child(div().text_color(cx.theme().muted_foreground).child("Range"))
-                            .child(picker),
-                    );
-                    for decl in effect.declarations() {
-                        if decl.field.starts_with(prefix) {
-                            effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                                crate::widgets::WidgetForDeclArgs {
-                                    state,
-                                    panel: panel_entity,
-                                    layer_id: &layer.id,
-                                    eff_id: &eff_id,
-                                    decl: &decl,
-                                    wheels,
-                                    enums,
-                                    cx,
-                                },
-                            ));
-                        }
-                    }
-                }
-                EffectType::Stock { .. } => {
-                    for decl in effect.declarations() {
-                        effect_box = effect_box.child(crate::widgets::widget_for_decl(
-                            crate::widgets::WidgetForDeclArgs {
-                                state,
-                                panel: panel_entity,
-                                layer_id: &layer.id,
-                                eff_id: &eff_id,
-                                decl: &decl,
-                                wheels,
-                                enums,
-                                cx,
-                            },
-                        ));
-                    }
-                }
-                EffectType::NodeGraph { .. } => {
-                    // No params: one Edit Graph button opens the graph window
-                    // (graph carried inline on the effect under `graph:{id}`).
-                    let st = state.clone();
-                    let lid = layer.id.clone();
-                    let eid = eff_id.clone();
-                    effect_box = effect_box.child(
-                        div()
-                            .id(SharedString::from(format!("effect_edit_graph_{eff_id}")))
-                            .test_support()
-                            .cursor_pointer()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .text_xs()
-                            .bg(cx.theme().accent)
-                            .text_color(cx.theme().accent_foreground)
-                            .hover(|h| h.opacity(0.85))
-                            .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
-                                crate::modifier_graph_view::open_modifier_graph_window(
-                                    st.clone(),
-                                    lid.clone(),
-                                    format!("graph:{eid}"),
-                                    window,
-                                    cx,
-                                );
-                            })
-                            .child("Edit Graph"),
-                    );
-                }
-            }
-
-            // AE-style nested collapsible: the header (disclosure, eye,
-            // name, trash) always mounts so the card keeps its test id and
-            // actions; the parameter body mounts only while expanded.
-            let params_body = if fx_open {
-                effect_box.into_any_element()
-            } else {
-                div().into_any_element()
-            };
-            fx_col = fx_col.child(
-                v_flex()
-                    .id(SharedString::from(format!("applied_effect_{}", effect.id)))
-                    .test_support()
-                    .p_2()
-                    .rounded_sm()
-                    .bg(cx.theme().secondary)
-                    .gap_1p5()
-                    .border_t_2()
-                    .border_color({
-                        let show = fx_hover == &Some(row_idx)
-                            && fx_drag
-                                .as_ref()
-                                .map(|(id, _)| id != &effect.id)
-                                .unwrap_or(false);
-                        if show {
-                            ae::fog()
-                        } else {
-                            cx.theme().secondary.into()
-                        }
-                    })
-                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                        let start_y = event.position.y / px(1.0);
-                        // Arm a potential reorder drag (commits on mouseup
-                        // over another card; plain clicks just interact).
-                        p_drag.update(cx, |this, cx| {
-                            this.fx_drag = Some((eff_id_drag.clone(), row_idx));
-                            this.fx_hover = None;
-                            this.fx_start_y = start_y;
-                            cx.notify();
-                        });
-                    })
-                    .on_mouse_move(move |event, _window, cx| {
-                        // Another card hovered mid-drag → drop target.
-                        let y = event.position.y / px(1.0);
-                        p_hover.update(cx, |this, cx| {
-                            if let Some((_, from)) = this.fx_drag.clone() {
-                                if (y - this.fx_start_y).abs() > 4.0
-                                    && from != row_idx
-                                    && this.fx_hover != Some(row_idx)
-                                {
-                                    this.fx_hover = Some(row_idx);
-                                    cx.notify();
-                                }
-                            }
-                        });
-                    })
-                    .child(
-                        Collapsible::new()
-                            .open(fx_open)
-                            .child(header_row)
-                            .content(params_body),
-                    ),
-            );
+            fx_col = fx_col.child(render_applied_effect_card(&card_args, fx_idx, effect));
         }
         // Commit/clear on the list (not per card): leaving one card for
         // another must not clear mid-drag; release outside clears.
