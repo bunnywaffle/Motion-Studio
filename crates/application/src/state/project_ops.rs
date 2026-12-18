@@ -1,5 +1,6 @@
 // Split from state.rs (Phase 3): EditorState impl part.
 use super::*;
+use std::collections::HashMap;
 
 impl EditorState {
     // --- Undo / redo (snapshot history) ---
@@ -323,6 +324,165 @@ impl EditorState {
                 layer.set_solo(!layer.is_solo());
             }
         }
+    }
+
+    /// Rename a layer in the active composition.
+    pub fn rename_layer(&mut self, layer_id: &str, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        self.checkpoint();
+        if let Some(comp) = self.active_composition_mut() {
+            if let Some(layer) = comp.get_layer_mut(layer_id) {
+                layer.name = name.to_string();
+            }
+        }
+    }
+
+    /// Duplicate a composition (fresh comp id; layer ids remapped,
+    /// parent/matte references rewired to the copies).
+    pub fn duplicate_composition(&mut self, comp_id: &str) -> Result<String, String> {
+        self.checkpoint();
+        let src = self
+            .project
+            .get_composition(comp_id)
+            .cloned()
+            .ok_or_else(|| format!("Composition {comp_id} not found"))?;
+        let mut counter = self.project.compositions.len() + 1;
+        let mut new_id = format!("comp_{counter}");
+        while self.project.get_composition(&new_id).is_some() {
+            counter += 1;
+            new_id = format!("comp_{counter}");
+        }
+        let mut copy = src.clone();
+        copy.id = new_id.clone();
+        copy.name = format!("{} Copy", src.name);
+        let mut id_map: HashMap<String, String> = HashMap::new();
+        for layer in copy.layers.iter_mut() {
+            let fresh = format!("{}_c{counter}", layer.id);
+            id_map.insert(layer.id.clone(), fresh.clone());
+            layer.id = fresh;
+        }
+        for layer in copy.layers.iter_mut() {
+            if let Some(pid) = &layer.parent_id.clone() {
+                layer.parent_id = id_map.get(pid).cloned();
+            }
+            if let Some(mid) = &layer.matte_layer_id.clone() {
+                layer.matte_layer_id = id_map.get(mid).cloned();
+            }
+        }
+        self.project_mut()
+            .add_composition(copy)
+            .map_err(|e| format!("{e:?}"))?;
+        Ok(new_id)
+    }
+
+    /// Pre-compose the given layer: move its source/effects/masks into a
+    /// new composition (same canvas size) and replace it in place with a
+    /// nested-composition layer keeping transform/opacity/blend.
+    pub fn precompose_layer(&mut self, layer_id: &str) -> Result<String, String> {
+        self.checkpoint();
+        let comp = self
+            .active_composition()
+            .cloned()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer(layer_id)
+            .cloned()
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let fps = comp.frame_rate;
+        let dur_secs =
+            (layer.out_point.seconds() - layer.in_point.seconds()).max(1.0 / fps.max(1.0));
+        let mut counter = self.project.compositions.len() + 1;
+        let mut new_id = format!("comp_pre_{counter}");
+        while self.project.get_composition(&new_id).is_some() {
+            counter += 1;
+            new_id = format!("comp_pre_{counter}");
+        }
+        let mut inner = layer.clone();
+        inner.id = format!("{}_inner", layer.id);
+        inner.parent_id = None;
+        inner.matte_layer_id = None;
+        inner.matte_mode = project::TrackMatteMode::None;
+        inner.in_point = TimeCode::from_seconds(0.0, fps);
+        inner.out_point = TimeCode::from_seconds(dur_secs, fps);
+        inner.start_offset = None;
+        let mut new_comp = Composition::new(
+            &new_id,
+            &layer.name,
+            comp.width,
+            comp.height,
+            fps,
+            TimeCode::from_seconds(dur_secs, fps),
+        );
+        new_comp.add_layer(inner).map_err(|e| format!("{e:?}"))?;
+        self.project_mut()
+            .add_composition(new_comp)
+            .map_err(|e| format!("{e:?}"))?;
+        let parent_comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let parent = parent_comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| "Layer vanished".to_string())?;
+        parent.source = LayerSource::NestedComposition {
+            composition_id: new_id.clone(),
+        };
+        parent.start_offset = Some(layer.in_point);
+        parent.time_remapping = None;
+        parent.effects.clear();
+        parent.masks.clear();
+        Ok(new_id)
+    }
+
+    /// Toggle time remapping on a layer (the evaluator applies it for
+    /// nested compositions). Enabling seeds an identity remap.
+    /// Returns the new enabled state.
+    pub fn toggle_time_remapping(&mut self, layer_id: &str) -> bool {
+        self.checkpoint();
+        let Some(comp) = self.active_composition_mut() else {
+            return false;
+        };
+        let Some(layer) = comp.get_layer_mut(layer_id) else {
+            return false;
+        };
+        if layer.time_remapping.is_some() {
+            layer.time_remapping = None;
+            return false;
+        }
+        let start = layer.start_offset.map(|tc| tc.seconds()).unwrap_or(0.0);
+        let dur = (layer.out_point.seconds() - layer.in_point.seconds()).max(0.0);
+        let mut prop = Property::new("Time Remapping", start);
+        prop.keyframes.push(Keyframe::new(layer.in_point, start));
+        prop.keyframes
+            .push(Keyframe::new(layer.out_point, start + dur));
+        layer.time_remapping = Some(prop);
+        true
+    }
+
+    /// Freeze the layer at the current playhead frame (constant time
+    /// remapping; effective for nested compositions).
+    pub fn freeze_frame_at_playhead(&mut self, layer_id: &str) -> Result<(), String> {
+        self.checkpoint();
+        let playhead = self.clock.timecode().seconds();
+        let comp = self
+            .active_composition_mut()
+            .ok_or_else(|| "No active composition".to_string())?;
+        let layer = comp
+            .get_layer_mut(layer_id)
+            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        let in_s = layer.in_point.seconds();
+        let out_s = layer.out_point.seconds();
+        let start_off = layer.start_offset.map(|tc| tc.seconds()).unwrap_or(0.0);
+        let local = (playhead - in_s + start_off).clamp(0.0, (out_s - in_s).max(0.0));
+        let mut prop = Property::new("Time Remapping", local);
+        prop.keyframes = vec![
+            Keyframe::new(layer.in_point, local),
+            Keyframe::new(layer.out_point, local),
+        ];
+        layer.time_remapping = Some(prop);
+        Ok(())
     }
 
     /// Add a new colored solid layer into the active composition.

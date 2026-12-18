@@ -2598,7 +2598,7 @@ pub fn layer_render_box(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> Bou
 /// `(0, 0)`). The viewer maps these through the world matrix, so handles
 /// sit on the shell box for every layer kind.
 pub fn gizmo_local_corners(layer: &EvaluatedLayer, base_w: f32, base_h: f32) -> [Vec2; 4] {
-    let b = layer_local_box(layer, base_w, base_h);
+    let b = layer_render_box(layer, base_w, base_h);
     [
         Vec2::new(b.min.x, b.min.y),
         Vec2::new(b.max.x, b.min.y),

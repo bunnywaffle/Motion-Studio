@@ -2533,6 +2533,39 @@ impl EditorState {
         }
     }
 
+    /// Set the interpolation mode on every keyframe of a property.
+    pub fn set_property_interpolation(
+        &mut self,
+        layer_id: &str,
+        prop_path: &str,
+        mode: project::KeyframeInterpolation,
+    ) {
+        self.checkpoint();
+        let Some(comp) = self.active_composition_mut() else {
+            return;
+        };
+        let Some(layer) = comp.get_layer_mut(layer_id) else {
+            return;
+        };
+        if let Some(prop) = super::graph_prop_mut(layer, prop_path) {
+            for kf in prop.keyframes.iter_mut() {
+                kf.interpolation = mode;
+            }
+            return;
+        }
+        let matched = match prop_path {
+            "transform.position" => Some(&mut layer.transform.position),
+            "transform.scale" => Some(&mut layer.transform.scale),
+            "transform.anchor_point" => Some(&mut layer.transform.anchor_point),
+            _ => None,
+        };
+        if let Some(prop) = matched {
+            for kf in prop.keyframes.iter_mut() {
+                kf.interpolation = mode;
+            }
+        }
+    }
+
     /// Set parent layer ID on the specified layer.
     ///
     /// After Effects semantics: any layer can parent any other layer, and

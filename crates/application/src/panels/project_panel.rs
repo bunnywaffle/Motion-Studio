@@ -3166,6 +3166,51 @@ impl Render for ProjectPanel {
                             .text_color(cx.theme().muted_foreground)
                             .cursor_not_allowed();
                     }
+                    let asset_path_rev = s_menu
+                        .read(cx)
+                        .project
+                        .get_asset(asset_id)
+                        .map(|a| a.path.clone());
+                    if let Some(path_rev) = asset_path_rev {
+                        let p_rev = p_close.clone();
+                        menu_items = menu_items.child(
+                            div()
+                                .id("proj_ctx_reveal_asset")
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    let path_spawn = path_rev.clone();
+                                    std::thread::spawn(move || {
+                                        #[cfg(windows)]
+                                        let _ = std::process::Command::new("explorer")
+                                            .arg(&path_spawn)
+                                            .spawn();
+                                        #[cfg(target_os = "macos")]
+                                        let _ = std::process::Command::new("open")
+                                            .arg(&path_spawn)
+                                            .spawn();
+                                        #[cfg(all(not(windows), not(target_os = "macos")))]
+                                        let _ = std::process::Command::new("xdg-open")
+                                            .arg(&path_spawn)
+                                            .spawn();
+                                    });
+                                    p_rev.update(cx, |this, cx| {
+                                        this.close_context_menu();
+                                        cx.notify();
+                                    });
+                                })
+                                .child("Reveal in Explorer"),
+                        );
+                    }
+
                     menu_items = menu_items
                         .child(
                             div()
@@ -3413,6 +3458,35 @@ impl Render for ProjectPanel {
                     let cid_open = comp_id.clone();
                     let s_del = s_menu.clone();
                     let p_del = p_close.clone();
+                    let s_dup = s_menu.clone();
+                    let p_dup = p_close.clone();
+                    let cid_dup = comp_id.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("proj_ctx_dup_comp")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_dup.update(cx, |s, cx| {
+                                    let _ = s.duplicate_composition(&cid_dup);
+                                    cx.notify();
+                                });
+                                p_dup.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Duplicate Composition"),
+                    );
+
                     menu_items = menu_items
                         .child(
                             div()

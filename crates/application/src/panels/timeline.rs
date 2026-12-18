@@ -809,6 +809,7 @@ fn timeline_scrub(args: TimelineScrubArgs<'_>) -> Div {
 }
 
 #[derive(Clone, Debug)]
+
 pub enum ContextMenuTarget {
     Layer(String),
     Effect {
@@ -831,6 +832,13 @@ pub enum ContextMenuTarget {
         at_s: f64,
     },
     EmptyTrackArea,
+}
+
+/// Live rename editor for one layer (Enter commits, blur cancels).
+pub struct LayerRenameEditor {
+    pub target: String,
+    pub editor: Entity<InputState>,
+    pub _sub: Subscription,
 }
 
 #[derive(Clone, Debug)]
@@ -871,6 +879,7 @@ pub struct TimelinePanel {
     /// Parent Combobox option fingerprints per layer (recreate on change).
     pub tl_parent_fp: HashMap<String, String>,
     pub context_menu: Option<ContextMenuState>,
+    pub layer_rename: Option<LayerRenameEditor>,
     pub is_scrubbing_ruler: bool,
     pub last_scrub_frame: Option<i64>,
     pub ruler_origin_x: f32,
@@ -3247,11 +3256,21 @@ fn render_timeline_layer_row(
                 }))
                 // Layer Name (reorder via drag-and-drop onto rows)
                 .child(
-                    div()
-                        .max_w(px(72.))
-                        .truncate()
-                        .font_semibold()
-                        .child(layer.name.clone()),
+                    div().max_w(px(72.)).truncate().font_semibold().child(
+                        if panel
+                            .layer_rename
+                            .as_ref()
+                            .is_some_and(|e| e.target == layer.id)
+                        {
+                            gpui_kit::component::input::Input::new(
+                                &panel.layer_rename.as_ref().unwrap().editor,
+                            )
+                            .text_xs()
+                            .into_any_element()
+                        } else {
+                            div().child(layer.name.clone()).into_any_element()
+                        },
+                    ),
                 ),
         )
         // Right controls: Mode, Matte, Parent, Delete
@@ -5375,6 +5394,7 @@ impl TimelinePanel {
             tl_combo_subs: HashMap::new(),
             tl_parent_fp: HashMap::new(),
             context_menu: None,
+            layer_rename: None,
             is_scrubbing_ruler: false,
             last_scrub_frame: None,
             ruler_origin_x: 380.0,
@@ -5501,6 +5521,50 @@ impl TimelinePanel {
         let max_start = (total_duration - vis_dur).max(0.0);
         let step = vis_dur * 0.25;
         self.timeline_view_t0 = (start + step).min(max_start);
+    }
+
+    /// Begin renaming a layer (Enter commits, blur cancels).
+    pub fn begin_layer_rename(
+        &mut self,
+        lid: &str,
+        initial: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let editor = cx.new(|cx| {
+            let mut st = InputState::new(window, cx);
+            st.set_value(initial, window, cx);
+            st
+        });
+        let st = self.state.clone();
+        let lid_s = lid.to_string();
+        let sub = cx.subscribe(
+            &editor,
+            move |this: &mut Self, input: Entity<InputState>, event: &InputEvent, cx| match event {
+                InputEvent::PressEnter { .. } => {
+                    let text = input.read(cx).value().trim().to_string();
+                    st.update(cx, |s, cx| {
+                        s.rename_layer(&lid_s, &text);
+                        cx.notify();
+                    });
+                    this.layer_rename = None;
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.layer_rename = None;
+                    cx.notify();
+                }
+                _ => {}
+            },
+        );
+        self.layer_rename = Some(LayerRenameEditor {
+            target: lid.to_string(),
+            editor: editor.clone(),
+            _sub: sub,
+        });
+        let handle = editor.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
+        cx.notify();
     }
 
     pub fn open_context_menu(&mut self, target: ContextMenuTarget, pos: Point<Pixels>) {
@@ -7333,6 +7397,384 @@ impl Render for TimelinePanel {
                     }
                     menu_items = menu_items.child(pst_item.child("Paste Layer"));
 
+                    let layer_now = s_menu
+                        .read(cx)
+                        .active_composition()
+                        .and_then(|c| c.get_layer(&target_lid).cloned());
+                    let cur_blend = layer_now.as_ref().map(|l| l.blend_mode);
+                    let cur_matte = layer_now.as_ref().map(|l| l.matte_mode);
+                    let is_locked = layer_now.as_ref().is_some_and(|l| l.locked);
+                    let is_solo = layer_now.as_ref().is_some_and(|l| l.solo);
+                    let is_visible = layer_now.as_ref().is_some_and(|l| l.visible);
+                    let is_nested = matches!(
+                        layer_now.as_ref().map(|l| &l.source),
+                        Some(project::LayerSource::NestedComposition { .. })
+                    );
+                    let has_remap = layer_now
+                        .as_ref()
+                        .is_some_and(|l| l.time_remapping.is_some());
+                    let cur_name = layer_now
+                        .as_ref()
+                        .map(|l| l.name.clone())
+                        .unwrap_or_default();
+                    let p_ren = p_close.clone();
+                    let t_ren = target_lid.clone();
+                    let name_ren = cur_name.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_rename_layer")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                                p_ren.update(cx, |this, cx| {
+                                    this.begin_layer_rename(&t_ren, name_ren.clone(), window, cx);
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Rename Layer..."),
+                    );
+                    menu_items = menu_items.child(
+                        div()
+                            .px_2()
+                            .pt_2()
+                            .pb_0p5()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Blending Mode"),
+                    );
+                    menu_items = menu_items.child({
+                        let mut row = div()
+                            .id("timeline_ctx_blend_modes")
+                            .test_support()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .px_2()
+                            .py_1();
+                        for mode in [
+                            BlendMode::Normal,
+                            BlendMode::Dissolve,
+                            BlendMode::Multiply,
+                            BlendMode::Screen,
+                            BlendMode::Add,
+                            BlendMode::Subtract,
+                            BlendMode::Difference,
+                            BlendMode::Exclusion,
+                            BlendMode::Darken,
+                            BlendMode::Lighten,
+                            BlendMode::ColorDodge,
+                            BlendMode::ColorBurn,
+                            BlendMode::HardLight,
+                            BlendMode::SoftLight,
+                            BlendMode::Overlay,
+                            BlendMode::Hue,
+                            BlendMode::Saturation,
+                            BlendMode::Color,
+                            BlendMode::Luminosity,
+                        ] {
+                            let s_chip = s_menu.clone();
+                            let p_chip = p_close.clone();
+                            let t_chip = target_lid.clone();
+                            row = row.child(
+                                div()
+                                    .id(SharedString::from(format!(
+                                        "timeline_ctx_blend_modes_{mode:?}"
+                                    )))
+                                    .test_support()
+                                    .cursor_pointer()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded_full()
+                                    .text_xs()
+                                    .bg(if cur_blend == Some(mode) {
+                                        cx.theme().accent
+                                    } else {
+                                        cx.theme().muted
+                                    })
+                                    .text_color(if cur_blend == Some(mode) {
+                                        cx.theme().accent_foreground
+                                    } else {
+                                        cx.theme().foreground
+                                    })
+                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                        s_chip.update(cx, |s, cx| {
+                                            s.set_layer_blend_mode(&t_chip, mode);
+                                            cx.notify();
+                                        });
+                                        p_chip.update(cx, |this, cx| {
+                                            this.close_context_menu();
+                                            cx.notify();
+                                        });
+                                    })
+                                    .child(format!("{mode:?}")),
+                            );
+                        }
+                        row
+                    });
+
+                    menu_items = menu_items.child(
+                        div()
+                            .px_2()
+                            .pt_2()
+                            .pb_0p5()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("Track Matte"),
+                    );
+
+                    menu_items = menu_items.child({
+                        let mut row = div()
+                            .id("timeline_ctx_matte_modes")
+                            .test_support()
+                            .flex()
+                            .flex_wrap()
+                            .gap_1()
+                            .px_2()
+                            .py_1();
+                        for (mode, mode_label) in [
+                            (TrackMatteMode::None, "None"),
+                            (TrackMatteMode::Alpha, "Alpha"),
+                            (TrackMatteMode::AlphaInverted, "Alpha Inverted"),
+                            (TrackMatteMode::Luma, "Luma"),
+                            (TrackMatteMode::LumaInverted, "Luma Inverted"),
+                        ] {
+                            let s_chipm = s_menu.clone();
+                            let p_chipm = p_close.clone();
+                            let t_chipm = target_lid.clone();
+                            row = row.child(
+                                div()
+                                    .id(SharedString::from(format!(
+                                        "timeline_ctx_matte_modes_{mode_label}"
+                                    )))
+                                    .test_support()
+                                    .cursor_pointer()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .rounded_full()
+                                    .text_xs()
+                                    .bg(if cur_matte == Some(mode) {
+                                        cx.theme().accent
+                                    } else {
+                                        cx.theme().muted
+                                    })
+                                    .text_color(if cur_matte == Some(mode) {
+                                        cx.theme().accent_foreground
+                                    } else {
+                                        cx.theme().foreground
+                                    })
+                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                        s_chipm.update(cx, |s, cx| {
+                                            s.set_layer_track_matte(&t_chipm, mode, None);
+                                            cx.notify();
+                                        });
+                                        p_chipm.update(cx, |this, cx| {
+                                            this.close_context_menu();
+                                            cx.notify();
+                                        });
+                                    })
+                                    .child(format!("{mode:?}")),
+                            );
+                        }
+                        row
+                    });
+
+                    let s_lock24 = s_menu.clone();
+                    let p_lock24 = p_close.clone();
+                    let t_lock24 = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_lock")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_lock24.update(cx, |s, cx| {
+                                    s.toggle_layer_lock(&t_lock24);
+                                    cx.notify();
+                                });
+                                p_lock24.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child(if is_locked {
+                                "Unlock Layer"
+                            } else {
+                                "Lock Layer"
+                            }),
+                    );
+                    let s_solo25 = s_menu.clone();
+                    let p_solo25 = p_close.clone();
+                    let t_solo25 = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_solo")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_solo25.update(cx, |s, cx| {
+                                    s.toggle_layer_solo(&t_solo25);
+                                    cx.notify();
+                                });
+                                p_solo25.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child(if is_solo {
+                                "Unsolo Layer"
+                            } else {
+                                "Solo Layer"
+                            }),
+                    );
+                    let s_visibility26 = s_menu.clone();
+                    let p_visibility26 = p_close.clone();
+                    let t_visibility26 = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_visibility")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_visibility26.update(cx, |s, cx| {
+                                    s.toggle_layer_visibility(&t_visibility26);
+                                    cx.notify();
+                                });
+                                p_visibility26.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child(if is_visible {
+                                "Hide Layer"
+                            } else {
+                                "Show Layer"
+                            }),
+                    );
+                    let s_precompose27 = s_menu.clone();
+                    let p_precompose27 = p_close.clone();
+                    let t_precompose27 = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_precompose")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_precompose27.update(cx, |s, cx| {
+                                    let _ = s.precompose_layer(&t_precompose27);
+                                    cx.notify();
+                                });
+                                p_precompose27.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Pre-compose Layer..."),
+                    );
+                    if is_nested {
+                        let s_timeremap28 = s_menu.clone();
+                        let p_timeremap28 = p_close.clone();
+                        let t_timeremap28 = target_lid.clone();
+                        menu_items = menu_items.child(
+                            div()
+                                .id("timeline_ctx_timeremap")
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    s_timeremap28.update(cx, |s, cx| {
+                                        s.toggle_time_remapping(&t_timeremap28);
+                                        cx.notify();
+                                    });
+                                    p_timeremap28.update(cx, |this, cx| {
+                                        this.close_context_menu();
+                                        cx.notify();
+                                    });
+                                })
+                                .child(if has_remap {
+                                    "Disable Time Remapping"
+                                } else {
+                                    "Enable Time Remapping"
+                                }),
+                        );
+                        let s_freezeframe29 = s_menu.clone();
+                        let p_freezeframe29 = p_close.clone();
+                        let t_freezeframe29 = target_lid.clone();
+                        menu_items = menu_items.child(
+                            div()
+                                .id("timeline_ctx_freezeframe")
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    s_freezeframe29.update(cx, |s, cx| {
+                                        let _ = s.freeze_frame_at_playhead(&t_freezeframe29);
+                                        cx.notify();
+                                    });
+                                    p_freezeframe29.update(cx, |this, cx| {
+                                        this.close_context_menu();
+                                        cx.notify();
+                                    });
+                                })
+                                .child("Freeze Frame at Playhead"),
+                        );
+                    }
                     let s_msk = s_menu.clone();
                     let p_msk = p_close.clone();
                     let t_msk = target_lid.clone();
@@ -8092,6 +8534,102 @@ impl Render for TimelinePanel {
                             .child("Reset Value"),
                     );
 
+                    let s_interp0 = s_menu.clone();
+                    let p_interp0 = p_close.clone();
+                    let l_interp0 = lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_interp_linear")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_interp0.update(cx, |s, cx| {
+                                    s.set_property_interpolation(
+                                        &l_interp0,
+                                        path,
+                                        project::KeyframeInterpolation::Linear,
+                                    );
+                                    cx.notify();
+                                });
+                                p_interp0.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Set Interpolation: Linear"),
+                    );
+                    let s_interp1 = s_menu.clone();
+                    let p_interp1 = p_close.clone();
+                    let l_interp1 = lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_interp_bezier")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_interp1.update(cx, |s, cx| {
+                                    s.set_property_interpolation(
+                                        &l_interp1,
+                                        path,
+                                        project::KeyframeInterpolation::Bezier,
+                                    );
+                                    cx.notify();
+                                });
+                                p_interp1.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Set Interpolation: Bezier"),
+                    );
+                    let s_interp2 = s_menu.clone();
+                    let p_interp2 = p_close.clone();
+                    let l_interp2 = lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_interp_hold")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_interp2.update(cx, |s, cx| {
+                                    s.set_property_interpolation(
+                                        &l_interp2,
+                                        path,
+                                        project::KeyframeInterpolation::Hold,
+                                    );
+                                    cx.notify();
+                                });
+                                p_interp2.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Set Interpolation: Hold"),
+                    );
                     // 2. Modifier Graph...
                     let s3 = s_menu.clone();
                     let p3 = p_close.clone();

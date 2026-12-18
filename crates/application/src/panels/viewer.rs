@@ -95,7 +95,6 @@ pub struct CompositionViewerPanel {
     /// Decoded image dimensions cache (asset id -> w/h). `image_dimensions`
     /// hits the disk, so without this every viewport render re-reads every
     /// image file — visible as gizmo/effect lag.
-    pub img_dims: HashMap<String, (u32, u32)>,
     /// Last fitted canvas size, for cursor mapping before measure.
     pub canvas_px: Option<(f32, f32)>,
     /// Last viewer build time in ms (status bar readout).
@@ -292,109 +291,30 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
 
     // Base content dims mirror the rasterizer estimate so
     // pivots, bounds, and pixels stay consistent.
-    let (base_w, base_h) = match &layer.source {
-        LayerSource::Solid { width, height, .. } => (*width as f32, *height as f32),
+    // Decode before measuring so dims come from the real pixels
+    // (single source of truth: raster::layer_base_dims).
+    match &layer.source {
         LayerSource::Image { asset_id } => {
             if let Some(asset) = state.project.get_asset(asset_id) {
-                // Cached: image_dimensions hits the disk, and
-                // this runs for every image layer per render.
-                let (dim_w, dim_h) = match panel.img_dims.get(asset_id) {
-                    Some(&d) => d,
-                    None => {
-                        let d = image::image_dimensions(&asset.path).unwrap_or((1920, 1080));
-                        panel.img_dims.insert(asset_id.clone(), d);
-                        d
-                    }
-                };
-                (dim_w as f32, dim_h as f32)
-            } else {
-                (400.0, 300.0)
+                let path = asset.path.clone();
+                crate::raster::decoded_asset(&mut panel.asset_cache, asset_id, &path);
             }
         }
         LayerSource::Video { asset_id, .. } => {
-            match state.project.get_asset(asset_id) {
-                Some(asset) => {
-                    let path = asset.path.clone();
-                    let info = *panel.video_info.entry(asset_id.clone()).or_insert_with(|| {
-                        crate::video::probe_video(&path).unwrap_or(crate::video::VideoInfo {
-                            width: 1920,
-                            height: 1080,
-                            fps: 30.0, // unknown: dims don't need it
-                            frames: 0,
-                        })
-                    });
-                    let (w, h) = crate::video::scaled_video_dims(&info);
-                    (w as f32, h as f32)
-                }
-                None => (1920.0, 1080.0),
-            }
-        }
-        LayerSource::Text {
-            font_size,
-            text,
-            text_path,
-            ..
-        } => {
-            if let Some(path) = text_path {
-                if let Some((mn, mx)) = path.bounds() {
-                    let pad = font_size.value * 1.5 + 16.0;
-                    let x0 = mn.x.min(0.0) - pad;
-                    let y0 = mn.y.min(0.0) - pad;
-                    let x1 = mx.x.max(0.0) + pad;
-                    let y1 = mx.y.max(0.0) + pad;
-                    ((x1 - x0).max(64.0), (y1 - y0).max(64.0))
-                } else {
-                    (400.0, 100.0)
-                }
-            } else {
-                let len = text.value.chars().count().max(1) as f32;
-                let fs = font_size.value;
-                let estimated_w = (len * fs * 0.6 + 40.0).max(100.0);
-                let estimated_h = (fs * 1.4 + 20.0).max(40.0);
-                (estimated_w, estimated_h)
-            }
-        }
-        LayerSource::Shape { shape_type } => match shape_type {
-            ShapeType::Rectangle {
-                width,
-                height,
-                stroke_width,
-                stroke_position,
-                ..
-            } => {
-                // Mirrors layer_base_dims (outer strokes grow
-                // the box so outlines are never clipped).
-                let pad = crate::raster::shapes::StrokePosition::from_str(stroke_position)
-                    .pad(stroke_width.value);
-                (width.value + 2.0 * pad, height.value + 2.0 * pad)
-            }
-            ShapeType::Ellipse {
-                radius_x,
-                radius_y,
-                stroke_width,
-                stroke_position,
-                ..
-            } => {
-                let pad = crate::raster::shapes::StrokePosition::from_str(stroke_position)
-                    .pad(stroke_width.value);
-                (
-                    radius_x.value * 2.0 + 2.0 * pad,
-                    radius_y.value * 2.0 + 2.0 * pad,
-                )
-            }
-            ShapeType::Path { path_data, .. } => {
-                // Frame-aware size (see `Path::frame`): pen
-                // paths live in arbitrary local coords.
-                let (_, w, h) = crate::raster::layer::path_frame_padded(
-                    path_data,
-                    crate::raster::layer::shape_outer_pad(&layer.source),
+            if let Some(asset) = state.project.get_asset(asset_id) {
+                let path = asset.path.clone();
+                panel.decode_video_layer_frame(
+                    layer,
+                    asset_id,
+                    &path,
+                    comp_opt.map(|c| c.frame_rate as f32).unwrap_or(30.0),
                 );
-                (w, h)
             }
-        },
-        LayerSource::Adjustment => (comp_w, comp_h),
-        _ => (400.0, 300.0),
-    };
+        }
+        _ => {}
+    }
+    let (base_w, base_h) =
+        crate::raster::layer_base_dims(layer, comp_w, comp_h, &panel.asset_cache);
 
     // World box from the shared origin-aware local content
     // box (same helper as the rasterizer and gizmo, so
@@ -693,23 +613,6 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
         ((l_w / qdiv as f32).ceil().max(1.0) as u32).min(2048),
         ((l_h / qdiv as f32).ceil().max(1.0) as u32).min(2048),
     );
-    // Decode footage into the shared cache. Images are static;
-    // video frames depend on the playhead position.
-    match &layer.source {
-        LayerSource::Image { asset_id } => {
-            if let Some(asset) = state.project.get_asset(asset_id) {
-                let path = asset.path.clone();
-                crate::raster::decoded_asset(&mut panel.asset_cache, asset_id, &path);
-            }
-        }
-        LayerSource::Video { asset_id, .. } => {
-            if let Some(asset) = state.project.get_asset(asset_id) {
-                let path = asset.path.clone();
-                panel.decode_video_layer_frame(layer, asset_id, &path, comp_fps);
-            }
-        }
-        _ => {}
-    }
     let backdrop_hash = if is_adjustment || layer.blend_mode != BlendMode::Normal {
         h_underlying.finish()
     } else {
@@ -916,10 +819,11 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
 
     // Feed layer transform and cache key into underlying hash for overlying layers
     cache_key.hash(&mut h_underlying);
-    if is_adjustment || layer.blend_mode != BlendMode::Normal {
-        l_x.to_bits().hash(&mut h_underlying);
-        l_y.to_bits().hash(&mut h_underlying);
-    }
+    // Position always feeds the underlying hash: a moved Normal layer
+    // below must invalidate blend/adjustment layers above it (their
+    // pixmaps bake the backdrop at raster time).
+    l_x.to_bits().hash(&mut h_underlying);
+    l_y.to_bits().hash(&mut h_underlying);
     l_w.to_bits().hash(&mut h_underlying);
     l_h.to_bits().hash(&mut h_underlying);
     let recorded_color = if entry.empty {
@@ -937,10 +841,10 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
     ));
     pick_list.push(PickBox {
         id: layer.id.clone(),
-        min_x: bbox.min.x,
-        min_y: bbox.min.y,
-        max_x: bbox.max.x,
-        max_y: bbox.max.y,
+        min_x: render_bbox.min.x,
+        min_y: render_bbox.min.y,
+        max_x: render_bbox.max.x,
+        max_y: render_bbox.max.y,
         is_adjustment,
     });
 
@@ -2240,7 +2144,6 @@ impl CompositionViewerPanel {
             video_info: HashMap::new(),
             video_frames: HashMap::new(),
             video_frames_order: std::collections::VecDeque::new(),
-            img_dims: HashMap::new(),
             canvas_px: None,
             last_frame_ms: 0.0,
             pick_boxes: Vec::new(),
@@ -3761,6 +3664,226 @@ impl Render for CompositionViewerPanel {
                                                         })
                                                         .child("Delete All Keyframes")
                                                 });
+                                    let layer_now_v = s_menu.read(cx).active_composition().and_then(|c| c.get_layer(lid).cloned());
+                                    let cur_blend_v = layer_now_v.as_ref().map(|l| l.blend_mode);
+                                    let cur_matte_v = layer_now_v.as_ref().map(|l| l.matte_mode);
+                                    let is_locked_v = layer_now_v.as_ref().is_some_and(|l| l.locked);
+                                    let is_solo_v = layer_now_v.as_ref().is_some_and(|l| l.solo);
+                                    let is_visible_v = layer_now_v.as_ref().is_some_and(|l| l.visible);
+                                    let is_nested_v = matches!(layer_now_v.as_ref().map(|l| &l.source), Some(project::LayerSource::NestedComposition { .. }));
+                                    let has_remap_v = layer_now_v.as_ref().is_some_and(|l| l.time_remapping.is_some());
+                                    menu_items = menu_items.child(
+                                        div()
+                                            .px_2()
+                                            .pt_2()
+                                            .pb_0p5()
+                                            .text_xs()
+                                            .font_semibold()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child("Blending Mode"),
+                                    );
+
+                                    menu_items = menu_items.child({
+                                        let mut row = div()
+                                            .id("viewer_ctx_blend_modes")
+                                            .test_support()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .px_2()
+                                            .py_1();
+                                        for (mode, mode_label) in [(BlendMode::Normal, "Normal"), (BlendMode::Dissolve, "Dissolve"), (BlendMode::Multiply, "Multiply"), (BlendMode::Screen, "Screen"), (BlendMode::Add, "Add"), (BlendMode::Subtract, "Subtract"), (BlendMode::Difference, "Difference"), (BlendMode::Exclusion, "Exclusion"), (BlendMode::Darken, "Darken"), (BlendMode::Lighten, "Lighten"), (BlendMode::ColorDodge, "ColorDodge"), (BlendMode::ColorBurn, "ColorBurn"), (BlendMode::HardLight, "HardLight"), (BlendMode::SoftLight, "SoftLight"), (BlendMode::Overlay, "Overlay"), (BlendMode::Hue, "Hue"), (BlendMode::Saturation, "Saturation"), (BlendMode::Color, "Color"), (BlendMode::Luminosity, "Luminosity")] {
+                                            let s_chip0 = s_menu.clone();
+                                            let p_chip0 = p_close.clone();
+                                            let t_chip0 = lid.clone();
+                                            row = row.child(
+                                                div()
+                                                    .id(SharedString::from(format!("viewer_ctx_blend_modes_{mode_label}")))
+                                                    .test_support()
+                                                    .cursor_pointer()
+                                                    .px_1p5()
+                                                    .py_0p5()
+                                                    .rounded_full()
+                                                    .text_xs()
+                                                    .bg(if cur_blend_v == Some(mode) { cx.theme().accent } else { cx.theme().muted })
+                                                    .text_color(if cur_blend_v == Some(mode) { cx.theme().accent_foreground } else { cx.theme().foreground })
+                                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                        s_chip0.update(cx, |s, cx| { s.set_layer_blend_mode(&t_chip0, mode); cx.notify(); });
+                                                        p_chip0.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    })
+                                                    .child(mode_label),
+                                            );
+                                        }
+                                        row
+                                    });
+
+                                    menu_items = menu_items.child(
+                                        div()
+                                            .px_2()
+                                            .pt_2()
+                                            .pb_0p5()
+                                            .text_xs()
+                                            .font_semibold()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child("Track Matte"),
+                                    );
+
+                                    menu_items = menu_items.child({
+                                        let mut row = div()
+                                            .id("viewer_ctx_matte_modes")
+                                            .test_support()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .px_2()
+                                            .py_1();
+                                        for (mode, mode_label) in [(project::TrackMatteMode::None, "None"), (project::TrackMatteMode::Alpha, "Alpha"), (project::TrackMatteMode::AlphaInverted, "Alpha Inverted"), (project::TrackMatteMode::Luma, "Luma"), (project::TrackMatteMode::LumaInverted, "Luma Inverted")] {
+                                            let s_chip1 = s_menu.clone();
+                                            let p_chip1 = p_close.clone();
+                                            let t_chip1 = lid.clone();
+                                            row = row.child(
+                                                div()
+                                                    .id(SharedString::from(format!("viewer_ctx_matte_modes_{mode_label}")))
+                                                    .test_support()
+                                                    .cursor_pointer()
+                                                    .px_1p5()
+                                                    .py_0p5()
+                                                    .rounded_full()
+                                                    .text_xs()
+                                                    .bg(if cur_matte_v == Some(mode) { cx.theme().accent } else { cx.theme().muted })
+                                                    .text_color(if cur_matte_v == Some(mode) { cx.theme().accent_foreground } else { cx.theme().foreground })
+                                                    .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                        s_chip1.update(cx, |s, cx| { s.set_layer_track_matte(&t_chip1, mode, None); cx.notify(); });
+                                                        p_chip1.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    })
+                                                    .child(mode_label),
+                                            );
+                                        }
+                                        row
+                                    });
+
+                                    menu_items = menu_items.child({
+                                        let s_v24 = s_menu.clone();
+                                        let p_v24 = p_close.clone();
+                                        let t_v24 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_lock")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v24.update(cx, |s, cx| { s.toggle_layer_lock(&t_v24); cx.notify(); });
+                                                p_v24.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child(if is_locked_v { "Unlock Layer" } else { "Lock Layer" })
+                                    });
+
+                                    menu_items = menu_items.child({
+                                        let s_v25 = s_menu.clone();
+                                        let p_v25 = p_close.clone();
+                                        let t_v25 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_solo")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v25.update(cx, |s, cx| { s.toggle_layer_solo(&t_v25); cx.notify(); });
+                                                p_v25.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child(if is_solo_v { "Unsolo Layer" } else { "Solo Layer" })
+                                    });
+
+                                    menu_items = menu_items.child({
+                                        let s_v26 = s_menu.clone();
+                                        let p_v26 = p_close.clone();
+                                        let t_v26 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_visibility")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v26.update(cx, |s, cx| { s.toggle_layer_visibility(&t_v26); cx.notify(); });
+                                                p_v26.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child(if is_visible_v { "Hide Layer" } else { "Show Layer" })
+                                    });
+
+                                    menu_items = menu_items.child({
+                                        let s_v27 = s_menu.clone();
+                                        let p_v27 = p_close.clone();
+                                        let t_v27 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_precompose")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v27.update(cx, |s, cx| { let _ = s.precompose_layer(&t_v27); cx.notify(); });
+                                                p_v27.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child("Pre-compose Layer...")
+                                    });
+
+                                    if is_nested_v {
+                                    menu_items = menu_items.child({
+                                        let s_v28 = s_menu.clone();
+                                        let p_v28 = p_close.clone();
+                                        let t_v28 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_timeremap")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v28.update(cx, |s, cx| { s.toggle_time_remapping(&t_v28); cx.notify(); });
+                                                p_v28.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child(if has_remap_v { "Disable Time Remapping" } else { "Enable Time Remapping" })
+                                    });
+
+                                    menu_items = menu_items.child({
+                                        let s_v29 = s_menu.clone();
+                                        let p_v29 = p_close.clone();
+                                        let t_v29 = lid.clone();
+                                        div()
+                                            .id("viewer_ctx_freezeframe")
+                                            .test_support()
+                                            .cursor_pointer()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .hover(|s| s.bg(cx.theme().accent).text_color(cx.theme().accent_foreground))
+                                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                                s_v29.update(cx, |s, cx| { let _ = s.freeze_frame_at_playhead(&t_v29); cx.notify(); });
+                                                p_v29.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                            })
+                                            .child("Freeze Frame at Playhead")
+                                    });
+
+                                    }
                                         }
                                     }
 
