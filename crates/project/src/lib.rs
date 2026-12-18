@@ -1,5 +1,6 @@
 pub mod asset;
 pub mod blend_mode;
+pub mod camera;
 pub mod clock;
 pub mod color;
 pub mod composition;
@@ -25,12 +26,14 @@ pub mod timecode;
 pub mod trace;
 pub mod transform;
 pub mod vec2;
+pub mod vec3;
 pub mod warp;
 pub mod widget;
 
 // Re-export primary types at crate root for ergonomic use
 pub use asset::{Asset, AssetType};
 pub use blend_mode::BlendMode;
+pub use camera::Camera3d;
 pub use clock::{
     ClockTickResult, LoopMode, PlaybackClock, PlaybackDirection, PlaybackState, Transport, WorkArea,
 };
@@ -78,6 +81,7 @@ pub use timecode::{drop_frame_smpte_to_frame, frame_to_drop_frame_smpte, TimeCod
 pub use trace::{AutoTraceOptions, TraceChannel, TraceRange, TracedContour};
 pub use transform::Transform;
 pub use vec2::Vec2;
+pub use vec3::Vec3;
 pub use warp::{WarpPin, WARP_GRID, WARP_PIN_COUNT};
 pub use widget::{ParamMeta, PropDecl, PropValue, WidgetKind};
 

@@ -4,6 +4,7 @@ pub mod fx;
 pub mod graph;
 pub mod node;
 pub mod transform;
+pub mod transform3d;
 
 pub use error::SceneGraphError;
 pub use evaluation::{
@@ -14,6 +15,7 @@ pub use evaluation::{
 pub use graph::SceneGraph;
 pub use node::SceneNode;
 pub use transform::{AffineTransform2D, BoundingBox2D, EvaluatedTransform, TransformResolver};
+pub use transform3d::AffineTransform3D;
 
 #[cfg(test)]
 mod tests {

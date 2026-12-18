@@ -22,6 +22,9 @@ pub struct Composition {
     pub layers: Vec<Layer>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<Marker>,
+    /// Optional 3D camera (3D readiness; 2D rendering ignores it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<crate::camera::Camera3d>,
 }
 
 impl Composition {
@@ -44,6 +47,7 @@ impl Composition {
             background_color: Color::TRANSPARENT,
             layers: Vec::new(),
             markers: Vec::new(),
+            camera: None,
         }
     }
 
@@ -64,6 +68,7 @@ impl Composition {
             background_color: Color::TRANSPARENT,
             layers: Vec::new(),
             markers: Vec::new(),
+            camera: None,
         }
     }
 
