@@ -2321,7 +2321,7 @@ impl Focusable for CompositionViewerPanel {
 }
 
 impl Render for CompositionViewerPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let render_t0 = std::time::Instant::now();
         let state = self.state.read(cx);
         let comp_opt = state.active_composition();
@@ -3613,16 +3613,18 @@ impl Render for CompositionViewerPanel {
                                                 .child(menu_button("Bring Forward", cx, {
                                                     let s = s_menu.clone();
                                                     let p = p_close.clone();
+                                                    let t = lid.clone();
                                                     move |cx| {
-                                                        s.update(cx, |s, cx| { let _ = s.move_selected_layer_up(); cx.notify(); });
+                                                        s.update(cx, |s, cx| { let _ = s.move_layer_up(&t); cx.notify(); });
                                                         p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
                                                     }
                                                 }))
                                                 .child(menu_button("Send Backward", cx, {
                                                     let s = s_menu.clone();
                                                     let p = p_close.clone();
+                                                    let t = lid.clone();
                                                     move |cx| {
-                                                        s.update(cx, |s, cx| { let _ = s.move_selected_layer_down(); cx.notify(); });
+                                                        s.update(cx, |s, cx| { let _ = s.move_layer_down(&t); cx.notify(); });
                                                         p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
                                                     }
                                                 }))
@@ -3921,6 +3923,8 @@ impl Render for CompositionViewerPanel {
                                         .id("viewer_context_menu")
                                         .test_support()
                                         .w(px(200.))
+                                        .max_h(px((window.bounds().size.height / px(1.0) - 16.0).max(120.0)))
+                                        .overflow_y_scroll()
                                         .p_1()
                                         .bg(cx.theme().popover)
                                         .text_color(cx.theme().popover_foreground)

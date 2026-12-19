@@ -11547,7 +11547,12 @@ impl Render for PropertiesPanel {
                         .occlude()
                         .child(
                             div()
+                                .id("props_context_menu")
                                 .w(menu_w)
+                                .max_h(
+                                    px((window.bounds().size.height / px(1.0) - 16.0).max(120.0)),
+                                )
+                                .overflow_y_scroll()
                                 .bg(cx.theme().popover)
                                 .border_1()
                                 .border_color(cx.theme().border)

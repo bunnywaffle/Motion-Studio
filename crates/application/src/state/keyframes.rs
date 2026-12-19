@@ -600,6 +600,22 @@ impl EditorState {
 
     /// Remove the modifier graph for a property path on a layer.
     pub fn remove_layer_modifier_graph(&mut self, layer_id: &str, prop_path: &str) {
+        if self.get_layer_modifier_graph(layer_id, prop_path).is_none() {
+            return;
+        }
+        self.checkpoint();
+        if let Some(fx_id) = prop_path.strip_prefix("graph:") {
+            if let Some(comp) = self.active_composition_mut() {
+                if let Some(layer) = comp.get_layer_mut(layer_id) {
+                    if let Some(effect) = layer.effects.iter_mut().find(|e| e.id == fx_id) {
+                        if let project::EffectType::NodeGraph { graph } = &mut effect.effect_type {
+                            *graph = None;
+                        }
+                    }
+                }
+            }
+            return;
+        }
         if let Some(comp) = self.active_composition_mut() {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
                 layer.remove_modifier_graph(&Self::canonical_modifier_path(prop_path));
@@ -2525,10 +2541,20 @@ impl EditorState {
         mode: TrackMatteMode,
         target_id: Option<String>,
     ) {
+        // UI mode pickers pass None meaning "mode only": preserve any
+        // explicit matte target instead of clearing it (which would
+        // silently fall back to the adjacent layer in the evaluator).
+        let Some(existing_id) = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+            .map(|l| l.matte_layer_id.clone())
+        else {
+            return;
+        };
         self.checkpoint();
         if let Some(comp) = self.active_composition_mut() {
             if let Some(layer) = comp.get_layer_mut(layer_id) {
-                layer.set_matte(mode, target_id);
+                layer.set_matte(mode, target_id.or(existing_id));
             }
         }
     }
@@ -2540,6 +2566,53 @@ impl EditorState {
         prop_path: &str,
         mode: project::KeyframeInterpolation,
     ) {
+        // Validate first: a missing/unanimated property (or one already
+        // in this mode) must not push a no-op undo step.
+        let needs_change = {
+            let Some(comp) = self.active_composition() else {
+                return;
+            };
+            let Some(layer) = comp.get_layer(layer_id) else {
+                return;
+            };
+            let whole_vec2 = match prop_path {
+                "transform.position" => Some(
+                    layer
+                        .transform
+                        .position
+                        .keyframes()
+                        .iter()
+                        .any(|k| k.interpolation != mode),
+                ),
+                "transform.scale" => Some(
+                    layer
+                        .transform
+                        .scale
+                        .keyframes()
+                        .iter()
+                        .any(|k| k.interpolation != mode),
+                ),
+                "transform.anchor_point" => Some(
+                    layer
+                        .transform
+                        .anchor_point
+                        .keyframes()
+                        .iter()
+                        .any(|k| k.interpolation != mode),
+                ),
+                _ => None,
+            };
+            match whole_vec2 {
+                Some(v) => v,
+                None => match super::graph_prop_read(layer, prop_path) {
+                    Some((keys, _)) => keys.iter().any(|k| k.interp != mode),
+                    None => false,
+                },
+            }
+        };
+        if !needs_change {
+            return;
+        }
         self.checkpoint();
         let Some(comp) = self.active_composition_mut() else {
             return;

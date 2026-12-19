@@ -343,7 +343,6 @@ impl EditorState {
     /// Duplicate a composition (fresh comp id; layer ids remapped,
     /// parent/matte references rewired to the copies).
     pub fn duplicate_composition(&mut self, comp_id: &str) -> Result<String, String> {
-        self.checkpoint();
         let src = self
             .project
             .get_composition(comp_id)
@@ -372,6 +371,7 @@ impl EditorState {
                 layer.matte_layer_id = id_map.get(mid).cloned();
             }
         }
+        self.checkpoint();
         self.project_mut()
             .add_composition(copy)
             .map_err(|e| format!("{e:?}"))?;
@@ -382,7 +382,6 @@ impl EditorState {
     /// new composition (same canvas size) and replace it in place with a
     /// nested-composition layer keeping transform/opacity/blend.
     pub fn precompose_layer(&mut self, layer_id: &str) -> Result<String, String> {
-        self.checkpoint();
         let comp = self
             .active_composition()
             .cloned()
@@ -391,6 +390,7 @@ impl EditorState {
             .get_layer(layer_id)
             .cloned()
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+        self.checkpoint();
         let fps = comp.frame_rate;
         let dur_secs =
             (layer.out_point.seconds() - layer.in_point.seconds()).max(1.0 / fps.max(1.0));
@@ -408,6 +408,18 @@ impl EditorState {
         inner.in_point = TimeCode::from_seconds(0.0, fps);
         inner.out_point = TimeCode::from_seconds(dur_secs, fps);
         inner.start_offset = None;
+        // shortcut: parent keeps the real transform/opacity/blend, so the
+        // inner layer must be identity or the evaluator applies them twice.
+        inner.transform = project::Transform::default();
+        inner.opacity = Property::new("Opacity", 100.0);
+        inner.blend_mode = project::BlendMode::Normal;
+        inner.time_remapping = None;
+        inner
+            .modifier_graphs
+            .retain(|k, _| !k.starts_with("transform.") && k != "opacity");
+        inner
+            .property_links
+            .retain(|k, _| !k.starts_with("transform.") && k != "opacity");
         let mut new_comp = Composition::new(
             &new_id,
             &layer.name,
@@ -429,7 +441,15 @@ impl EditorState {
         parent.source = LayerSource::NestedComposition {
             composition_id: new_id.clone(),
         };
-        parent.start_offset = Some(layer.in_point);
+        // Inner comp starts at 0, so no offset: (t - in_point) is already
+        // inner-local time; adding in_point again skipped early frames.
+        parent.start_offset = None;
+        parent
+            .modifier_graphs
+            .retain(|k, _| k.starts_with("transform.") || k == "opacity");
+        parent
+            .property_links
+            .retain(|k, _| k.starts_with("transform.") || k == "opacity");
         parent.time_remapping = None;
         parent.effects.clear();
         parent.masks.clear();
@@ -1075,35 +1095,47 @@ impl EditorState {
 
     /// Move a layer identified by ID up in the visual stack.
     pub fn move_layer_up(&mut self, layer_id: &str) -> Result<(), String> {
+        let current_idx = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            comp.layer_index(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?
+        };
+        if current_idx == 0 {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
-
-        let current_idx = comp
-            .layer_index(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        if current_idx > 0 {
-            comp.move_layer(current_idx, current_idx - 1)
-                .map_err(|e| format!("{e:?}"))?;
-        }
+        comp.move_layer(current_idx, current_idx - 1)
+            .map_err(|e| format!("{e:?}"))?;
         Ok(())
     }
 
     /// Move a layer identified by ID down in the visual stack.
     pub fn move_layer_down(&mut self, layer_id: &str) -> Result<(), String> {
+        let current_idx = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            comp.layer_index(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?
+        };
+        let len = self
+            .active_composition()
+            .map(|c| c.layers.len())
+            .unwrap_or(0);
+        if current_idx + 1 >= len {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
-
-        let current_idx = comp
-            .layer_index(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        if current_idx + 1 < comp.layers.len() {
-            comp.move_layer(current_idx, current_idx + 1)
-                .map_err(|e| format!("{e:?}"))?;
-        }
+        comp.move_layer(current_idx, current_idx + 1)
+            .map_err(|e| format!("{e:?}"))?;
         Ok(())
     }
 
@@ -1142,6 +1174,7 @@ impl EditorState {
             .iter()
             .position(|a| a.id == asset_id)
             .ok_or_else(|| format!("Asset {asset_id} not found"))?;
+        self.checkpoint();
         self.project_mut().assets.remove(idx);
         Ok(())
     }

@@ -348,7 +348,8 @@ impl ModifierGraphView {
             s.ensure_layer_modifier_graph(&layer_id, &prop_path)
         });
 
-        let sub = cx.observe(&editor_state, |_this, _state, cx| {
+        let sub = cx.observe(&editor_state, |this, state, cx| {
+            this.refresh_graph_from_state(state.read(cx));
             cx.notify();
         });
 
@@ -428,12 +429,79 @@ impl ModifierGraphView {
         (x + self.pan_offset.0, y + self.pan_offset.1)
     }
 
+    /// Reload the displayed graph when editor state changed underneath us
+    /// (undo/redo, Remove Modifier Graph). No-op while a node/scrub/wire
+    /// gesture is in flight, since local (unsynced) positions would be
+    /// clobbered; the next state change after the gesture reloads.
+    fn refresh_graph_from_state(&mut self, s: &EditorState) {
+        if self.dragging_node.is_some()
+            || self.scrubbing_param.is_some()
+            || self.connecting_wire.is_some()
+            || self.editing_param.is_some()
+        {
+            return;
+        }
+        let external = match s.get_layer_modifier_graph(&self.layer_id, &self.prop_path) {
+            Some(g) => g,
+            None => {
+                // Missing graph + existing target = removed externally.
+                // Missing target (e.g. effect graph whose effect is not
+                // in state yet) means the local copy is the working one.
+                let exists = match s
+                    .active_composition()
+                    .and_then(|c| c.get_layer(&self.layer_id))
+                {
+                    Some(layer) => match self.prop_path.strip_prefix("graph:") {
+                        Some(fx_id) => layer.effects.iter().any(|e| e.id == fx_id),
+                        None => true,
+                    },
+                    None => false,
+                };
+                if !exists {
+                    return;
+                }
+                project::ModifierGraph::default_passthrough()
+            }
+        };
+        if external == self.graph {
+            return;
+        }
+        self.graph = external;
+        if self
+            .selected_node
+            .as_deref()
+            .is_some_and(|id| self.graph.get_node(id).is_none())
+        {
+            self.selected_node = None;
+        }
+        self.blend_combos.clear();
+        self.blend_combo_subs.clear();
+        self.math_combos.clear();
+        self.math_combo_subs.clear();
+    }
+
+    /// Take the single undo checkpoint for a scrub gesture; moves during
+    /// the gesture sync without checkpointing (apply_param_scrub).
+    fn begin_graph_edit(&self, cx: &mut Context<Self>) {
+        self.editor_state.update(cx, |s, cx| {
+            s.checkpoint();
+            cx.notify();
+        });
+    }
+
     /// Sync the current graph back into EditorState so changes immediately evaluate in the compositor.
     fn sync_to_state(&self, cx: &mut Context<Self>) {
+        self.sync_to_state_inner(cx, true);
+    }
+
+    fn sync_to_state_inner(&self, cx: &mut Context<Self>, checkpoint: bool) {
         let lid = self.layer_id.clone();
         let path = self.prop_path.clone();
         let g = self.graph.clone();
         self.editor_state.update(cx, |s, cx| {
+            if checkpoint && s.get_layer_modifier_graph(&lid, &path).as_ref() != Some(&g) {
+                s.checkpoint();
+            }
             s.set_layer_modifier_graph(&lid, &path, g);
             cx.notify();
         });
@@ -592,12 +660,15 @@ impl ModifierGraphView {
             NodeKind::Wgsl { .. } | NodeKind::Glow { .. } | NodeKind::Bloom { .. } => Some("color"),
             _ => None,
         };
-        let count = self.graph.nodes.len() + 1;
-        let id = format!(
-            "node_{}_{}",
-            kind.title().to_lowercase().replace(' ', "_"),
-            count
-        );
+        let base = kind.title().to_lowercase().replace(' ', "_");
+        let mut count = self.graph.nodes.len() + 1;
+        let id = loop {
+            let candidate = format!("node_{base}_{count}");
+            if self.graph.get_node(&candidate).is_none() {
+                break candidate;
+            }
+            count += 1;
+        };
         // Position staggered in canvas view
         let offset_x = 220.0 + ((self.graph.nodes.len() as f32 % 5.0) * 40.0) - self.pan_offset.0;
         let offset_y = 120.0 + ((self.graph.nodes.len() as f32 % 5.0) * 35.0) - self.pan_offset.1;
@@ -1000,6 +1071,8 @@ impl Render for ModifierGraphView {
                     .id("graph_ctx_menu")
                     .test_support()
                     .w(px(190.))
+                    .max_h(px((window.bounds().size.height / px(1.0) - 16.0).max(120.0)))
+                    .overflow_y_scroll()
                     .p_1()
                     .bg(cx.theme().background)
                     .border_1()
@@ -3287,6 +3360,7 @@ impl ModifierGraphView {
                     // Committing a half-typed edit first keeps typed text
                     // from being silently lost when scrubbing elsewhere.
                     this.commit_open_param_edit(cx);
+                    this.begin_graph_edit(cx);
                     this.scrubbing_param = Some((nid, pname, curr_x, value));
                     this.scrub_moved = false;
                     cx.notify();
@@ -3624,7 +3698,8 @@ impl ModifierGraphView {
                 }
                 _ => {}
             }
-            self.sync_to_state(cx);
+            // Gesture already checkpointed at scrub start (begin_graph_edit).
+            self.sync_to_state_inner(cx, false);
         }
     }
 }

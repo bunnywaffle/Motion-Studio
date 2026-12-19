@@ -1575,6 +1575,52 @@ fn test_solid_gradient_tab_commits_model(cx: &mut TestAppContext) {
 }
 
 #[test]
+fn test_precompose_identity_matte_preserve_and_interp_noop() {
+    use crate::state::EditorState;
+    use project::{BlendMode, KeyframeInterpolation, LayerSource, TrackMatteMode};
+
+    let mut state = EditorState::new();
+
+    // No-op interpolation sets (missing property / no keyframes) push no undo step.
+    assert!(!state.can_undo());
+    state.set_property_interpolation("layer_accent", "effect:nope:x", KeyframeInterpolation::Hold);
+    assert!(!state.can_undo());
+
+    // Mode-only matte change preserves the explicit target.
+    state.set_layer_track_matte(
+        "layer_accent",
+        TrackMatteMode::Alpha,
+        Some("layer_bg".to_string()),
+    );
+    state.set_layer_track_matte("layer_accent", TrackMatteMode::Luma, None);
+    let layer = state
+        .active_composition()
+        .unwrap()
+        .get_layer("layer_accent")
+        .unwrap();
+    assert_eq!(layer.matte_mode, TrackMatteMode::Luma);
+    assert_eq!(layer.matte_layer_id.as_deref(), Some("layer_bg"));
+
+    // Pre-compose: parent keeps transform/opacity/blend, inner is identity,
+    // and timing starts at inner t=0 with no parent start offset.
+    let new_id = state.precompose_layer("layer_accent").expect("precompose");
+    let parent = state
+        .active_composition()
+        .unwrap()
+        .get_layer("layer_accent")
+        .unwrap();
+    assert!(
+        matches!(parent.source, LayerSource::NestedComposition { ref composition_id } if composition_id == &new_id)
+    );
+    assert_eq!(parent.start_offset, None);
+    let inner_comp = state.project.get_composition(&new_id).unwrap();
+    let inner = inner_comp.layers.first().unwrap();
+    assert_eq!(inner.blend_mode, BlendMode::Normal);
+    assert_eq!(inner.opacity.value(), &100.0);
+    assert_eq!(inner.transform.position.value(), &project::Vec2::ZERO);
+    assert_eq!(inner.in_point.seconds(), 0.0);
+}
+#[test]
 fn test_layer_controls_mutations() {
     use crate::state::EditorState;
     use project::{BlendMode, TrackMatteMode};

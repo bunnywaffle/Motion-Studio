@@ -598,25 +598,32 @@ impl EditorState {
         layer_id: &str,
         effect_id: &str,
     ) -> Result<String, String> {
+        let (effect, new_id) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            let effect = layer
+                .get_effect(effect_id)
+                .ok_or_else(|| format!("Effect {effect_id} not found"))?
+                .clone();
+            let mut counter = layer.effects.len() + 1;
+            let mut new_id = format!("{effect_id}_copy_{counter}");
+            while layer.get_effect(&new_id).is_some() {
+                counter += 1;
+                new_id = format!("{effect_id}_copy_{counter}");
+            }
+            (effect, new_id)
+        };
+        self.checkpoint();
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        let effect = layer
-            .get_effect(effect_id)
-            .ok_or_else(|| format!("Effect {effect_id} not found"))?
-            .clone();
-
-        let mut counter = layer.effects.len() + 1;
-        let mut new_id = format!("{effect_id}_copy_{counter}");
-        while layer.get_effect(&new_id).is_some() {
-            counter += 1;
-            new_id = format!("{effect_id}_copy_{counter}");
-        }
-
         let mut dup_effect = effect;
         dup_effect.id = new_id.clone();
         dup_effect.name = format!("{} Copy", dup_effect.name);
@@ -1332,18 +1339,28 @@ impl EditorState {
         layer_id: &str,
         in_point: TimeCode,
     ) -> Result<(), String> {
-        let fps = match self.active_composition() {
-            Some(c) => c.frame_rate,
-            None => return Err("No active composition".to_string()),
+        let (fps, current_frames, clamped_frames) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            let max_in_frames = layer.out_point.frames() - 1;
+            (
+                comp.frame_rate,
+                layer.in_point.frames(),
+                in_point.frames().max(0).min(max_in_frames),
+            )
         };
+        if clamped_frames == current_frames {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self.active_composition_mut().unwrap();
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        let one_frame = 1i64;
-        let max_in_frames = layer.out_point.frames() - one_frame;
-        let clamped_frames = in_point.frames().max(0).min(max_in_frames);
         layer.in_point = TimeCode::from_frames(clamped_frames, fps);
         Ok(())
     }
@@ -1354,17 +1371,31 @@ impl EditorState {
         layer_id: &str,
         out_point: TimeCode,
     ) -> Result<(), String> {
-        let (fps, comp_dur_frames) = match self.active_composition() {
-            Some(c) => (c.frame_rate, c.duration.frames()),
-            None => return Err("No active composition".to_string()),
+        let (fps, current_frames, clamped_frames) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            let min_out_frames = layer.in_point.frames() + 1;
+            (
+                comp.frame_rate,
+                layer.out_point.frames(),
+                out_point
+                    .frames()
+                    .max(min_out_frames)
+                    .min(comp.duration.frames()),
+            )
         };
+        if clamped_frames == current_frames {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self.active_composition_mut().unwrap();
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        let min_out_frames = layer.in_point.frames() + 1;
-        let clamped_frames = out_point.frames().max(min_out_frames).min(comp_dur_frames);
         layer.out_point = TimeCode::from_frames(clamped_frames, fps);
         Ok(())
     }
@@ -1412,28 +1443,40 @@ impl EditorState {
     /// Move/slip the entire layer strip forward or backward in time by `delta_frames`,
     /// keeping its duration constant.
     pub fn slip_layer(&mut self, layer_id: &str, delta_frames: i64) -> Result<(), String> {
-        let (fps, comp_dur_frames) = match self.active_composition() {
-            Some(c) => (c.frame_rate, c.duration.frames()),
-            None => return Err("No active composition".to_string()),
+        let (fps, current_in, current_out, new_in, new_out) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            let duration_frames = layer.out_point.frames() - layer.in_point.frames();
+            let mut new_in = layer.in_point.frames() + delta_frames;
+            let mut new_out = layer.out_point.frames() + delta_frames;
+            if new_in < 0 {
+                new_in = 0;
+                new_out = duration_frames;
+            }
+            if new_out > comp.duration.frames() {
+                new_out = comp.duration.frames();
+                new_in = (new_out - duration_frames).max(0);
+            }
+            (
+                comp.frame_rate,
+                layer.in_point.frames(),
+                layer.out_point.frames(),
+                new_in,
+                new_out,
+            )
         };
+        if new_in == current_in && new_out == current_out {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self.active_composition_mut().unwrap();
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        let duration_frames = layer.out_point.frames() - layer.in_point.frames();
-        let mut new_in = layer.in_point.frames() + delta_frames;
-        let mut new_out = layer.out_point.frames() + delta_frames;
-
-        if new_in < 0 {
-            new_in = 0;
-            new_out = duration_frames;
-        }
-        if new_out > comp_dur_frames {
-            new_out = comp_dur_frames;
-            new_in = (new_out - duration_frames).max(0);
-        }
-
         layer.in_point = TimeCode::from_frames(new_in, fps);
         layer.out_point = TimeCode::from_frames(new_out, fps);
         Ok(())
@@ -1465,6 +1508,15 @@ impl EditorState {
             Some(c) => (c.frame_rate, c.duration),
             None => return Err("No active composition".to_string()),
         };
+        let already_full = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+            .map(|l| l.in_point == TimeCode::zero(fps) && l.out_point == comp_dur)
+            .unwrap_or(false);
+        if already_full {
+            return Ok(());
+        }
+        self.checkpoint();
         let comp = self.active_composition_mut().unwrap();
         let layer = comp
             .get_layer_mut(layer_id)

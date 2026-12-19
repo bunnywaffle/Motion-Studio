@@ -7516,7 +7516,7 @@ impl Render for TimelinePanel {
                                             cx.notify();
                                         });
                                     })
-                                    .child(format!("{mode:?}")),
+                                    .child(mode.as_str()),
                             );
                         }
                         row
@@ -7583,7 +7583,7 @@ impl Render for TimelinePanel {
                                             cx.notify();
                                         });
                                     })
-                                    .child(format!("{mode:?}")),
+                                    .child(mode_label),
                             );
                         }
                         row
@@ -9245,6 +9245,8 @@ impl Render for TimelinePanel {
                             .id("timeline_context_menu")
                             .test_support()
                             .w(px(220.))
+                            .max_h(px((window.bounds().size.height / px(1.0) - 16.0).max(120.0)))
+                            .overflow_y_scroll()
                             .bg(cx.theme().background)
                             .border_1()
                             .border_color(cx.theme().border)
