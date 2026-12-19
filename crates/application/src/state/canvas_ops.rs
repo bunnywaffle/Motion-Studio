@@ -400,7 +400,15 @@ impl EditorState {
                     (1920.0, 1080.0)
                 }
             }
-            LayerSource::Video { .. } => (1920.0, 1080.0),
+            LayerSource::Video { asset_id, .. } => self
+                .project
+                .get_asset(asset_id)
+                .and_then(|a| crate::video::probe_video(std::path::Path::new(&a.path)))
+                .map(|v| {
+                    let (w, h) = crate::video::scaled_video_dims(&v);
+                    (w as f32, h as f32)
+                })
+                .unwrap_or((1920.0, 1080.0)),
             LayerSource::Text {
                 font_size,
                 text,

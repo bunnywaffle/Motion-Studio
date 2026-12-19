@@ -721,13 +721,13 @@ impl EditorState {
             (comp.width, comp.height, comp.frame_rate, comp.duration)
         };
 
-        // Dimensions: images probe directly, videos via ffprobe, so the
-        // spawn anchor lands on the true content center (1920x1080 only
-        // as last resort when no probe tool is available).
+        // Dimensions must match the decoded content box (native image px;
+        // for video the ffmpeg-scaled frame dims) so the spawn anchor lands
+        // on the true content center (1920x1080 only as last resort).
         let (width, height) = match image::image_dimensions(&path) {
             Ok((w, h)) => (w, h),
             Err(_) => crate::video::probe_video(&path)
-                .map(|v| (v.width, v.height))
+                .map(|v| crate::video::scaled_video_dims(&v))
                 .unwrap_or((1920, 1080)),
         };
 
@@ -957,7 +957,7 @@ impl EditorState {
         let (width, height) = match image::image_dimensions(&asset.path) {
             Ok((w, h)) => (w, h),
             Err(_) => crate::video::probe_video(std::path::Path::new(&asset.path))
-                .map(|v| (v.width, v.height))
+                .map(|v| crate::video::scaled_video_dims(&v))
                 .unwrap_or((1920, 1080)),
         };
 

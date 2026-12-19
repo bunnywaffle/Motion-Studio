@@ -45,24 +45,10 @@ pub fn decoded_asset(
     if let Some(hit) = assets.get(asset_id) {
         return Some(hit.clone());
     }
+    // Decode at native resolution: layer anchors, bounds, and content
+    // boxes are computed from the source dimensions, so a downscaled
+    // preview decode would shift the image relative to its pivot.
     let img = image::open(path).ok()?.to_rgba8();
-    // Cap decode size for preview speed (long side only, aspect kept).
-    let (w, h) = (img.width(), img.height());
-    let img = if w.max(h) > 2048 {
-        let (nw, nh) = if w >= h {
-            (2048, (2048.0 * h as f32 / w as f32).round() as u32)
-        } else {
-            ((2048.0 * w as f32 / h as f32).round() as u32, 2048)
-        };
-        image::imageops::resize(
-            &img,
-            nw.max(1),
-            nh.max(1),
-            image::imageops::FilterType::Triangle,
-        )
-    } else {
-        img
-    };
     let arc = Arc::new(img);
     assets.insert(asset_id.to_string(), arc.clone());
     Some(arc)

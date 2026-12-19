@@ -1621,6 +1621,50 @@ fn test_precompose_identity_matte_preserve_and_interp_noop() {
     assert_eq!(inner.in_point.seconds(), 0.0);
 }
 #[test]
+fn test_large_imported_image_centers_on_decoded_pixels() {
+    use crate::state::EditorState;
+
+    // Images larger than the old 2048px preview cap must decode at native
+    // size so the drawn box and the pivot agree with the stored anchor.
+    let path = std::env::temp_dir().join("motion_studio_test_large_import.png");
+    image::RgbaImage::from_pixel(3000, 2000, image::Rgba([10, 20, 30, 255]))
+        .save(&path)
+        .expect("write large test image");
+
+    let mut state = EditorState::new();
+    let lid = state.import_media_file(path).expect("import large image");
+
+    let layer = state.active_composition().unwrap().get_layer(&lid).unwrap();
+    let asset_id = match &layer.source {
+        project::LayerSource::Image { asset_id } => asset_id.clone(),
+        other => panic!("expected image layer, got {other:?}"),
+    };
+    let mut assets = std::collections::HashMap::new();
+    let decoded =
+        crate::raster::decoded_asset(&mut assets, &asset_id, &state.project.assets[0].path)
+            .expect("decode imported image");
+    assert_eq!((decoded.width(), decoded.height()), (3000, 2000));
+
+    let stack = state.evaluate_current_frame().expect("evaluate");
+    let lay = stack.get_layer(&lid).expect("evaluated layer");
+    let (bw, bh) = crate::raster::layer_base_dims(lay, 1920.0, 1080.0, &assets);
+    let bbox = lay.local_to_world_bbox(&compositor::BoundingBox2D::from_origin_size(
+        project::Vec2::ZERO,
+        project::Vec2::new(bw, bh),
+    ));
+    let center = (bbox.min + bbox.max) * 0.5;
+    assert!(
+        center.x.abs() < 0.01 && center.y.abs() < 0.01,
+        "content center {center:?}"
+    );
+    let layer = state.active_composition().unwrap().get_layer(&lid).unwrap();
+    assert_eq!(
+        *layer.transform.anchor_point.value(),
+        project::Vec2::new(1500.0, 1000.0)
+    );
+}
+
+#[test]
 fn test_pivot_tracks_pen_bbox_and_text_growth() {
     use crate::state::EditorState;
 
