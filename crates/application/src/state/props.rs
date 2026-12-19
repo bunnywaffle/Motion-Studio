@@ -2,6 +2,76 @@
 use super::*;
 
 impl EditorState {
+    /// Outer-stroke pad of a Rectangle/Ellipse source (0 unless the stroke
+    /// is positioned outside the edge, where it lives fully outside).
+    /// Mirrors raster StrokePosition::pad.
+    pub(crate) fn outer_pad_of(source: &LayerSource) -> f32 {
+        match source {
+            LayerSource::Shape {
+                shape_type:
+                    ShapeType::Rectangle {
+                        stroke_width,
+                        stroke_position,
+                        ..
+                    }
+                    | ShapeType::Ellipse {
+                        stroke_width,
+                        stroke_position,
+                        ..
+                    },
+            } if stroke_position.eq_ignore_ascii_case("outer") => stroke_width.value.max(0.0),
+            _ => 0.0,
+        }
+    }
+
+    /// True when the layer anchor already sits at its drawn-content
+    /// center (the default for spawned layers). Size/stroke growth only
+    /// auto-recenters the pivot for those layers; deliberate off-center
+    /// pivots are left alone.
+    pub(crate) fn anchor_at_content_center(&self, layer_id: &str) -> bool {
+        let Some(layer) = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+        else {
+            return false;
+        };
+        let center = self.layer_content_center(layer);
+        let anchor = layer
+            .transform
+            .anchor_point
+            .evaluate_at(&self.clock.timecode());
+        (anchor - center).length() <= 1.0
+    }
+
+    /// After the drawn content grew/shrank by delta in local px (the
+    /// raster itself already shifted/grew the pixels by delta), shift only
+    /// the anchor by the same delta: position stays put, so the drawn
+    /// content remains world-fixed while a default-centered pivot tracks
+    /// the new drawn center.
+    pub(crate) fn recenter_anchor_after_growth(
+        &mut self,
+        layer_id: &str,
+        was_centered: bool,
+        delta: Vec2,
+    ) {
+        if !was_centered || delta.length() <= 0.001 {
+            return;
+        }
+        let anchor = {
+            let Some(layer) = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+            else {
+                return;
+            };
+            layer
+                .transform
+                .anchor_point
+                .evaluate_at(&self.clock.timecode())
+        };
+        self.set_layer_anchor(layer_id, anchor + delta);
+    }
+
     /// Reset a layer pivot to its content center, keeping pixels in place.
     /// Every new layer already spawns centered; this repairs drifted pivots.
     pub fn reset_layer_anchor_center(&mut self, layer_id: &str) {
@@ -47,20 +117,33 @@ impl EditorState {
             }
             LayerSource::Video { .. } => (1920.0, 1080.0),
             LayerSource::Text {
-                text, font_size, ..
+                text,
+                font_size,
+                stroke_width,
+                ..
             } => {
                 let len = text.value.chars().count().max(1) as f32;
                 let fs = font_size.value;
+                let sw = stroke_width.value.max(0.0);
                 (
-                    (len * fs * 0.6 + 40.0).max(100.0),
-                    (fs * 1.4 + 20.0).max(40.0),
+                    (len * fs * 0.6 + 40.0 + sw * 2.0).max(100.0),
+                    (fs * 1.4 + 20.0 + sw * 2.0).max(40.0),
                 )
             }
             LayerSource::Shape { shape_type } => match shape_type {
-                ShapeType::Rectangle { width, height, .. } => (width.value, height.value),
+                ShapeType::Rectangle { width, height, .. } => {
+                    let pad = Self::outer_pad_of(&layer.source);
+                    (width.value + 2.0 * pad, height.value + 2.0 * pad)
+                }
                 ShapeType::Ellipse {
                     radius_x, radius_y, ..
-                } => (radius_x.value * 2.0, radius_y.value * 2.0),
+                } => {
+                    let pad = Self::outer_pad_of(&layer.source);
+                    (
+                        radius_x.value * 2.0 + 2.0 * pad,
+                        radius_y.value * 2.0 + 2.0 * pad,
+                    )
+                }
                 // Path bounds come from the evaluated world box; fall back
                 // to the composition center region size here.
                 ShapeType::Path { .. } => {
@@ -143,6 +226,15 @@ impl EditorState {
         width: f32,
     ) -> Result<(), String> {
         self.checkpoint();
+        // Outer strokes grow the drawn box by the pad on every side; a
+        // default-centered pivot must follow by the pad delta or the
+        // shape visibly drifts as the stroke widens.
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let pad_before = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+            .map(|l| Self::outer_pad_of(&l.source))
+            .unwrap_or(0.0);
         let current_tc = self.clock.timecode();
         let comp = self
             .active_composition_mut()
@@ -150,7 +242,7 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Shape {
                 shape_type: ShapeType::Rectangle { stroke_width, .. },
             }
@@ -167,7 +259,17 @@ impl EditorState {
                 Ok(())
             }
             _ => Err("Not a shape layer".to_string()),
+        };
+        if result.is_ok() {
+            let pad_after = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .map(|l| Self::outer_pad_of(&l.source))
+                .unwrap_or(pad_before);
+            let d = pad_after - pad_before;
+            self.recenter_anchor_after_growth(layer_id, was_centered, Vec2::new(d, d));
         }
+        result
     }
 
     /// Set a shape layer's dash pattern field ("dash" | "dash_gap" |
@@ -277,6 +379,12 @@ impl EditorState {
         value: &str,
     ) -> Result<(), String> {
         self.checkpoint();
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let pad_before = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+            .map(|l| Self::outer_pad_of(&l.source))
+            .unwrap_or(0.0);
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
@@ -289,7 +397,7 @@ impl EditorState {
             _ => "center",
         }
         .to_string();
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Shape {
                 shape_type:
                     ShapeType::Rectangle {
@@ -306,7 +414,17 @@ impl EditorState {
                 Ok(())
             }
             _ => Err("Not a shape layer".to_string()),
+        };
+        if result.is_ok() {
+            let pad_after = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .map(|l| Self::outer_pad_of(&l.source))
+                .unwrap_or(pad_before);
+            let d = pad_after - pad_before;
+            self.recenter_anchor_after_growth(layer_id, was_centered, Vec2::new(d, d));
         }
+        result
     }
 
     /// Mutable width-profile points of a shape layer (Rectangle, Ellipse,

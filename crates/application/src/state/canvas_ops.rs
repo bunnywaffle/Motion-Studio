@@ -224,7 +224,7 @@ impl EditorState {
             PathDrawMode::Stroke => (Color::TRANSPARENT, self.tool_path_width),
             PathDrawMode::Both => (fill, self.tool_path_width),
         };
-        let layer = Layer::shape(
+        let mut layer = Layer::shape(
             &layer_id,
             "Path",
             ShapeType::Path {
@@ -244,6 +244,11 @@ impl EditorState {
             in_pt,
             out_pt,
         );
+        // Pivot at the first drawn point (position counter-moves, so the
+        // point still renders exactly where clicked); scaling/rotating
+        // then pivots on the drawn path instead of the comp origin.
+        layer.transform.anchor_point.set_value(point);
+        layer.transform.position.set_value(point);
 
         let comp_mut = self
             .active_composition_mut()
@@ -397,6 +402,7 @@ impl EditorState {
                 text,
                 box_width,
                 box_height,
+                stroke_width,
                 ..
             } => {
                 let bw = box_width.value;
@@ -404,26 +410,38 @@ impl EditorState {
                 if bw > 0.0 && bh > 0.0 {
                     (bw, bh)
                 } else {
+                    // Raster box grows by the stroke on every side
+                    // (layer_base_dims), so the drawn center includes it.
+                    let sw = stroke_width.value.max(0.0);
                     let len = text.value.chars().count().max(1) as f32;
                     let fs = font_size.value;
                     let est_w = if bw > 0.0 {
                         bw
                     } else {
-                        (len * fs * 0.6 + 40.0).max(100.0)
+                        (len * fs * 0.6 + 40.0 + sw * 2.0).max(100.0)
                     };
                     let est_h = if bh > 0.0 {
                         bh
                     } else {
-                        (fs * 1.4 + 20.0).max(40.0)
+                        (fs * 1.4 + 20.0 + sw * 2.0).max(40.0)
                     };
                     (est_w, est_h)
                 }
             }
             LayerSource::Shape { shape_type } => match shape_type {
-                ShapeType::Rectangle { width, height, .. } => (width.value, height.value),
+                ShapeType::Rectangle { width, height, .. } => {
+                    let pad = Self::outer_pad_of(&layer.source);
+                    (width.value + 2.0 * pad, height.value + 2.0 * pad)
+                }
                 ShapeType::Ellipse {
                     radius_x, radius_y, ..
-                } => (radius_x.value * 2.0, radius_y.value * 2.0),
+                } => {
+                    let pad = Self::outer_pad_of(&layer.source);
+                    (
+                        radius_x.value * 2.0 + 2.0 * pad,
+                        radius_y.value * 2.0 + 2.0 * pad,
+                    )
+                }
                 ShapeType::Path { path_data, .. } => {
                     match project::Path::from_svg(path_data).frame(8.0) {
                         Some((origin, size)) => return origin + size * 0.5,
@@ -706,25 +724,54 @@ impl EditorState {
         height: u32,
     ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self
-            .active_composition_mut()
-            .ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp
-            .get_layer_mut(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        match &mut layer.source {
-            LayerSource::Solid {
-                width: w,
-                height: h,
-                ..
-            } => {
-                *w = width.max(1);
-                *h = height.max(1);
-                Ok(())
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let (cur_w, cur_h) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &layer.source {
+                LayerSource::Solid {
+                    width: w,
+                    height: h,
+                    ..
+                } => (*w, *h),
+                _ => return Err(format!("Layer {layer_id} is not a Solid layer")),
             }
-            _ => Err(format!("Layer {layer_id} is not a Solid layer")),
+        };
+        let result = {
+            let comp = self
+                .active_composition_mut()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer_mut(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &mut layer.source {
+                LayerSource::Solid {
+                    width: w,
+                    height: h,
+                    ..
+                } => {
+                    *w = width.max(1);
+                    *h = height.max(1);
+                    Ok(())
+                }
+                _ => Err(format!("Layer {layer_id} is not a Solid layer")),
+            }
+        };
+        if result.is_ok() {
+            self.recenter_anchor_after_growth(
+                layer_id,
+                was_centered,
+                Vec2::new(
+                    (width.max(1) as f32 - cur_w as f32) / 2.0,
+                    (height.max(1) as f32 - cur_h as f32) / 2.0,
+                ),
+            );
         }
+        result
     }
 
     /// Nudge RGB components of a Solid layer's color.
@@ -991,6 +1038,28 @@ impl EditorState {
         if !v.is_finite() {
             return Err("Non-finite value".to_string());
         }
+        // Straight text ink is centered in a box that grows by the stroke
+        // width on every side; a default-centered pivot follows suit.
+        // (Text-on-path placement is origin-based, so it is excluded.)
+        let (was_centered, old_sw) = if field == "stroke_width" {
+            let info = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .and_then(|l| match &l.source {
+                    LayerSource::Text {
+                        stroke_width,
+                        text_path,
+                        ..
+                    } if text_path.is_none() => Some(stroke_width.value.max(0.0)),
+                    _ => None,
+                });
+            (
+                info.is_some() && self.anchor_at_content_center(layer_id),
+                info.unwrap_or(0.0),
+            )
+        } else {
+            (false, 0.0)
+        };
         let current_tc = self.clock.timecode();
         let comp = self
             .active_composition_mut()
@@ -998,7 +1067,7 @@ impl EditorState {
         let layer = comp
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Text {
                 tracking,
                 leading,
@@ -1031,7 +1100,20 @@ impl EditorState {
                 Ok(())
             }
             _ => Err(format!("Layer {layer_id} is not a Text layer")),
+        };
+        if result.is_ok() && field == "stroke_width" {
+            let new_sw = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .and_then(|l| match &l.source {
+                    LayerSource::Text { stroke_width, .. } => Some(stroke_width.value.max(0.0)),
+                    _ => None,
+                })
+                .unwrap_or(old_sw);
+            let d = new_sw - old_sw;
+            self.recenter_anchor_after_growth(layer_id, was_centered, Vec2::new(d, d));
         }
+        result
     }
 
     /// Set faux underline on a Text layer.
@@ -1205,30 +1287,62 @@ impl EditorState {
         corner_radius: f32,
     ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self
-            .active_composition_mut()
-            .ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp
-            .get_layer_mut(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        match &mut layer.source {
-            LayerSource::Shape {
-                shape_type:
-                    ShapeType::Rectangle {
-                        width: w,
-                        height: h,
-                        corner_radius: cr,
-                        ..
-                    },
-            } => {
-                w.set_value(width.max(1.0));
-                h.set_value(height.max(1.0));
-                cr.set_value(corner_radius.max(0.0));
-                Ok(())
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let (cur_w, cur_h) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle {
+                            width: w,
+                            height: h,
+                            ..
+                        },
+                } => (w.value, h.value),
+                _ => return Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
             }
-            _ => Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
+        };
+        let result = {
+            let comp = self
+                .active_composition_mut()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer_mut(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &mut layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle {
+                            width: w,
+                            height: h,
+                            corner_radius: cr,
+                            ..
+                        },
+                } => {
+                    w.set_value(width.max(1.0));
+                    h.set_value(height.max(1.0));
+                    cr.set_value(corner_radius.max(0.0));
+                    Ok(())
+                }
+                _ => Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
+            }
+        };
+        if result.is_ok() {
+            self.recenter_anchor_after_growth(
+                layer_id,
+                was_centered,
+                Vec2::new(
+                    (width.max(1.0) - cur_w) / 2.0,
+                    (height.max(1.0) - cur_h) / 2.0,
+                ),
+            );
         }
+        result
     }
 
     /// Nudge dimensions and corner radius on a Rectangle shape layer.
@@ -1239,33 +1353,65 @@ impl EditorState {
         dh: f32,
         dcr: f32,
     ) -> Result<(), String> {
-        let comp = self
-            .active_composition_mut()
-            .ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp
-            .get_layer_mut(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        match &mut layer.source {
-            LayerSource::Shape {
-                shape_type:
-                    ShapeType::Rectangle {
-                        width: w,
-                        height: h,
-                        corner_radius: cr,
-                        ..
-                    },
-            } => {
-                let cur_w = w.value;
-                let cur_h = h.value;
-                let cur_cr = cr.value;
-                w.set_value((cur_w + dw).max(1.0));
-                h.set_value((cur_h + dh).max(1.0));
-                cr.set_value((cur_cr + dcr).max(0.0));
-                Ok(())
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let (cur_w, cur_h) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &layer.source {
+                LayerSource::Shape {
+                    shape_type: ShapeType::Rectangle { width, height, .. },
+                } => (width.value, height.value),
+                _ => return Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
             }
-            _ => Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
+        };
+        let result = {
+            let comp = self
+                .active_composition_mut()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer_mut(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &mut layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Rectangle {
+                            width: w,
+                            height: h,
+                            corner_radius: cr,
+                            ..
+                        },
+                } => {
+                    let cur_cr = cr.value;
+                    w.set_value((cur_w + dw).max(1.0));
+                    h.set_value((cur_h + dh).max(1.0));
+                    cr.set_value((cur_cr + dcr).max(0.0));
+                    Ok(())
+                }
+                _ => Err(format!("Layer {layer_id} is not a Rectangle shape layer")),
+            }
+        };
+        if result.is_ok() {
+            let (new_w, new_h) = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .map(|l| match &l.source {
+                    LayerSource::Shape {
+                        shape_type: ShapeType::Rectangle { width, height, .. },
+                    } => (width.value, height.value),
+                    _ => (cur_w, cur_h),
+                })
+                .unwrap_or((cur_w, cur_h));
+            self.recenter_anchor_after_growth(
+                layer_id,
+                was_centered,
+                Vec2::new((new_w - cur_w) / 2.0, (new_h - cur_h) / 2.0),
+            );
         }
+        result
     }
 
     /// Set radii on an Ellipse shape layer.
@@ -1276,28 +1422,57 @@ impl EditorState {
         radius_y: f32,
     ) -> Result<(), String> {
         self.checkpoint();
-        let comp = self
-            .active_composition_mut()
-            .ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp
-            .get_layer_mut(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        match &mut layer.source {
-            LayerSource::Shape {
-                shape_type:
-                    ShapeType::Ellipse {
-                        radius_x: rx,
-                        radius_y: ry,
-                        ..
-                    },
-            } => {
-                rx.set_value(radius_x.max(1.0));
-                ry.set_value(radius_y.max(1.0));
-                Ok(())
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let (cur_rx, cur_ry) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Ellipse {
+                            radius_x: rx,
+                            radius_y: ry,
+                            ..
+                        },
+                } => (rx.value, ry.value),
+                _ => return Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
             }
-            _ => Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
+        };
+        let result = {
+            let comp = self
+                .active_composition_mut()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer_mut(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &mut layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Ellipse {
+                            radius_x: rx,
+                            radius_y: ry,
+                            ..
+                        },
+                } => {
+                    rx.set_value(radius_x.max(1.0));
+                    ry.set_value(radius_y.max(1.0));
+                    Ok(())
+                }
+                _ => Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
+            }
+        };
+        if result.is_ok() {
+            self.recenter_anchor_after_growth(
+                layer_id,
+                was_centered,
+                Vec2::new(radius_x.max(1.0) - cur_rx, radius_y.max(1.0) - cur_ry),
+            );
         }
+        result
     }
 
     /// Nudge radii on an Ellipse shape layer.
@@ -1307,30 +1482,69 @@ impl EditorState {
         drx: f32,
         dry: f32,
     ) -> Result<(), String> {
-        let comp = self
-            .active_composition_mut()
-            .ok_or_else(|| "No active composition".to_string())?;
-        let layer = comp
-            .get_layer_mut(layer_id)
-            .ok_or_else(|| format!("Layer {layer_id} not found"))?;
-
-        match &mut layer.source {
-            LayerSource::Shape {
-                shape_type:
-                    ShapeType::Ellipse {
-                        radius_x: rx,
-                        radius_y: ry,
-                        ..
-                    },
-            } => {
-                let cur_rx = rx.value;
-                let cur_ry = ry.value;
-                rx.set_value((cur_rx + drx).max(1.0));
-                ry.set_value((cur_ry + dry).max(1.0));
-                Ok(())
+        let was_centered = self.anchor_at_content_center(layer_id);
+        let (cur_rx, cur_ry) = {
+            let comp = self
+                .active_composition()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Ellipse {
+                            radius_x, radius_y, ..
+                        },
+                } => (radius_x.value, radius_y.value),
+                _ => return Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
             }
-            _ => Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
+        };
+        let result = {
+            let comp = self
+                .active_composition_mut()
+                .ok_or_else(|| "No active composition".to_string())?;
+            let layer = comp
+                .get_layer_mut(layer_id)
+                .ok_or_else(|| format!("Layer {layer_id} not found"))?;
+            match &mut layer.source {
+                LayerSource::Shape {
+                    shape_type:
+                        ShapeType::Ellipse {
+                            radius_x: rx,
+                            radius_y: ry,
+                            ..
+                        },
+                } => {
+                    rx.set_value((cur_rx + drx).max(1.0));
+                    ry.set_value((cur_ry + dry).max(1.0));
+                    Ok(())
+                }
+                _ => Err(format!("Layer {layer_id} is not an Ellipse shape layer")),
+            }
+        };
+        if result.is_ok() {
+            let (new_rx, new_ry) = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+                .map(|l| match &l.source {
+                    LayerSource::Shape {
+                        shape_type:
+                            ShapeType::Ellipse {
+                                radius_x, radius_y, ..
+                            },
+                    } => (radius_x.value, radius_y.value),
+                    _ => (cur_rx, cur_ry),
+                })
+                .unwrap_or((cur_rx, cur_ry));
+            // Radius delta is exactly the drawn-center delta.
+            self.recenter_anchor_after_growth(
+                layer_id,
+                was_centered,
+                Vec2::new(new_rx - cur_rx, new_ry - cur_ry),
+            );
         }
+        result
     }
 
     /// Trim layer In-Point to `in_point`.

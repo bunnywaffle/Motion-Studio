@@ -1621,6 +1621,52 @@ fn test_precompose_identity_matte_preserve_and_interp_noop() {
     assert_eq!(inner.in_point.seconds(), 0.0);
 }
 #[test]
+fn test_centered_pivot_follows_outer_stroke_and_size() {
+    use crate::state::EditorState;
+
+    let mut state = EditorState::new();
+    let rid = state
+        .add_rectangle_shape_layer(300.0, 200.0, None)
+        .expect("rect");
+    let anchor_pos = |s: &EditorState| {
+        let l = s.active_composition().unwrap().get_layer(&rid).unwrap();
+        (
+            *l.transform.anchor_point.value(),
+            *l.transform.position.value(),
+        )
+    };
+    // Spawns centered: pivot at drawn center, position at comp center.
+    assert_eq!(
+        anchor_pos(&state),
+        (project::Vec2::new(150.0, 100.0), project::Vec2::ZERO)
+    );
+
+    // Outer stroke grows the drawn box by the pad: pivot follows,
+    // position (and thus the drawn rect) stays put.
+    state
+        .set_layer_shape_stroke_position(&rid, "outer")
+        .unwrap();
+    state.set_layer_shape_stroke_width(&rid, 20.0).unwrap();
+    assert_eq!(
+        anchor_pos(&state),
+        (project::Vec2::new(170.0, 120.0), project::Vec2::ZERO)
+    );
+
+    // Growing the rect by 100px wide moves the pivot by half of that.
+    state
+        .set_layer_rect_dimensions(&rid, 400.0, 200.0, 0.0)
+        .unwrap();
+    assert_eq!(
+        anchor_pos(&state),
+        (project::Vec2::new(220.0, 120.0), project::Vec2::ZERO)
+    );
+
+    // A deliberately off-center pivot is left alone by later growth.
+    state.set_layer_anchor(&rid, project::Vec2::new(10.0, 10.0));
+    state.set_layer_shape_stroke_width(&rid, 40.0).unwrap();
+    assert_eq!(anchor_pos(&state).0, project::Vec2::new(10.0, 10.0));
+}
+#[test]
 fn test_layer_controls_mutations() {
     use crate::state::EditorState;
     use project::{BlendMode, TrackMatteMode};
