@@ -921,6 +921,8 @@ pub struct TimelinePanel {
     pub graph_show_keys: bool,
     /// Hidden series (`layer_id:path`) via the legend eye.
     pub graph_hidden: HashSet<String>,
+    /// Graph editor property search query (filters the legend series).
+    pub graph_search: String,
     /// Explicit graph viewport (None = auto-fit full range).
     pub graph_view: Option<GraphViewRect>,
     /// Timeline layer reorder drag: (layer id, from-index).
@@ -1072,6 +1074,8 @@ pub struct GraphUi {
     pub sel_keys: Vec<(String, String, f64)>,
     /// Active plot marquee (fractions + view snapshot) for the overlay.
     pub marquee: Option<GraphMarquee>,
+    /// Property search query for the legend.
+    pub search: String,
 }
 
 /// Popup origin (top-left, window px) for a fixed 200x400 dropdown
@@ -1129,6 +1133,11 @@ impl RenderOnce for GraphLegendRow {
         let lid_k = self.layer_id.clone();
         let eye_key = format!("{}:{}", self.layer_id, self.path);
         h_flex()
+            .id(SharedString::from(format!(
+                "graph_legend_row_{}_{}",
+                self.layer_id, self.path
+            )))
+            .test_support()
             .pl_5()
             .pr_1()
             .py_0p5()
@@ -1401,6 +1410,7 @@ fn render_graph_view(
     panel_entity: &Entity<TimelinePanel>,
     selected_layer_id: Option<String>,
     gui: &GraphUi,
+    search_input: &Entity<InputState>,
     cx: &App,
 ) -> AnyElement {
     let (comp_duration, current_time, fps, spline_prop) = {
@@ -1423,6 +1433,7 @@ fn render_graph_view(
     let hidden = gui.hidden.clone();
     let view_opt = gui.view;
     let gdrag = gui.drag.clone();
+    let search = gui.search.clone();
 
     // Header legend data: focused-series matching (exact path, or the
     // `.x`/`.y` pair when focus names a Vec2 base like
@@ -1730,6 +1741,8 @@ fn render_graph_view(
                 .collect(),
             None => Vec::new(),
         };
+        let query = search.trim().to_lowercase();
+        let searching = !query.is_empty();
         let mut col = v_flex()
             .id("graph_legend")
             .test_support()
@@ -1737,9 +1750,24 @@ fn render_graph_view(
             .w_full()
             .gap_1()
             .py_1()
-            .px_2();
+            .px_2()
+            .child(
+                div()
+                    .id("graph_search_box")
+                    .test_support()
+                    .pb_1()
+                    .child(Input::new(search_input)),
+            );
         for (llid, lname, is_sel) in layers {
-            let lseries = s.graph_series(&llid);
+            let lseries: Vec<GraphSeries> = s
+                .graph_series(&llid)
+                .into_iter()
+                .filter(|se| {
+                    !searching
+                        || se.label.to_lowercase().contains(&query)
+                        || se.path.to_lowercase().contains(&query)
+                })
+                .collect();
             if lseries.is_empty() && !is_sel {
                 continue;
             }
@@ -1755,13 +1783,13 @@ fn render_graph_view(
                     .child(div().truncate().child(lname)),
             );
             if lseries.is_empty() {
-                block = block.child(
-                    div()
-                        .pl_5()
-                        .text_xs()
-                        .text_color(ae::dim())
-                        .child("No Curves"),
-                );
+                block = block.child(div().pl_5().text_xs().text_color(ae::dim()).child(
+                    if searching {
+                        "No matching properties"
+                    } else {
+                        "No Curves"
+                    },
+                ));
             }
             for se in &lseries {
                 let key = series_key(&llid, &se.path);
@@ -3573,7 +3601,26 @@ fn render_timeline_layer_row(
                             }),
                     ),
             );
+    // Keyframe markers on the layer bar: only keyframes inside the layer
+    // span, clustered by screen-space closeness (~1.2% of the visible span)
+    // so dense animation reads as distinct markers instead of a wall of
+    // diamonds (After Effects-style summary).
+    let marker_gap_s = visible_duration.max(0.001) * 0.012;
+    let in_s = layer.in_point.seconds();
+    let out_s = layer.out_point.seconds();
+    let mut bar_kf_times: Vec<f64> = Vec::new();
     for &kf_t in &layer_kf_times {
+        if kf_t < in_s - marker_gap_s || kf_t > out_s + marker_gap_s {
+            continue;
+        }
+        if bar_kf_times
+            .last()
+            .is_none_or(|prev| kf_t - prev >= marker_gap_s)
+        {
+            bar_kf_times.push(kf_t);
+        }
+    }
+    for kf_t in bar_kf_times {
         let kf_pct = (((kf_t - t_start) / visible_duration.max(0.001)) * 100.0) as f32;
         if (-2.0..=102.0).contains(&kf_pct) {
             track_col = track_col.child(
@@ -5426,6 +5473,7 @@ impl TimelinePanel {
             graph_show_grid: true,
             graph_show_keys: true,
             graph_hidden: HashSet::new(),
+            graph_search: String::new(),
             graph_view: None,
             reorder_drag: None,
             reorder_hover: None,
@@ -7208,6 +7256,26 @@ impl Render for TimelinePanel {
                 let p_tl_ctx = panel_entity.clone();
                 if state.spline_editor_open {
                     let sel = state.selected_layer_id.clone();
+                    let panel_for_search = panel_entity.clone();
+                    let search_state =
+                        window.use_keyed_state("tl_graph_search_input", cx, move |window, cx| {
+                            let input = cx.new(|cx| {
+                                InputState::new(window, cx).placeholder("Search properties...")
+                            });
+                            let subscription =
+                                cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {
+                                    if !matches!(event, InputEvent::Change) {
+                                        return;
+                                    }
+                                    let value = input.read(cx).value().to_string();
+                                    panel_for_search.update(cx, |this, cx| {
+                                        this.graph_search = value;
+                                        cx.notify();
+                                    });
+                                });
+                            (input, subscription)
+                        });
+                    let search_input_entity = search_state.read(cx).0.clone();
                     let gui = GraphUi {
                         tab: self.graph_tab,
                         isolate: self.graph_isolate,
@@ -7218,6 +7286,7 @@ impl Render for TimelinePanel {
                         drag: self.graph_drag.clone(),
                         sel_keys: self.graph_sel_keys.clone(),
                         marquee: self.graph_marquee.clone(),
+                        search: self.graph_search.clone(),
                     };
                     h_flex()
                         .flex_1()
@@ -7247,6 +7316,7 @@ impl Render for TimelinePanel {
                                     &panel_entity,
                                     sel,
                                     &gui,
+                                    &search_input_entity,
                                     cx,
                                 )),
                         )
@@ -8247,6 +8317,90 @@ impl Render for TimelinePanel {
                             })
                             .child("New Null Layer"),
                     );
+                    let vis_s = s_menu.clone();
+                    let vis_p = p_close.clone();
+                    let vis_t = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_toggle_visibility")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                vis_s.update(cx, |s, cx| {
+                                    s.toggle_layer_visibility(&vis_t);
+                                    cx.notify();
+                                });
+                                vis_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Toggle Visibility"),
+                    );
+                    let solo_s = s_menu.clone();
+                    let solo_p = p_close.clone();
+                    let solo_t = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_toggle_solo")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                solo_s.update(cx, |s, cx| {
+                                    s.toggle_layer_solo(&solo_t);
+                                    cx.notify();
+                                });
+                                solo_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Toggle Solo"),
+                    );
+                    let lock_s = s_menu.clone();
+                    let lock_p = p_close.clone();
+                    let lock_t = target_lid.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_toggle_lock")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                lock_s.update(cx, |s, cx| {
+                                    s.toggle_layer_lock(&lock_t);
+                                    cx.notify();
+                                });
+                                lock_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Lock / Unlock Layer"),
+                    );
                 }
                 ContextMenuTarget::Keyframe {
                     layer_id,
@@ -8388,6 +8542,27 @@ impl Render for TimelinePanel {
                         ));
                     }
                     {
+                        let s_g = s_m.clone();
+                        let p_g = p_m.clone();
+                        let t_g = kf_at;
+                        menu_items = menu_items.child(kf_item(
+                            "tl_ctx_kf_goto",
+                            "Go to Keyframe".to_string(),
+                            false,
+                            false,
+                            Box::new(move |cx: &mut App| {
+                                s_g.update(cx, |s, cx| {
+                                    s.seek(t_g);
+                                    cx.notify();
+                                });
+                                p_g.update(cx, |t, cx| {
+                                    t.close_context_menu();
+                                    cx.notify();
+                                });
+                            }),
+                        ));
+                    }
+                    {
                         let s_d = s_m.clone();
                         let p_d = p_m.clone();
                         let lid = kf_lid.clone();
@@ -8503,6 +8678,36 @@ impl Render for TimelinePanel {
                 } => {
                     let lid = layer_id.clone();
                     let path = *prop_path;
+
+                    // 0. Show in Graph Editor
+                    let s_gr = s_menu.clone();
+                    let p_gr = p_close.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_show_in_graph")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                s_gr.update(cx, |s, cx| {
+                                    s.spline_editor_open = true;
+                                    s.set_spline_prop_path(path);
+                                    cx.notify();
+                                });
+                                p_gr.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("Show in Graph Editor"),
+                    );
 
                     // 1. Reset Value
                     let s_rst = s_menu.clone();
@@ -9148,6 +9353,90 @@ impl Render for TimelinePanel {
                                 });
                             })
                             .child("New Text Layer"),
+                    );
+
+                    let rect_s = s_menu.clone();
+                    let rect_p = p_close.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_new_rect")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                rect_s.update(cx, |s, cx| {
+                                    let _ = s.add_rectangle_shape_layer(300.0, 200.0, None);
+                                    cx.notify();
+                                });
+                                rect_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("New Rectangle Shape"),
+                    );
+
+                    let ell_s = s_menu.clone();
+                    let ell_p = p_close.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_new_ellipse")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                ell_s.update(cx, |s, cx| {
+                                    let _ = s.add_ellipse_shape_layer(150.0, 150.0, None);
+                                    cx.notify();
+                                });
+                                ell_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("New Ellipse Shape"),
+                    );
+
+                    let new_null_s = s_menu.clone();
+                    let new_null_p = p_close.clone();
+                    menu_items = menu_items.child(
+                        div()
+                            .id("timeline_ctx_new_null")
+                            .test_support()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .text_xs()
+                            .hover(|s| {
+                                s.bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                            })
+                            .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                new_null_s.update(cx, |s, cx| {
+                                    let _ = s.add_null_layer(None);
+                                    cx.notify();
+                                });
+                                new_null_p.update(cx, |this, cx| {
+                                    this.close_context_menu();
+                                    cx.notify();
+                                });
+                            })
+                            .child("New Null Layer"),
                     );
 
                     let has_empty_layer = s_menu.read(cx).layer_clipboard.is_some();

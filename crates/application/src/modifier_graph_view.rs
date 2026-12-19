@@ -314,6 +314,8 @@ pub struct ModifierGraphView {
     palette_open: [bool; 5],
     /// Effects sidebar section (dynamic, from the stock plugin registry).
     effects_open: bool,
+    /// Node palette search query (filters sections and effect nodes live).
+    pub palette_search: String,
     /// Constant node whose color widget channels are expanded.
     expanded_color: Option<String>,
     /// Curve widget drag: `(node_id, zone index, start_y, start_lift)`.
@@ -378,6 +380,7 @@ impl ModifierGraphView {
             math_combo_subs: HashMap::new(),
             palette_open: [false; 5],
             effects_open: false,
+            palette_search: String::new(),
             expanded_color: None,
             curve_scrub: None,
             context_menu: None,
@@ -745,6 +748,12 @@ impl ModifierGraphView {
         self.sync_to_state(cx);
     }
 
+    /// Disconnect every incoming wire of a node.
+    pub fn disconnect_node_inputs(&mut self, node_id: &str, cx: &mut Context<Self>) {
+        self.graph.connections.retain(|c| c.to_node != node_id);
+        self.sync_to_state(cx);
+    }
+
     /// Remove a node by ID.
     pub fn remove_node(&mut self, node_id: &str, cx: &mut Context<Self>) {
         // Output node cannot be deleted
@@ -971,7 +980,7 @@ impl Render for ModifierGraphView {
 
         // 2. Node palette sidebar + canvas
         let canvas = self.render_canvas(&entity, cx);
-        let palette = self.render_node_palette(&entity, cx);
+        let palette = self.render_node_palette(&entity, window, cx);
 
         // 3. Right-click context menu (nodes / empty canvas), cursor-anchored
         let ent_key = entity.clone();
@@ -1028,6 +1037,7 @@ impl Render for ModifierGraphView {
                 .as_deref()
                 .and_then(|nid| self.graph.get_node(nid))
                 .is_some_and(|n| matches!(n.kind, NodeKind::Output));
+            let has_copied_link = self.editor_state.read(cx).copied_property_link.is_some();
 
             let menu_box = {
                 let row = |id: &'static str,
@@ -1106,6 +1116,15 @@ impl Render for ModifierGraphView {
                                 this.duplicate_node(&nid_dup, cx);
                             }),
                         ));
+                        let nid_disc = nid.clone();
+                        box_ = box_.child(row(
+                            "graph_ctx_disconnect_inputs",
+                            "Disconnect Inputs",
+                            entity.clone(),
+                            Box::new(move |this, cx| {
+                                this.disconnect_node_inputs(&nid_disc, cx);
+                            }),
+                        ));
                         let nid_del = nid.clone();
                         box_ = box_.child(row(
                             "graph_ctx_delete",
@@ -1117,6 +1136,16 @@ impl Render for ModifierGraphView {
                         ));
                     }
                 } else {
+                    if has_copied_link {
+                        box_ = box_.child(row(
+                            "graph_ctx_paste_driver_link",
+                            "Paste Driver Link",
+                            entity.clone(),
+                            Box::new(|this, cx| {
+                                this.paste_copied_property_link(cx);
+                            }),
+                        ));
+                    }
                     box_ = box_.child(row(
                         "graph_ctx_reset_view",
                         "Reset View",
@@ -1470,11 +1499,47 @@ impl ModifierGraphView {
     /// Vertical accordion sidebar with one collapsible section per node
     /// category. Sections start collapsed (a clean category list); a
     /// header click toggles its section open/closed.
-    fn render_node_palette(&self, entity: &Entity<Self>, cx: &App) -> impl IntoElement {
+    fn render_node_palette(
+        &self,
+        entity: &Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let panel_for_search = entity.clone();
+        let search_input =
+            window.use_keyed_state("mg_palette_search_input", cx, move |window, cx| {
+                let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search nodes..."));
+                let subscription = cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {
+                    if !matches!(event, InputEvent::Change) {
+                        return;
+                    }
+                    let value = input.read(cx).value().to_string();
+                    panel_for_search.update(cx, |this, cx| {
+                        this.palette_search = value;
+                        cx.notify();
+                    });
+                });
+                (input, subscription)
+            });
+        let query = self.palette_search.trim().to_lowercase();
+        let searching = !query.is_empty();
+        let matches_query = |label: &str| label.to_lowercase().contains(&query);
         let mut sections: Vec<AnyElement> = Vec::new();
         for (i, (cat, btns)) in Self::PALETTE_SECTIONS.iter().enumerate() {
+            let cat_matches = searching && matches_query(cat);
+            let show_btns = btns
+                .iter()
+                .any(|(label, _)| !searching || cat_matches || matches_query(label));
+            let show_driver =
+                *cat == "Driver" && (!searching || cat_matches || matches_query("Driver Link"));
+            if searching && !show_btns && !show_driver {
+                continue;
+            }
             let mut body = v_flex().px_2().py_1().gap_1p5();
             for (label, ctor) in btns.iter() {
+                if searching && !cat_matches && !matches_query(label) {
+                    continue;
+                }
                 let ent_btn = entity.clone();
                 let ctor = *ctor;
                 body = body.child(self.toolbar_btn(
@@ -1487,7 +1552,7 @@ impl ModifierGraphView {
                     cx,
                 ));
             }
-            if *cat == "Driver" {
+            if show_driver {
                 let ent_drv = entity.clone();
                 body = body.child(self.toolbar_btn(
                     "",
@@ -1499,7 +1564,7 @@ impl ModifierGraphView {
                     cx,
                 ));
             }
-            let open = self.palette_open[i];
+            let open = self.palette_open[i] || searching;
             let ent_hdr = entity.clone();
             let hdr = h_flex()
                 .id(SharedString::from(format!("mg_pal_{i}_hdr")))
@@ -1552,96 +1617,137 @@ impl ModifierGraphView {
         // blur/defocus, procedural generators, cleanup) stay in the layer
         // effect stack — as graph nodes they would be silent no-ops.
         if self.is_effect_graph {
-            let mut eff_body = v_flex().px_2().py_1().gap_1p5().child(
-                div()
+            let eff_plugins: Vec<&StockPlugin> = StockPlugin::all()
+                .iter()
+                .filter(|p| p.graph_capable())
+                .filter(|p| {
+                    if !searching {
+                        return true;
+                    }
+                    ofx_lookup(p.plugin_id()).is_some_and(|d| {
+                        matches_query(d.label)
+                            || matches_query(d.category.label())
+                            || matches_query(p.plugin_id())
+                    })
+                })
+                .collect();
+            if searching && eff_plugins.is_empty() {
+                // No effect nodes match the search.
+            } else {
+                let mut eff_body = v_flex().px_2().py_1().gap_1p5().child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("Effects (GPU)"),
+                );
+                let mut last_cat: Option<OfxCategory> = None;
+                for plugin in eff_plugins {
+                    let desc = ofx_lookup(plugin.plugin_id()).expect("stock descriptor registered");
+                    if last_cat != Some(desc.category) {
+                        last_cat = Some(desc.category);
+                        eff_body = eff_body.child(
+                            div()
+                                .pt_1()
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(desc.category.label()),
+                        );
+                    }
+                    let ent_btn = entity.clone();
+                    let plugin = *plugin;
+                    eff_body = eff_body.child(self.toolbar_btn(
+                        "fx_",
+                        desc.label,
+                        ent_btn,
+                        move |this, cx| {
+                            let params = desc.params.iter().map(|p| p.default).collect();
+                            this.add_node(NodeKind::StockOp { plugin, params }, cx);
+                        },
+                        cx,
+                    ));
+                }
+                let ent_eff = entity.clone();
+                let eff_hdr = h_flex()
+                    .id(SharedString::from("mg_pal_eff_hdr"))
+                    .test_support()
+                    .w_full()
+                    .px_2()
+                    .py_1()
+                    .gap_1p5()
+                    .items_center()
+                    .cursor_pointer()
+                    .rounded_sm()
+                    .font_semibold()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child("Effects (GPU)"),
-            );
-            let mut last_cat: Option<OfxCategory> = None;
-            for plugin in StockPlugin::all().iter().filter(|p| p.graph_capable()) {
-                let desc = ofx_lookup(plugin.plugin_id()).expect("stock descriptor registered");
-                if last_cat != Some(desc.category) {
-                    last_cat = Some(desc.category);
-                    eff_body = eff_body.child(
-                        div()
-                            .pt_1()
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(desc.category.label()),
-                    );
-                }
-                let ent_btn = entity.clone();
-                let plugin = *plugin;
-                eff_body = eff_body.child(self.toolbar_btn(
-                    "fx_",
-                    desc.label,
-                    ent_btn,
-                    move |this, cx| {
-                        let params = desc.params.iter().map(|p| p.default).collect();
-                        this.add_node(NodeKind::StockOp { plugin, params }, cx);
-                    },
-                    cx,
-                ));
-            }
-            let ent_eff = entity.clone();
-            let eff_hdr = h_flex()
-                .id(SharedString::from("mg_pal_eff_hdr"))
-                .test_support()
-                .w_full()
-                .px_2()
-                .py_1()
-                .gap_1p5()
-                .items_center()
-                .cursor_pointer()
-                .rounded_sm()
-                .font_semibold()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .hover(|s| s.bg(cx.theme().accent))
-                .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
-                    ent_eff.update(cx, |this, cx| {
-                        this.effects_open = !this.effects_open;
-                        cx.notify();
-                    });
-                })
-                .child(
-                    div()
-                        .w(px(10.))
-                        .child(if self.effects_open { "▾" } else { "▸" }),
-                )
-                .child("EFFECTS");
-            let eff_content = if self.effects_open {
-                eff_body.into_any_element()
-            } else {
-                div().into_any_element()
-            };
-            sections.push(
-                Collapsible::new()
-                    .open(self.effects_open)
+                    .hover(|s| s.bg(cx.theme().accent))
+                    .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
+                        ent_eff.update(cx, |this, cx| {
+                            this.effects_open = !this.effects_open;
+                            cx.notify();
+                        });
+                    })
                     .child(
-                        v_flex()
-                            .rounded_sm()
-                            .border_b_1()
-                            .border_color(cx.theme().border)
-                            .child(eff_hdr),
+                        div()
+                            .w(px(10.))
+                            .child(if self.effects_open { "▾" } else { "▸" }),
                     )
-                    .content(eff_content)
-                    .into_any_element(),
-            );
+                    .child("EFFECTS");
+                let eff_open = self.effects_open || searching;
+                let eff_content = if eff_open {
+                    eff_body.into_any_element()
+                } else {
+                    div().into_any_element()
+                };
+                sections.push(
+                    Collapsible::new()
+                        .open(eff_open)
+                        .child(
+                            v_flex()
+                                .rounded_sm()
+                                .border_b_1()
+                                .border_color(cx.theme().border)
+                                .child(eff_hdr),
+                        )
+                        .content(eff_content)
+                        .into_any_element(),
+                );
+            }
         }
-        v_flex()
+        let search_bar = h_flex()
+            .px_1p5()
+            .py_1()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .flex_1()
+                    .id("mg_palette_search")
+                    .test_support()
+                    .child(Input::new(&search_input.read(cx).0)),
+            );
+        let mut sidebar = v_flex()
             .id("node_palette_sidebar")
             .w(px(150.))
             .h_full()
             .flex_shrink_0()
-            .pt_1()
             .bg(cx.theme().muted)
             .border_r_1()
             .border_color(cx.theme().border)
             .overflow_y_scroll()
-            .children(sections)
+            .child(search_bar);
+        if searching && sections.is_empty() {
+            sidebar = sidebar.child(
+                div()
+                    .px_2()
+                    .py_2()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("No matching nodes"),
+            );
+        }
+        sidebar.children(sections)
     }
 
     fn add_driver_node(&mut self, cx: &mut Context<Self>) {

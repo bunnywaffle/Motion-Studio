@@ -3283,3 +3283,92 @@ fn test_timeline_zoom_label_scrubs_and_click_resets(cx: &mut TestAppContext) {
         assert_eq!(view.panels().timeline.read(cx).timeline_zoom, 1.0);
     });
 }
+
+#[gpui_kit::test]
+fn test_graph_editor_property_search_filters_legend(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    app_view.update(cx, |view, cx| {
+        view.state().update(cx, |s, cx| {
+            s.select_layer(Some("layer_accent".to_string()));
+            if !s.spline_editor_open {
+                s.toggle_spline_editor();
+            }
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("graph_search_box").visible());
+        assert!(window
+            .find("graph_legend_row_layer_accent_transform.position.x")
+            .visible());
+
+        let timeline = app_view.read(cx).panels().timeline.clone();
+        timeline.update(cx, |tl, cx| {
+            tl.graph_search = "rotation".to_string();
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window
+            .try_find("graph_legend_row_layer_accent_transform.position.x")
+            .is_none());
+
+        timeline.update(cx, |tl, cx| {
+            tl.graph_search = "position".to_string();
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window
+            .find("graph_legend_row_layer_accent_transform.position.x")
+            .visible());
+    })
+    .expect("update_window failed");
+}
+
+#[gpui_kit::test]
+fn test_node_palette_search_filters_nodes(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    cx.update_window(handle.into(), |_, window, cx| {
+        let state = app_view.read(cx).state().clone();
+        crate::modifier_graph_view::open_modifier_graph_window(
+            state.clone(),
+            "layer_1".to_string(),
+            "opacity".to_string(),
+            window,
+            cx,
+        );
+        window.render_frame(cx);
+        assert!(window.find("mg_palette_search").visible());
+        let view = state
+            .read(cx)
+            .graph_view()
+            .and_then(|weak| weak.upgrade())
+            .expect("graph panel created");
+        view.update(cx, |this, cx| {
+            this.palette_search = "noise".to_string();
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert!(window.find("mg_add_noise").visible());
+        assert!(window.try_find("mg_add_math").is_none());
+    })
+    .expect("update_window failed");
+}

@@ -3515,6 +3515,22 @@ impl Render for CompositionViewerPanel {
                                                         p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
                                                     }
                                                 }))
+                                                .child(menu_button("New Null Layer", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { let _ = s.add_null_layer(None); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
+                                                .child(menu_button("Deselect All", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { s.select_layer(None); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
                                                 .child(if s_menu.read(cx).layer_clipboard.is_some() {
                                                     menu_button("Paste Layer", cx, {
                                                         let s = s_menu.clone();
@@ -3549,6 +3565,42 @@ impl Render for CompositionViewerPanel {
                                                         .border_color(cx.theme().border)
                                                         .child(format!("Layer: {lid}")),
                                                 )
+                                                .child(menu_button("Toggle Visibility", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    let vis_id = lid.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { s.toggle_layer_visibility(&vis_id); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
+                                                .child(menu_button("Toggle Solo", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    let solo_id = lid.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { s.toggle_layer_solo(&solo_id); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
+                                                .child(menu_button("Lock / Unlock Layer", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    let lock_id = lid.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { s.toggle_layer_lock(&lock_id); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
+                                                .child(menu_button("Keyframe Transforms at Playhead", cx, {
+                                                    let s = s_menu.clone();
+                                                    let p = p_close.clone();
+                                                    let kft_id = lid.clone();
+                                                    move |cx| {
+                                                        s.update(cx, |s, cx| { s.add_keyframe_to_all_transforms_at_playhead(&kft_id); cx.notify(); });
+                                                        p.update(cx, |this, cx| { this.close_context_menu(); cx.notify(); });
+                                                    }
+                                                }))
                                                 .child(menu_button("Delete Layer", cx, {
                                                     let s = s_menu.clone();
                                                     let p = p_close.clone();

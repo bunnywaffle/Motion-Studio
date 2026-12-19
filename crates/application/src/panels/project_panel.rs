@@ -3083,6 +3083,60 @@ impl Render for ProjectPanel {
                                 .child("Import Sample Footage")
                         })
                         .child({
+                            let bnull_s = s_menu.clone();
+                            let bnull_p = p_close.clone();
+                            div()
+                                .id("proj_ctx_new_null")
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    bnull_s.update(cx, |s, cx| {
+                                        let _ = s.add_null_layer(None);
+                                        cx.notify();
+                                    });
+                                    bnull_p.update(cx, |this, cx| {
+                                        this.close_context_menu();
+                                        cx.notify();
+                                    });
+                                })
+                                .child("New Null Layer")
+                        })
+                        .child({
+                            let bsmpv_s = s_menu.clone();
+                            let bsmpv_p = p_close.clone();
+                            div()
+                                .id("proj_ctx_import_sample_video")
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .text_xs()
+                                .hover(|s| {
+                                    s.bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                })
+                                .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                                    bsmpv_s.update(cx, |s, cx| {
+                                        let _ = s.import_sample_video();
+                                        cx.notify();
+                                    });
+                                    bsmpv_p.update(cx, |this, cx| {
+                                        this.close_context_menu();
+                                        cx.notify();
+                                    });
+                                })
+                                .child("Import Sample Video")
+                        })
+                        .child({
                             let has_bg_asset = s_menu.read(cx).asset_clipboard.is_some();
                             let s_pst = s_menu.clone();
                             let p_pst = p_close.clone();
