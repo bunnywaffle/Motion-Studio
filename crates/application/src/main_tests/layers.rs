@@ -1621,6 +1621,49 @@ fn test_precompose_identity_matte_preserve_and_interp_noop() {
     assert_eq!(inner.in_point.seconds(), 0.0);
 }
 #[test]
+fn test_pivot_tracks_pen_bbox_and_text_growth() {
+    use crate::state::EditorState;
+
+    // Pen path: pivot tracks the bounding-box center as points are added,
+    // while the drawn points stay world-fixed (pos-anchor stays zero).
+    let mut state = EditorState::new();
+    let pid = state
+        .pen_press_at(project::Vec2::new(10.0, 10.0), None)
+        .expect("first point");
+    state
+        .pen_press_at(project::Vec2::new(110.0, 60.0), Some(pid.clone()))
+        .expect("second point");
+    let layer = state.active_composition().unwrap().get_layer(&pid).unwrap();
+    assert_eq!(
+        *layer.transform.anchor_point.value(),
+        project::Vec2::new(60.0, 35.0)
+    );
+    assert_eq!(
+        *layer.transform.position.value(),
+        project::Vec2::new(60.0, 35.0)
+    );
+
+    // Text: growing the font recenters the pivot on the new drawn box,
+    // position unchanged.
+    let tid = state.add_text_layer("Hello", None).expect("text");
+    let before = *state
+        .active_composition()
+        .unwrap()
+        .get_layer(&tid)
+        .unwrap()
+        .transform
+        .anchor_point
+        .value();
+    state.set_layer_font_size(&tid, 96.0).unwrap();
+    let layer = state.active_composition().unwrap().get_layer(&tid).unwrap();
+    let after = *layer.transform.anchor_point.value();
+    assert!(
+        (after.x - before.x - 72.0).abs() < 0.01 && (after.y - before.y - 33.6).abs() < 0.01,
+        "anchor {before:?} -> {after:?}"
+    );
+    assert_eq!(*layer.transform.position.value(), project::Vec2::ZERO);
+}
+#[test]
 fn test_centered_pivot_follows_outer_stroke_and_size() {
     use crate::state::EditorState;
 

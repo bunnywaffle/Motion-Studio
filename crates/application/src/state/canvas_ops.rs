@@ -85,8 +85,10 @@ impl EditorState {
                         }
                     }
                     path_data.push_str(&format!(" L {:.1} {:.1}", p.x, p.y));
-                    return Ok(sel_id);
                 }
+                // Pivot tracks the path bounding-box center as it grows.
+                self.snap_pivot_to_content_center(&sel_id);
+                return Ok(sel_id);
             } else if is_text {
                 let local = self.comp_to_layer_local(&sel_id, point).unwrap_or(point);
                 self.append_text_path_point(&sel_id, local)?;
@@ -151,8 +153,10 @@ impl EditorState {
                     }
                     path.line_to(local);
                     *path_data = path.to_svg();
-                    return Ok(pid);
                 }
+                // Pivot tracks the path bounding-box center as it grows.
+                self.snap_pivot_to_content_center(&pid);
+                return Ok(pid);
             } else if is_text {
                 self.append_text_path_point(&pid, local)?;
                 return Ok(pid);
@@ -803,6 +807,7 @@ impl EditorState {
     /// Set text content on a Text layer.
     pub fn set_layer_text(&mut self, layer_id: &str, text: &str) -> Result<(), String> {
         self.checkpoint();
+        let center_snap = self.text_center_snapshot(layer_id);
         let current_tc = self.clock.timecode();
         let comp = self
             .active_composition_mut()
@@ -811,7 +816,7 @@ impl EditorState {
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
 
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Text { text: t, .. } => {
                 let value = text.to_string();
                 t.set_value(value.clone());
@@ -828,12 +833,17 @@ impl EditorState {
                 Ok(())
             }
             _ => Err(format!("Layer {layer_id} is not a Text layer")),
+        };
+        if result.is_ok() {
+            self.follow_text_center(layer_id, center_snap);
         }
+        result
     }
 
     /// Set font size on a Text layer.
     pub fn set_layer_font_size(&mut self, layer_id: &str, size: f32) -> Result<(), String> {
         self.checkpoint();
+        let center_snap = self.text_center_snapshot(layer_id);
         let current_tc = self.clock.timecode();
         let comp = self
             .active_composition_mut()
@@ -842,7 +852,7 @@ impl EditorState {
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
 
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Text { font_size, .. } => {
                 let value = size.max(4.0);
                 font_size.set_value(value);
@@ -852,11 +862,16 @@ impl EditorState {
                 Ok(())
             }
             _ => Err(format!("Layer {layer_id} is not a Text layer")),
+        };
+        if result.is_ok() {
+            self.follow_text_center(layer_id, center_snap);
         }
+        result
     }
 
     /// Nudge font size on a Text layer.
     pub fn nudge_layer_font_size(&mut self, layer_id: &str, delta: f32) -> Result<(), String> {
+        let center_snap = self.text_center_snapshot(layer_id);
         let comp = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
@@ -864,14 +879,18 @@ impl EditorState {
             .get_layer_mut(layer_id)
             .ok_or_else(|| format!("Layer {layer_id} not found"))?;
 
-        match &mut layer.source {
+        let result = match &mut layer.source {
             LayerSource::Text { font_size, .. } => {
                 let current = font_size.value;
                 font_size.set_value((current + delta).max(4.0));
                 Ok(())
             }
             _ => Err(format!("Layer {layer_id} is not a Text layer")),
+        };
+        if result.is_ok() {
+            self.follow_text_center(layer_id, center_snap);
         }
+        result
     }
 
     /// Set fill color on a Text layer.
@@ -1060,6 +1079,11 @@ impl EditorState {
         } else {
             (false, 0.0)
         };
+        let center_snap = if field == "stroke_width" {
+            None
+        } else {
+            self.text_center_snapshot(layer_id)
+        };
         let current_tc = self.clock.timecode();
         let comp = self
             .active_composition_mut()
@@ -1112,6 +1136,8 @@ impl EditorState {
                 .unwrap_or(old_sw);
             let d = new_sw - old_sw;
             self.recenter_anchor_after_growth(layer_id, was_centered, Vec2::new(d, d));
+        } else if result.is_ok() {
+            self.follow_text_center(layer_id, center_snap);
         }
         result
     }

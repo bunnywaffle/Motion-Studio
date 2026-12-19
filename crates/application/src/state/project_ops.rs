@@ -721,10 +721,14 @@ impl EditorState {
             (comp.width, comp.height, comp.frame_rate, comp.duration)
         };
 
-        // Determine dimensions: if image, use image::image_dimensions; otherwise default 1920x1080
+        // Dimensions: images probe directly, videos via ffprobe, so the
+        // spawn anchor lands on the true content center (1920x1080 only
+        // as last resort when no probe tool is available).
         let (width, height) = match image::image_dimensions(&path) {
             Ok((w, h)) => (w, h),
-            Err(_) => (1920, 1080),
+            Err(_) => crate::video::probe_video(&path)
+                .map(|v| (v.width, v.height))
+                .unwrap_or((1920, 1080)),
         };
 
         let file_stem = path
@@ -952,7 +956,9 @@ impl EditorState {
 
         let (width, height) = match image::image_dimensions(&asset.path) {
             Ok((w, h)) => (w, h),
-            Err(_) => (1920, 1080),
+            Err(_) => crate::video::probe_video(std::path::Path::new(&asset.path))
+                .map(|v| (v.width, v.height))
+                .unwrap_or((1920, 1080)),
         };
 
         let layer_id = {

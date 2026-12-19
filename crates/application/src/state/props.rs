@@ -72,6 +72,63 @@ impl EditorState {
         self.set_layer_anchor(layer_id, anchor + delta);
     }
 
+    /// Pan-behind snap: move the pivot to the current drawn-content
+    /// center while keeping rendered pixels world-fixed. Used where
+    /// content is authored point-by-point (pen paths), so the pivot
+    /// tracks the bounding-box center as the content grows.
+    pub(crate) fn snap_pivot_to_content_center(&mut self, layer_id: &str) {
+        let (center, anchor) = {
+            let Some(layer) = self
+                .active_composition()
+                .and_then(|c| c.get_layer(layer_id))
+            else {
+                return;
+            };
+            (
+                self.layer_content_center(layer),
+                layer
+                    .transform
+                    .anchor_point
+                    .evaluate_at(&self.clock.timecode()),
+            )
+        };
+        let d = center - anchor;
+        if d.length() > 0.001 {
+            self.move_layer_anchor(layer_id, d);
+        }
+    }
+
+    /// Snapshot (was_centered, center) for straight-text layers only;
+    /// text-on-path placement is origin-based and excluded.
+    pub(crate) fn text_center_snapshot(&self, layer_id: &str) -> Option<(bool, Vec2)> {
+        let layer = self.active_composition()?.get_layer(layer_id)?;
+        match &layer.source {
+            LayerSource::Text {
+                text_path: None, ..
+            } => Some((
+                self.anchor_at_content_center(layer_id),
+                self.layer_content_center(layer),
+            )),
+            _ => None,
+        }
+    }
+
+    /// Follow a text-content change: if the pivot was at the old drawn
+    /// center, shift only the anchor by the center delta (the raster
+    /// redraws ink centered in the resized box).
+    pub(crate) fn follow_text_center(&mut self, layer_id: &str, snap: Option<(bool, Vec2)>) {
+        let Some((was_centered, old_center)) = snap else {
+            return;
+        };
+        let Some(layer) = self
+            .active_composition()
+            .and_then(|c| c.get_layer(layer_id))
+        else {
+            return;
+        };
+        let new_center = self.layer_content_center(layer);
+        self.recenter_anchor_after_growth(layer_id, was_centered, new_center - old_center);
+    }
     /// Reset a layer pivot to its content center, keeping pixels in place.
     /// Every new layer already spawns centered; this repairs drifted pivots.
     pub fn reset_layer_anchor_center(&mut self, layer_id: &str) {
