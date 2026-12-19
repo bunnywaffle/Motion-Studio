@@ -3509,6 +3509,73 @@ mod tests {
     }
 
     #[test]
+    fn stroke_position_outer_keeps_fill() {
+        use std::collections::HashMap;
+        // Red fill + black outer stroke (width 8): outer band black,
+        // interior fill must stay visible (the mask only trims the stroke).
+        let mut project = Project::new("p", "P");
+        let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
+        let tc = TimeCode::from_frames(0, 30.0);
+        let out = TimeCode::from_frames(150, 30.0);
+        comp.add_layer(project::Layer::shape(
+            "l1",
+            "L",
+            project::ShapeType::Rectangle {
+                width: project::Property::new("W", 60.0),
+                height: project::Property::new("H", 60.0),
+                corner_radius: project::Property::new("R", 0.0),
+                size_linked: true,
+                fill: project::Property::new("Fill", Color::rgb(1.0, 0.0, 0.0)),
+                fill_gradient: None,
+                stroke: project::Property::new("Stroke", Color::rgb(0.0, 0.0, 0.0)),
+                stroke_width: project::Property::new("Stroke Width", 8.0),
+                stroke_position: "outer".to_string(),
+                line_cap: "round".to_string(),
+                line_join: "round".to_string(),
+                dash: project::Property::new("Dash", 0.0),
+                dash_gap: project::Property::new("Dash Gap", 0.0),
+                dash_offset: project::Property::new("Dash Offset", 0.0),
+                width_profile: Vec::new(),
+            },
+            tc,
+            out,
+        ))
+        .unwrap();
+        project.add_composition(comp).unwrap();
+        let layer = eval_first(&project, "c");
+        let assets: HashMap<String, std::sync::Arc<image::RgbaImage>> = HashMap::new();
+        let (base_w, base_h) = layer_base_dims(&layer, 1920.0, 1080.0, &assets);
+        let (buf, _avg, empty) = rasterize_layer(RasterizeLayerArgs {
+            layer: &layer,
+            base_w,
+            base_h,
+            out_w: 76,
+            out_h: 76,
+            comp_w: 1920.0,
+            comp_h: 1080.0,
+            backdrop: Color::BLACK,
+            backdrop_buf: None,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &assets,
+            stack: None,
+        });
+        assert!(!empty);
+        let band = buf.get(3, 38);
+        assert!(
+            band.a > 0.5 && band.r < 0.5 && band.g < 0.5,
+            "outer band must be black stroke: {band:?}"
+        );
+        let center = buf.get(38, 38);
+        assert!(
+            center.a > 0.9 && center.r > 0.9 && center.g < 0.1,
+            "center must stay red fill: {center:?}"
+        );
+    }
+
+    #[test]
     fn stroke_position_outer_expands_box() {
         use std::collections::HashMap;
         // Transparent fill + red outer stroke (width 8) on a 60px rect:

@@ -480,8 +480,13 @@ pub(crate) fn stroke_path(buf: &mut FloatBuf, args: StrokePathArgs<'_>) {
         *p -= origin;
     }
     let paint = Paint::Solid(col);
-    stroke_polyline(buf, &pts, path.closed, nib, &paint, style, profile);
-    apply_stroke_mask(buf, mask);
+    // Draw the stroke in its own layer: the inner/outer mask clears
+    // everything on the wrong side of the shape edge, and applied to the
+    // content buffer it would also erase the fill underneath.
+    let mut ink = FloatBuf::clear(buf.w, buf.h);
+    stroke_polyline(&mut ink, &pts, path.closed, nib, &paint, style, profile);
+    apply_stroke_mask(&mut ink, mask);
+    composite_over(buf, &ink);
 }
 
 /// Gradient variant of [`stroke_path`]: each nib stamp samples the linear
@@ -518,8 +523,19 @@ pub(crate) fn stroke_path_gradient(buf: &mut FloatBuf, args: StrokePathGradientA
     }
     let axis = gradient_axis(frame_size.0, frame_size.1, gradient.angle);
     let paint = Paint::Gradient(gradient, axis);
-    stroke_polyline(buf, &pts, path.closed, nib, &paint, style, profile);
-    apply_stroke_mask(buf, mask);
+    let mut ink = FloatBuf::clear(buf.w, buf.h);
+    stroke_polyline(&mut ink, &pts, path.closed, nib, &paint, style, profile);
+    apply_stroke_mask(&mut ink, mask);
+    composite_over(buf, &ink);
+}
+
+/// Composite a premultiplied stroke layer over the content buffer.
+fn composite_over(dst: &mut FloatBuf, src: &FloatBuf) {
+    for (d, s) in dst.px.iter_mut().zip(src.px.iter()) {
+        if s.a > 0.0 {
+            d.over(*s);
+        }
+    }
 }
 
 /// Constrain a walked stroke to the shape interior (inner) or exterior
