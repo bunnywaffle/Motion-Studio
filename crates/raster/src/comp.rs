@@ -1,9 +1,10 @@
-use super::affine::{aff_invert, aff_mul, fold_transform, skew_about, Aff};
+use super::affine::{fold_transform_proj, skew_about, Proj};
 use super::buffer::{blur_buffer, FloatBuf};
 use super::effects::RasterFx;
 use super::layer::{
-    apply_adjustment, apply_bloom, apply_layer_fx, blit_affine, layer_base_dims,
-    layer_effect_padding, layer_local_box, layer_render_box, raster_layer_content,
+    apply_adjustment, apply_bloom, apply_layer_fx, blit_projective, layer_base_dims,
+    layer_comp_map, layer_effect_padding, layer_local_box, layer_render_box, projected_bbox,
+    raster_layer_content,
 };
 use super::mask::apply_masks;
 use super::pixel::Px;
@@ -21,7 +22,7 @@ struct GpuSegmentLayer {
     bytes: Vec<u8>,
     w: u32,
     h: u32,
-    map: Aff,
+    map: Proj,
     uv: [[f32; 4]; 3],
     opacity: f32,
     blend: BlendMode,
@@ -34,13 +35,15 @@ const IDENTITY_UV: [[f32; 4]; 3] = [
 ];
 
 /// dst-UV -> src-UV columns for the GPU shader from the forward
-/// work-px -> output-px affine. None when the map is singular.
-fn dst_to_src_uv(map: Aff, ww: f32, wh: f32, ow: f32, oh: f32) -> Option<[[f32; 4]; 3]> {
-    let inv = aff_invert(map)?;
+/// work-px -> output-px projective map (third row = perspective divide).
+/// None when the map is singular.
+fn dst_to_src_uv(map: &Proj, ww: f32, wh: f32, ow: f32, oh: f32) -> Option<[[f32; 4]; 3]> {
+    let inv = map.inverse()?;
+    let m = inv.m;
     Some([
-        [inv.a * ow / ww, inv.b * ow / wh, 0.0, 0.0],
-        [inv.c * oh / ww, inv.d * oh / wh, 0.0, 0.0],
-        [inv.tx / ww, inv.ty / wh, 1.0, 0.0],
+        [m[0][0] * ow / ww, m[1][0] * ow / wh, m[2][0] * ow, 0.0],
+        [m[0][1] * oh / wh, m[1][1] * oh / wh, m[2][1] * oh, 0.0],
+        [m[0][2] / ww, m[1][2] / wh, m[2][2], 0.0],
     ])
 }
 
@@ -52,7 +55,7 @@ fn push_aura_gpu_layers(
     segment: &mut Vec<GpuSegmentLayer>,
     layer: &compositor::EvaluatedLayer,
     work: &FloatBuf,
-    map: Aff,
+    map: Proj,
     k: f32,
     ow: f32,
     oh: f32,
@@ -101,7 +104,7 @@ fn push_aura_gpu_layers(
                         a,
                     };
                 }
-                if let Some(uv) = dst_to_src_uv(map, ww, wh, ow, oh) {
+                if let Some(uv) = dst_to_src_uv(&map, ww, wh, ow, oh) {
                     segment.push(GpuSegmentLayer {
                         bytes: buf.to_rgba8(),
                         w: work.w,
@@ -142,15 +145,9 @@ fn push_aura_gpu_layers(
                         a,
                     };
                 }
-                let shifted = Aff {
-                    a: map.a,
-                    b: map.b,
-                    c: map.c,
-                    d: map.d,
-                    tx: map.tx + distance * rad.cos() * k,
-                    ty: map.ty + distance * rad.sin() * k,
-                };
-                if let Some(uv) = dst_to_src_uv(shifted, ww, wh, ow, oh) {
+                let shifted =
+                    Proj::translation(distance * rad.cos() * k, distance * rad.sin() * k).mul(map);
+                if let Some(uv) = dst_to_src_uv(&shifted, ww, wh, ow, oh) {
                     segment.push(GpuSegmentLayer {
                         bytes: buf.to_rgba8(),
                         w: work.w,
@@ -204,7 +201,7 @@ fn flush_gpu_segment(dst: &mut FloatBuf, segment: &mut Vec<GpuSegmentLayer>, ow:
             for l in &taken {
                 let work = crate::buffer::floatbuf_from_straight_rgba8(l.w, l.h, &l.bytes);
                 let mut sub = FloatBuf::clear(ow, oh);
-                blit_affine(
+                blit_projective(
                     &mut sub,
                     &work,
                     l.map,
@@ -289,8 +286,9 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
     // as one composite pass (adjustment/complex layers flush first).
     let gpu_ok = crate::buffer::gpu_accelerated();
     let mut gpu_segment: Vec<GpuSegmentLayer> = Vec::new();
+    let camera = stack.camera;
 
-    for layer in stack.render_layers() {
+    for layer in stack.render_layers_depth_sorted() {
         if !layer.is_rendered() {
             continue;
         }
@@ -373,15 +371,13 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
         };
         // Local->world affine from the evaluated matrix, scaled to output.
         // Content px (0, 0) is local `frame origin`, hence `W * origin`.
-        let wm = layer.world_matrix();
-        let mut map = Aff {
-            a: wm.a * k,
-            b: wm.b * k,
-            c: wm.c * k,
-            d: wm.d * k,
-            tx: (wm.a * eff_ox + wm.c * eff_oy + wm.tx + comp_w / 2.0) * k,
-            ty: (wm.b * eff_ox + wm.d * eff_oy + wm.ty + comp_h / 2.0) * k,
+        let Some(comp_map) = layer_comp_map(layer, &camera) else {
+            continue;
         };
+        let mut map = Proj::translation(k * comp_w / 2.0, k * comp_h / 2.0)
+            .mul(Proj::scale(k, k))
+            .mul(comp_map)
+            .mul(Proj::translation(eff_ox, eff_oy));
         // Perspective skew folds into the map (local skew about center).
         for eff in &layer.effects {
             if !eff.enabled {
@@ -390,10 +386,12 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
             if let EvaluatedEffectType::Perspective { skew_x, skew_y } = &eff.effect_type {
                 if skew_x.abs() >= 0.05 || skew_y.abs() >= 0.05 {
                     // Work-buffer coords: padding shifts content center.
-                    map = aff_mul(
-                        map,
-                        skew_about(*skew_x, *skew_y, base_w / 2.0 + pad, base_h / 2.0 + pad),
-                    );
+                    map = map.mul(Proj::from_aff(skew_about(
+                        *skew_x,
+                        *skew_y,
+                        base_w / 2.0 + pad,
+                        base_h / 2.0 + pad,
+                    )));
                 }
                 break;
             }
@@ -406,7 +404,7 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
             if let EvaluatedEffectType::Stock { plugin, params, .. } = &eff.effect_type {
                 if *plugin == project::StockPlugin::TransformFx {
                     use compositor::fx::stock_p;
-                    map = fold_transform(
+                    map = fold_transform_proj(
                         map,
                         ow as f32 * 0.5,
                         oh as f32 * 0.5,
@@ -418,8 +416,10 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
                 }
             }
         }
-        // Output bounds: world AABB of the local content box in output px.
-        let bbox = layer.local_to_world_bbox(&render_box);
+        // Output bounds: projected AABB of the local content box in output px.
+        let Some(bbox) = projected_bbox(&comp_map, &render_box) else {
+            continue;
+        };
         let x0 = ((bbox.min.x + comp_w / 2.0) * k).floor().max(0.0) as u32;
         let y0 = ((bbox.min.y + comp_h / 2.0) * k).floor().max(0.0) as u32;
         let x1 = ((bbox.max.x + comp_w / 2.0) * k).ceil().min(ow as f32) as u32;
@@ -520,7 +520,7 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
             // bake become under-layers in the same segment.
             if gpu_ok {
                 if let Some(uv) = dst_to_src_uv(
-                    map,
+                    &map,
                     work.w.max(1) as f32,
                     work.h.max(1) as f32,
                     ow as f32,
@@ -612,15 +612,9 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
                             }
                             crate::buffer::blur_buffer(&mut sil, glow_radius);
                             let mut glow_sub = FloatBuf::clear(x1 - x0, y1 - y0);
-                            let glow_shifted = Aff {
-                                a: map.a,
-                                b: map.b,
-                                c: map.c,
-                                d: map.d,
-                                tx: map.tx - x0 as f32,
-                                ty: map.ty - y0 as f32,
-                            };
-                            crate::layer::blit_affine(
+                            let glow_shifted =
+                                Proj::translation(-(x0 as f32), -(y0 as f32)).mul(map);
+                            crate::layer::blit_projective(
                                 &mut glow_sub,
                                 &work,
                                 glow_shifted,
@@ -647,21 +641,14 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
             let mut sub = FloatBuf::clear(x1 - x0, y1 - y0);
             // NOTE: blit_affine walks dst pixels; map translates output px
             // to local px, so shift the map by the sub-region origin.
-            let shifted = Aff {
-                a: map.a,
-                b: map.b,
-                c: map.c,
-                d: map.d,
-                tx: map.tx - x0 as f32,
-                ty: map.ty - y0 as f32,
-            };
+            let shifted = Proj::translation(-(x0 as f32), -(y0 as f32)).mul(map);
             // Shadow needs the content blurred for softness: reuse blur.
             // Blit isolated with Normal (transparent backdrop): exotic
             // blend math below runs ONCE against the live backdrop pixels.
             // Blending here too would apply the mode twice (once vs
             // transparent black, which zeroes multiplicative modes) and
             // corrupt every non-Normal layer (notably opaque shape fills).
-            blit_affine(
+            blit_projective(
                 &mut sub,
                 &work,
                 shifted,
@@ -809,5 +796,110 @@ mod tests {
             shaded.r > 0.05 && shaded.r < 0.5 && shaded.b < 0.08,
             "east of the layer the shadow darkens red to ~0.25: {shaded:?}"
         );
+    }
+
+    fn raster_3d_layer(id: &str, color: Color, z: f32, rot_y: f32) -> project::Layer {
+        let mut layer = project::Layer::solid(
+            id,
+            id,
+            color,
+            40,
+            40,
+            TimeCode::zero(30.0),
+            TimeCode::from_frames(150, 30.0),
+        );
+        layer
+            .transform
+            .anchor_point
+            .set_value(Vec2::new(20.0, 20.0));
+        layer.transform.position_z.set_value(z);
+        layer.transform.rotation_y.set_value(rot_y);
+        layer
+    }
+
+    #[test]
+    fn rasterize_comp_perspective_scales_and_depth_sorts() {
+        let mut comp = Composition::new("c3", "C3", 64, 64, 30.0, TimeCode::from_frames(150, 30.0));
+        // Far red (z=+600 halves size) is stacked above near blue (z=-600 doubles size); depth sorting must draw the near layer last.
+        comp.add_layer(raster_3d_layer(
+            "far",
+            Color::rgb(1.0, 0.0, 0.0),
+            600.0,
+            0.0,
+        ))
+        .unwrap();
+        comp.add_layer(raster_3d_layer(
+            "near",
+            Color::rgb(0.0, 0.0, 1.0),
+            -600.0,
+            0.0,
+        ))
+        .unwrap();
+        let graph = SceneGraph::from_composition(&comp).expect("graph");
+        let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
+        let mut assets = HashMap::new();
+        let out = rasterize_comp(RasterizeCompArgs {
+            stack: &stack,
+            comp_w: 64.0,
+            comp_h: 64.0,
+            bg: Color::BLACK,
+            out_w: 64,
+            out_h: 64,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &mut assets,
+        });
+        let center = out.px[(32 * 64 + 32) as usize];
+        assert!(
+            center.b > 0.9 && center.r < 0.1,
+            "near blue must cover far red: {center:?}"
+        );
+        let edge = out.px[(32 * 64 + 32 + 34) as usize];
+        assert!(edge.b > 0.5, "near layer scaled 2x with depth: {edge:?}");
+    }
+
+    #[test]
+    fn rasterize_comp_3d_tilt_foreshortens_layer() {
+        let mut comp = Composition::new("c4", "C4", 64, 64, 30.0, TimeCode::from_frames(150, 30.0));
+        comp.add_layer(raster_3d_layer(
+            "tilt",
+            Color::rgb(0.0, 1.0, 0.0),
+            0.0,
+            60.0,
+        ))
+        .unwrap();
+        let graph = SceneGraph::from_composition(&comp).expect("graph");
+        let stack = LayerStackEvaluator::new().evaluate(&graph, &TimeCode::zero(30.0));
+        let mut assets = HashMap::new();
+        let out = rasterize_comp(RasterizeCompArgs {
+            stack: &stack,
+            comp_w: 64.0,
+            comp_h: 64.0,
+            bg: Color::BLACK,
+            out_w: 64,
+            out_h: 64,
+            time_s: 0.0,
+            frame: 0,
+            playing: false,
+            duration_s: 5.0,
+            assets: &mut assets,
+        });
+        let (mut min_x, mut max_x, mut min_y, mut max_y) = (64usize, 0usize, 64usize, 0usize);
+        for y in 0..64 {
+            for x in 0..64 {
+                if out.px[y * 64 + x].g > 0.3 {
+                    min_x = min_x.min(x);
+                    max_x = max_x.max(x);
+                    min_y = min_y.min(y);
+                    max_y = max_y.max(y);
+                }
+            }
+        }
+        let w = max_x - min_x + 1;
+        let h = max_y - min_y + 1;
+        assert!(w < 30, "rotY 60° should foreshorten width to ~20px: {w}");
+        assert!(h > 30, "un-tilted height stays ~40px: {h}");
     }
 }

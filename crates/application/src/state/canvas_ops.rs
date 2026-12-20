@@ -499,6 +499,10 @@ impl EditorState {
                 layer.transform.anchor_point.keyframes_mut().clear();
                 layer.transform.scale.keyframes_mut().clear();
                 layer.transform.rotation.keyframes_mut().clear();
+                layer.transform.position_z.keyframes_mut().clear();
+                layer.transform.anchor_z.keyframes_mut().clear();
+                layer.transform.rotation_x.keyframes_mut().clear();
+                layer.transform.rotation_y.keyframes_mut().clear();
                 layer.opacity.keyframes_mut().clear();
             }
         }

@@ -1545,6 +1545,76 @@ impl EditorState {
         }
     }
 
+    fn nudge_layer_f32(&mut self, layer_id: &str, prop_path: &str, delta: f32) {
+        let current_tc = self.clock.timecode();
+        let comp = match self.active_composition_mut() {
+            Some(c) => c,
+            None => return,
+        };
+        if let Some(layer) = comp.get_layer_mut(layer_id) {
+            if let Some(prop) = super::graph_prop_mut(layer, prop_path) {
+                let current = if prop.is_animated() {
+                    prop.evaluate_at(&current_tc)
+                } else {
+                    prop.value
+                };
+                let new_val = current + delta;
+                prop.set_value(new_val);
+                if prop.is_animated() {
+                    prop.add_keyframe(Keyframe::new(current_tc, new_val));
+                }
+            }
+        }
+    }
+
+    /// Nudge 3D position Z on the specified layer.
+    pub fn nudge_layer_position_z(&mut self, layer_id: &str, dz: f32) {
+        self.nudge_layer_f32(layer_id, "transform.position_z", dz);
+    }
+
+    /// Nudge 3D position Z of the selected layer.
+    pub fn nudge_position_z(&mut self, dz: f32) {
+        if let Some(id) = self.selected_layer_id.clone() {
+            self.nudge_layer_position_z(&id, dz);
+        }
+    }
+
+    /// Nudge 3D anchor Z on the specified layer.
+    pub fn nudge_layer_anchor_z(&mut self, layer_id: &str, dz: f32) {
+        self.nudge_layer_f32(layer_id, "transform.anchor_z", dz);
+    }
+
+    /// Nudge 3D anchor Z of the selected layer.
+    pub fn nudge_anchor_z(&mut self, dz: f32) {
+        if let Some(id) = self.selected_layer_id.clone() {
+            self.nudge_layer_anchor_z(&id, dz);
+        }
+    }
+
+    /// Nudge X rotation on the specified layer.
+    pub fn nudge_layer_rotation_x(&mut self, layer_id: &str, ddeg: f32) {
+        self.nudge_layer_f32(layer_id, "transform.rotation_x", ddeg);
+    }
+
+    /// Nudge X rotation of the selected layer.
+    pub fn nudge_rotation_x(&mut self, ddeg: f32) {
+        if let Some(id) = self.selected_layer_id.clone() {
+            self.nudge_layer_rotation_x(&id, ddeg);
+        }
+    }
+
+    /// Nudge Y rotation on the specified layer.
+    pub fn nudge_layer_rotation_y(&mut self, layer_id: &str, ddeg: f32) {
+        self.nudge_layer_f32(layer_id, "transform.rotation_y", ddeg);
+    }
+
+    /// Nudge Y rotation of the selected layer.
+    pub fn nudge_rotation_y(&mut self, ddeg: f32) {
+        if let Some(id) = self.selected_layer_id.clone() {
+            self.nudge_layer_rotation_y(&id, ddeg);
+        }
+    }
+
     /// Nudge opacity on the specified layer.
     pub fn nudge_layer_opacity(&mut self, layer_id: &str, dop: f32) {
         let current_tc = self.clock.timecode();
@@ -1591,6 +1661,10 @@ impl EditorState {
             "scale_x" => self.nudge_layer_scale(layer_id, delta, 0.0),
             "scale_y" => self.nudge_layer_scale(layer_id, 0.0, delta),
             "rotation" => self.nudge_layer_rotation(layer_id, delta),
+            "pos_z" => self.nudge_layer_position_z(layer_id, delta),
+            "anchor_z" => self.nudge_layer_anchor_z(layer_id, delta),
+            "rot_x" => self.nudge_layer_rotation_x(layer_id, delta),
+            "rot_y" => self.nudge_layer_rotation_y(layer_id, delta),
             "opacity" => self.nudge_layer_opacity(layer_id, delta),
             _ => {
                 if let Some(rest) = key.strip_prefix("fx:") {
@@ -1636,6 +1710,10 @@ impl EditorState {
             "scale_x" => Some(eval_vec(&layer.transform.scale).x),
             "scale_y" => Some(eval_vec(&layer.transform.scale).y),
             "rotation" => Some(eval_num(&layer.transform.rotation)),
+            "pos_z" => Some(eval_num(&layer.transform.position_z)),
+            "anchor_z" => Some(eval_num(&layer.transform.anchor_z)),
+            "rot_x" => Some(eval_num(&layer.transform.rotation_x)),
+            "rot_y" => Some(eval_num(&layer.transform.rotation_y)),
             "opacity" => Some(eval_num(&layer.opacity)),
             _ => {
                 if let Some(rest) = key.strip_prefix("fx:") {

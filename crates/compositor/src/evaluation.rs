@@ -1421,6 +1421,8 @@ pub struct EvaluatedStack {
     pub has_solo: bool,
     pub evaluated_layers: Vec<EvaluatedLayer>,
     pub render_list: Vec<String>,
+    /// Composition camera used to project 3D layers.
+    pub camera: project::Camera3d,
 }
 
 impl EvaluatedStack {
@@ -1451,6 +1453,30 @@ impl EvaluatedStack {
             .iter()
             .filter_map(|id| self.get_layer(id))
             .collect()
+    }
+
+    /// Render layers ordered back-to-front by camera depth. Stable for
+    /// equal depth so pure-2D stacks keep their authored order.
+    pub fn render_layers_depth_sorted(&self) -> Vec<&EvaluatedLayer> {
+        let mut layers = self.render_layers();
+        if self.camera.is_default() && !layers.iter().any(|l| l.transform.is_3d()) {
+            return layers;
+        }
+        let depth = |l: &EvaluatedLayer| -> f32 {
+            let wp = l
+                .transform
+                .world_matrix
+                .transform_point(l.transform.anchor_point);
+            self.camera
+                .view_space(project::Vec3::new(wp.x, wp.y, l.transform.position_z))
+                .z
+        };
+        layers.sort_by(|a, b| {
+            depth(b)
+                .partial_cmp(&depth(a))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        layers
     }
 
     /// Return the total number of active layers.
@@ -1903,6 +1929,7 @@ impl LayerStackEvaluator {
             has_solo: false,
             evaluated_layers: Vec::new(),
             render_list: Vec::new(),
+            camera: project::Camera3d::default(),
         })
     }
 
@@ -3028,6 +3055,10 @@ impl LayerStackEvaluator {
             }
         }
 
+        let camera = project_opt
+            .and_then(|p| p.get_composition(&graph.composition_id))
+            .and_then(|c| c.camera)
+            .unwrap_or_default();
         Ok(EvaluatedStack {
             time: *time,
             composition_id: graph.composition_id.clone(),
@@ -3037,6 +3068,7 @@ impl LayerStackEvaluator {
             has_solo: any_solo,
             evaluated_layers,
             render_list,
+            camera,
         })
     }
 }

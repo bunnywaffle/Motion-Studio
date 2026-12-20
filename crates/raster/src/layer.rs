@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use super::affine::{aff_apply, aff_invert, aff_mul, fold_transform, skew_about, Aff};
+use super::affine::{aff_apply, aff_invert, aff_mul, fold_transform_proj, skew_about, Aff, Proj};
 use super::buffer::{blur_buffer, FloatBuf};
 use super::effects::{apply_effect_pixels, apply_sharpen, apply_vignette, RasterFx};
 use super::mask::apply_masks;
@@ -750,6 +750,14 @@ pub fn layer_cache_key(
     // effects hash below).
     let wm = layer.world_matrix();
     for v in [wm.a, wm.b, wm.c, wm.d] {
+        v.to_bits().hash(&mut h);
+    }
+    for v in [
+        layer.transform.position_z,
+        layer.transform.anchor_z,
+        layer.transform.rotation_x,
+        layer.transform.rotation_y,
+    ] {
         v.to_bits().hash(&mut h);
     }
     if is_adjustment || layer.blend_mode != BlendMode::Normal {
@@ -1599,6 +1607,8 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     } = args;
     let (ow, oh) = (out_w.max(1), out_h.max(1));
     let mut out = FloatBuf::clear(ow, oh);
+    let camera = stack.map(|s| s.camera).unwrap_or_default();
+    let flat_camera = !layer.transform.is_3d() && camera.is_default();
 
     // Direct zero-allocation fast-path for uniform solids with no effects, no masks, and axis-aligned transform:
     if let LayerSource::Solid {
@@ -1608,7 +1618,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     } = &layer.source
     {
         let has_active_fx = layer.effects.iter().any(|e| e.enabled);
-        if !has_active_fx && layer.masks.is_empty() {
+        if !has_active_fx && layer.masks.is_empty() && flat_camera {
             let wm = layer.world_matrix();
             let is_axis_aligned = wm.b.abs() < 1e-4 && wm.c.abs() < 1e-4;
             if is_axis_aligned && layer.blend_mode == BlendMode::Normal {
@@ -1647,7 +1657,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
         let stroked = stroke_width.value > 0.0 && (stroke.value.a > 0.0 || fill.value.a > 0.0);
         if corner_radius.value <= 0.01 && !stroked {
             let has_active_fx = layer.effects.iter().any(|e| e.enabled);
-            if !has_active_fx && layer.masks.is_empty() {
+            if !has_active_fx && layer.masks.is_empty() && flat_camera {
                 let wm = layer.world_matrix();
                 let is_axis_aligned = wm.b.abs() < 1e-4 && wm.c.abs() < 1e-4;
                 if is_axis_aligned && layer.blend_mode == BlendMode::Normal {
@@ -1788,7 +1798,14 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     let render_box = layer_render_box(layer, base_w, base_h);
     let pad = layer_effect_padding(layer, base_w, base_h);
     let (frame_ox, frame_oy) = (local_box.min.x, local_box.min.y);
-    let bbox = layer.local_to_world_bbox(&render_box);
+    let comp_map = match layer_comp_map(layer, &camera) {
+        Some(m) => m,
+        None => return (out, backdrop, true),
+    };
+    let bbox = match projected_bbox(&comp_map, &render_box) {
+        Some(b) => b,
+        None => return (out, backdrop, true),
+    };
     let bw = (bbox.max.x - bbox.min.x).max(1e-3);
     let bh = (bbox.max.y - bbox.min.y).max(1e-3);
     let kx = ow as f32 / bw;
@@ -1813,7 +1830,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     // smooth coverage — full-res filtering per frame is what stalls mask
     // drags and feathered playback. Idle keeps the exact work-space path.
     let out_scale = ((ow as f32 / work.w.max(1) as f32) + (oh as f32 / work.h.max(1) as f32)) * 0.5;
-    if playing && out_scale < 0.75 && !layer.masks.is_empty() {
+    if playing && out_scale < 0.75 && !layer.masks.is_empty() && flat_camera {
         let wm = layer.world_matrix();
         // Work px -> output px (pre-effect base map; masks apply before
         // effects, so perspective/stock folds stay out of it).
@@ -1910,15 +1927,10 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     }
     // World map (frame px -> output px of this AABB box). Buffer (0, 0) is
     // local `frame origin`, so the translation carries `W * origin`.
-    let wm = layer.world_matrix();
-    let mut pmap = Aff {
-        a: wm.a * kx,
-        b: wm.b * ky,
-        c: wm.c * kx,
-        d: wm.d * ky,
-        tx: ((wm.a * eff_ox + wm.c * eff_oy + wm.tx) - bbox.min.x) * kx,
-        ty: ((wm.b * eff_ox + wm.d * eff_oy + wm.ty) - bbox.min.y) * ky,
-    };
+    let mut pmap = Proj::translation(-bbox.min.x * kx, -bbox.min.y * ky)
+        .mul(Proj::scale(kx, ky))
+        .mul(comp_map)
+        .mul(Proj::translation(eff_ox, eff_oy));
     // Perspective skew folds into the map (same as the full-comp path:
     // the skew runs first in local px, the world map scales after it).
     for eff in &layer.effects {
@@ -1929,10 +1941,12 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
             if skew_x.abs() >= 0.05 || skew_y.abs() >= 0.05 {
                 // Skew runs in work-buffer coords, where padding shifts
                 // the content center by `pad`.
-                pmap = aff_mul(
-                    pmap,
-                    skew_about(*skew_x, *skew_y, base_w / 2.0 + pad, base_h / 2.0 + pad),
-                );
+                pmap = pmap.mul(Proj::from_aff(skew_about(
+                    *skew_x,
+                    *skew_y,
+                    base_w / 2.0 + pad,
+                    base_h / 2.0 + pad,
+                )));
             }
             break;
         }
@@ -1947,7 +1961,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
         if let EvaluatedEffectType::Stock { plugin, params, .. } = &eff.effect_type {
             if *plugin == StockPlugin::TransformFx {
                 use compositor::fx::stock_p;
-                shifted = fold_transform(
+                shifted = fold_transform_proj(
                     shifted,
                     ow as f32 * 0.5,
                     oh as f32 * 0.5,
@@ -2039,7 +2053,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
                     blur_buffer(&mut sil, glow_radius);
                     let glow_params = Some((0.0, 0.0, glow_opacity, *color));
                     // Blit glow underneath onto out buffer
-                    blit_affine(
+                    blit_projective(
                         &mut out,
                         &work,
                         shifted,
@@ -2055,7 +2069,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     }
     let normal = layer.blend_mode == BlendMode::Normal;
     if normal {
-        blit_affine(
+        blit_projective(
             &mut out,
             &work,
             shifted,
@@ -2076,7 +2090,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
         // Uncovered pixels stay transparent so the real layers below show
         // through the div stack (blending transparent src is identity).
         let mut tmp = FloatBuf::clear(ow, oh);
-        blit_affine(
+        blit_projective(
             &mut tmp,
             &work,
             shifted,
@@ -2121,10 +2135,51 @@ pub fn blit_affine(
     shadow: Option<(f32, f32, f32, Color)>,
     shadow_src: Option<&FloatBuf>,
 ) {
-    let inv = match aff_invert(map) {
-        Some(m) => m,
-        None => return,
-    };
+    if let Some(inv) = aff_invert(map) {
+        blit_sampled(
+            dst,
+            src,
+            |x, y| Some(aff_apply(inv, x, y)),
+            opacity,
+            blend,
+            shadow,
+            shadow_src,
+        );
+    }
+}
+
+/// Like `blit_affine`, through a full projective (homography) map.
+pub fn blit_projective(
+    dst: &mut FloatBuf,
+    src: &FloatBuf,
+    map: Proj,
+    opacity: f32,
+    blend: BlendMode,
+    shadow: Option<(f32, f32, f32, Color)>,
+    shadow_src: Option<&FloatBuf>,
+) {
+    if let Some(inv) = map.inverse() {
+        blit_sampled(
+            dst,
+            src,
+            |x, y| inv.apply(x, y),
+            opacity,
+            blend,
+            shadow,
+            shadow_src,
+        );
+    }
+}
+
+fn blit_sampled(
+    dst: &mut FloatBuf,
+    src: &FloatBuf,
+    sample: impl Fn(f32, f32) -> Option<(f32, f32)>,
+    opacity: f32,
+    blend: BlendMode,
+    shadow: Option<(f32, f32, f32, Color)>,
+    shadow_src: Option<&FloatBuf>,
+) {
     let op = opacity.clamp(0.0, 1.0);
     // Drop shadow silhouettes first.
     if let Some((sh_dx, sh_dy, sh_alpha, sh_color)) = shadow {
@@ -2137,7 +2192,9 @@ pub fn blit_affine(
             let sy = sil.h as f32 / src.h.max(1) as f32;
             for y in 0..dst.h {
                 for x in 0..dst.w {
-                    let (u, v) = aff_apply(inv, x as f32 - sh_dx, y as f32 - sh_dy);
+                    let Some((u, v)) = sample(x as f32 - sh_dx, y as f32 - sh_dy) else {
+                        continue;
+                    };
                     let s = sil.sample(u * sx, v * sy);
                     if s.a > 0.01 {
                         let a = (s.a * sh_alpha * op).clamp(0.0, 1.0);
@@ -2158,7 +2215,9 @@ pub fn blit_affine(
     }
     for y in 0..dst.h {
         for x in 0..dst.w {
-            let (u, v) = aff_apply(inv, x as f32, y as f32);
+            let Some((u, v)) = sample(x as f32, y as f32) else {
+                continue;
+            };
             let mut s = src.sample(u, v);
             if s.a <= 0.003 {
                 continue;
@@ -2171,6 +2230,46 @@ pub fn blit_affine(
             dst.put(x as i32, y as i32, out);
         }
     }
+}
+
+/// Projective map from this layer's local coordinates to composition space
+/// (origin at comp center). Flat layers with the default camera use the 2D
+/// world affine; 3D layers / non-default cameras use the camera projection.
+pub fn layer_comp_map(layer: &EvaluatedLayer, camera: &project::Camera3d) -> Option<Proj> {
+    if !layer.transform.is_3d() && camera.is_default() {
+        let wm = layer.world_matrix();
+        return Some(Proj::from_aff(Aff {
+            a: wm.a,
+            b: wm.b,
+            c: wm.c,
+            d: wm.d,
+            tx: wm.tx,
+            ty: wm.ty,
+        }));
+    }
+    let world3 = compositor::AffineTransform3D::layer_world_3d(&layer.transform);
+    world3
+        .plane_homography(camera)
+        .and_then(Proj::from_homography)
+}
+
+/// Bounds of a layer-local box projected through `map`; None when a corner
+/// sits behind the camera.
+pub fn projected_bbox(map: &Proj, local_box: &BoundingBox2D) -> Option<BoundingBox2D> {
+    let m = map.m;
+    let mut pts = [Vec2::ZERO; 4];
+    for (dst, corner) in pts.iter_mut().zip(local_box.corners()) {
+        let (x, y) = (corner.x, corner.y);
+        let w = m[2][0] * x + m[2][1] * y + m[2][2];
+        if w <= 1e-6 {
+            return None;
+        }
+        *dst = Vec2::new(
+            (m[0][0] * x + m[0][1] * y + m[0][2]) / w,
+            (m[1][0] * x + m[1][1] * y + m[1][2]) / w,
+        );
+    }
+    BoundingBox2D::from_points(pts)
 }
 
 /// Base content dims (mirror the viewer estimate for pivot consistency).

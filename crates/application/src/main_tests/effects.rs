@@ -1234,6 +1234,47 @@ fn test_scrub_keyboard_entry_paths() {
 }
 
 #[test]
+fn test_3d_transform_scrub_and_keyframes() {
+    use crate::state::EditorState;
+
+    let mut state = EditorState::new();
+    state.select_layer(Some("layer_accent".to_string()));
+    assert!(state.set_scrub_value("pos_z", -250.0));
+    assert!(state.set_scrub_value("anchor_z", 40.0));
+    assert!(state.set_scrub_value("rot_x", 30.0));
+    assert!(state.set_scrub_value("rot_y", -45.0));
+    let comp = state.active_composition().unwrap();
+    let layer = comp.get_layer("layer_accent").unwrap();
+    assert!((layer.transform.position_z.value + 250.0).abs() < 1e-4);
+    assert!((layer.transform.anchor_z.value - 40.0).abs() < 1e-4);
+    assert!((layer.transform.rotation_x.value - 30.0).abs() < 1e-4);
+    assert!((layer.transform.rotation_y.value + 45.0).abs() < 1e-4);
+    assert!((state.scrub_current_value("pos_z").unwrap() + 250.0).abs() < 1e-4);
+
+    assert_eq!(
+        EditorState::canonical_modifier_path("pos_z"),
+        "transform.position_z"
+    );
+    assert_eq!(
+        EditorState::canonical_modifier_path("rot_x"),
+        "transform.rotation_x"
+    );
+
+    // Stopwatch keyframing on a 3D channel tracks the live value.
+    state.toggle_layer_property_animation("layer_accent", "transform.position_z");
+    assert!(state
+        .active_composition()
+        .unwrap()
+        .get_layer("layer_accent")
+        .unwrap()
+        .transform
+        .position_z
+        .is_animated());
+    assert!(state.set_scrub_value("pos_z", -100.0));
+    assert!((state.scrub_current_value("pos_z").unwrap() + 100.0).abs() < 1e-4);
+}
+
+#[test]
 fn test_numeric_expression_parsing_and_typed_commit() {
     use crate::state::{parse_numeric_expression, EditorState};
 

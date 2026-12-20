@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// points in front of the camera. With the default camera at
 /// (0, 0, -focal) and no rotation, the z=0 plane projects 1:1, matching
 /// the current 2D canvas.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Camera3d {
     /// Camera position in composition (comp-px) space.
     #[serde(default)]

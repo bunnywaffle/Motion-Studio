@@ -39,8 +39,9 @@ pub use effects::{
     apply_effect_pixels, apply_match_grade, resolve_match_stats, zone_avgs, RasterFx, ZoneAvgs,
 };
 pub use layer::{
-    decoded_asset, gizmo_local_corners, layer_base_dims, layer_cache_key, layer_content_origin,
-    layer_effect_padding, layer_local_box, layer_render_box, rasterize_layer, RasterizeLayerArgs,
+    blit_projective, decoded_asset, gizmo_local_corners, layer_base_dims, layer_cache_key,
+    layer_comp_map, layer_content_origin, layer_effect_padding, layer_local_box, layer_render_box,
+    projected_bbox, rasterize_layer, RasterizeLayerArgs,
 };
 pub use mask::apply_masks;
 pub use pixel::Px;

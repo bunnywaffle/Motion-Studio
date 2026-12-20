@@ -319,6 +319,10 @@ impl PropertiesPanel {
                 "scale_y" => s.nudge_scale(0.0, dx * 0.5),
                 "scale_u" => s.nudge_scale(dx * 0.5, 0.0),
                 "rotation" => s.nudge_rotation(dx * 0.5),
+                "pos_z" => s.nudge_position_z(dx * 1.0),
+                "anchor_z" => s.nudge_anchor_z(dx * 1.0),
+                "rot_x" => s.nudge_rotation_x(dx * 0.5),
+                "rot_y" => s.nudge_rotation_y(dx * 0.5),
                 "opacity" => s.nudge_opacity(dx * 0.5),
                 "solid_w" => {
                     if let Some(l) = s.selected_layer_mut() {
@@ -819,7 +823,7 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                 .get_layer_property_live_value(lid, &canonical_path);
             match prop_key.as_str() {
                 "opacity" | "scale_x" | "scale_y" | "scale_u" => format!("{:.1}%", v),
-                "rotation" => format!("{:.1}°", v),
+                "rotation" | "rot_x" | "rot_y" => format!("{:.1}°", v),
                 _ => format!("{:.1}", v),
             }
         } else {
@@ -919,6 +923,10 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                                     "scale_y" => s.nudge_scale(0.0, step * 0.5),
                                     "scale_u" => s.nudge_scale(step * 0.5, 0.0),
                                     "rotation" => s.nudge_rotation(step * 0.5),
+                                    "pos_z" => s.nudge_position_z(step),
+                                    "anchor_z" => s.nudge_anchor_z(step),
+                                    "rot_x" => s.nudge_rotation_x(step * 0.5),
+                                    "rot_y" => s.nudge_rotation_y(step * 0.5),
                                     "opacity" => s.nudge_opacity(step * 0.5),
                                     other => {
                                         if let Some(rest) = other.strip_prefix("slc:") {
@@ -977,6 +985,10 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                         "scale_x" => "transform.scale.x",
                         "scale_y" => "transform.scale.y",
                         "rotation" => "transform.rotation",
+                        "pos_z" => "transform.position_z",
+                        "anchor_z" => "transform.anchor_z",
+                        "rot_x" => "transform.rotation_x",
+                        "rot_y" => "transform.rotation_y",
                         "opacity" => "opacity",
                         other => other,
                     };
@@ -1924,6 +1936,58 @@ fn property_keyframe_controls(
                         layer
                             .transform
                             .rotation
+                            .next_keyframe_time(&current_tc)
+                            .is_some(),
+                    ),
+                    "transform.position_z" => (
+                        layer.transform.position_z.has_keyframe_at(&current_tc),
+                        layer
+                            .transform
+                            .position_z
+                            .previous_keyframe_time(&current_tc)
+                            .is_some(),
+                        layer
+                            .transform
+                            .position_z
+                            .next_keyframe_time(&current_tc)
+                            .is_some(),
+                    ),
+                    "transform.anchor_z" => (
+                        layer.transform.anchor_z.has_keyframe_at(&current_tc),
+                        layer
+                            .transform
+                            .anchor_z
+                            .previous_keyframe_time(&current_tc)
+                            .is_some(),
+                        layer
+                            .transform
+                            .anchor_z
+                            .next_keyframe_time(&current_tc)
+                            .is_some(),
+                    ),
+                    "transform.rotation_x" => (
+                        layer.transform.rotation_x.has_keyframe_at(&current_tc),
+                        layer
+                            .transform
+                            .rotation_x
+                            .previous_keyframe_time(&current_tc)
+                            .is_some(),
+                        layer
+                            .transform
+                            .rotation_x
+                            .next_keyframe_time(&current_tc)
+                            .is_some(),
+                    ),
+                    "transform.rotation_y" => (
+                        layer.transform.rotation_y.has_keyframe_at(&current_tc),
+                        layer
+                            .transform
+                            .rotation_y
+                            .previous_keyframe_time(&current_tc)
+                            .is_some(),
+                        layer
+                            .transform
+                            .rotation_y
                             .next_keyframe_time(&current_tc)
                             .is_some(),
                     ),
@@ -10641,6 +10705,10 @@ impl Render for PropertiesPanel {
                         let pos = state.get_layer_live_vec2(&layer.id, "transform.position");
                         let sc = state.get_layer_live_vec2(&layer.id, "transform.scale");
                         let rot = state.get_layer_property_live_value(&layer.id, "transform.rotation");
+                        let pos_z = state.get_layer_property_live_value(&layer.id, "transform.position_z");
+                        let anchor_z = state.get_layer_property_live_value(&layer.id, "transform.anchor_z");
+                        let rot_x = state.get_layer_property_live_value(&layer.id, "transform.rotation_x");
+                        let rot_y = state.get_layer_property_live_value(&layer.id, "transform.rotation_y");
                         let op = layer.opacity.evaluate_at(&current_tc).clamp(0.0, 100.0);
 
                         let s_anchor_mx = self.state.clone();
@@ -10660,6 +10728,15 @@ impl Render for PropertiesPanel {
 
                         let s_rot_m = self.state.clone();
                         let s_rot_p = self.state.clone();
+
+                        let s_pz_m = self.state.clone();
+                        let s_pz_p = self.state.clone();
+                        let s_az_m = self.state.clone();
+                        let s_az_p = self.state.clone();
+                        let s_rx_m = self.state.clone();
+                        let s_rx_p = self.state.clone();
+                        let s_ry_m = self.state.clone();
+                        let s_ry_p = self.state.clone();
 
                         let s_op_m = self.state.clone();
                         let s_op_p = self.state.clone();
@@ -10939,7 +11016,9 @@ impl Render for PropertiesPanel {
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_x").into(), prop_key: "anchor_x".to_string(), label: format!("X {:.1}", anchor.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_mx.update(cx, |s, cx| { s.nudge_anchor(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_px.update(cx, |s, cx| { s.nudge_anchor(10.0, 0.0); cx.notify(); }))}))
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_y").into(), prop_key: "anchor_y".to_string(), label: format!("Y {:.1}", anchor.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_my.update(cx, |s, cx| { s.nudge_anchor(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_py.update(cx, |s, cx| { s.nudge_anchor(0.0, 10.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_point", layer.transform.anchor_point.is_animated(), cx)),
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_z").into(), prop_key: "anchor_z".to_string(), label: format!("Z {:.1}", anchor_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_az_m.update(cx, |s, cx| { s.nudge_anchor_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_az_p.update(cx, |s, cx| { s.nudge_anchor_z(10.0); cx.notify(); }))}))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_point", layer.transform.anchor_point.is_animated(), cx))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_z", layer.transform.anchor_z.is_animated(), cx)),
                                         ),
                                 )
                                 // Position (X, Y)
@@ -10955,7 +11034,9 @@ impl Render for PropertiesPanel {
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_x").into(), prop_key: "pos_x".to_string(), label: format!("X {:.1}", pos.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_mx.update(cx, |s, cx| { s.nudge_position(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_px.update(cx, |s, cx| { s.nudge_position(10.0, 0.0); cx.notify(); }))}))
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_y").into(), prop_key: "pos_y".to_string(), label: format!("Y {:.1}", pos.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_my.update(cx, |s, cx| { s.nudge_position(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_py.update(cx, |s, cx| { s.nudge_position(0.0, 10.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position", layer.transform.position.is_animated(), cx)),
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_z").into(), prop_key: "pos_z".to_string(), label: format!("Z {:.1}", pos_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pz_m.update(cx, |s, cx| { s.nudge_position_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pz_p.update(cx, |s, cx| { s.nudge_position_z(10.0); cx.notify(); }))}))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position", layer.transform.position.is_animated(), cx))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position_z", layer.transform.position_z.is_animated(), cx)),
                                         ),
                                 )
                                 // Scale: uniform single value by default, X/Y when unlinked
@@ -11014,7 +11095,11 @@ impl Render for PropertiesPanel {
                                                 .gap_1()
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation").into(), prop_key: "rotation".to_string(), label: format!("{:.1}°", rot), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rot_m.update(cx, |s, cx| { s.nudge_rotation(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rot_p.update(cx, |s, cx| { s.nudge_rotation(15.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation", layer.transform.rotation.is_animated(), cx)),
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_x").into(), prop_key: "rot_x".to_string(), label: format!("X {:.1}°", rot_x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rx_m.update(cx, |s, cx| { s.nudge_rotation_x(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rx_p.update(cx, |s, cx| { s.nudge_rotation_x(15.0); cx.notify(); }))}))
+                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_y").into(), prop_key: "rot_y".to_string(), label: format!("Y {:.1}°", rot_y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_ry_m.update(cx, |s, cx| { s.nudge_rotation_y(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_ry_p.update(cx, |s, cx| { s.nudge_rotation_y(15.0); cx.notify(); }))}))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation", layer.transform.rotation.is_animated(), cx))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_x", layer.transform.rotation_x.is_animated(), cx))
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_y", layer.transform.rotation_y.is_animated(), cx)),
                                         ),
                                 )
                                 // Opacity

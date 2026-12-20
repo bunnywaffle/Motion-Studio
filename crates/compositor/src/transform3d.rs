@@ -6,8 +6,8 @@
 //! at z=0 with no X/Y tilt must reduce exactly to its
 //! AffineTransform2D (see from_layer_transform).
 
-use crate::transform::AffineTransform2D;
-use project::{TimeCode, Transform, Vec3};
+use crate::transform::{AffineTransform2D, EvaluatedTransform};
+use project::{Camera3d, TimeCode, Transform, Vec3};
 
 /// Rigid-affine 4x4 transform (column-major columns).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -100,6 +100,63 @@ impl AffineTransform3D {
             * Self::from_euler_degrees(euler)
             * Self::from_scale(Vec3::new(scale.x / 100.0, scale.y / 100.0, 1.0))
             * Self::from_translation(-anchor)
+    }
+
+    /// Build from an evaluated transform (including its 3D channels).
+    pub fn from_evaluated(t: &EvaluatedTransform) -> Self {
+        Self::from_translation(Vec3::new(t.position.x, t.position.y, t.position_z))
+            * Self::from_euler_degrees(Vec3::new(t.rotation_x, t.rotation_y, t.rotation))
+            * Self::from_scale(Vec3::new(t.scale.x / 100.0, t.scale.y / 100.0, 1.0))
+            * Self::from_translation(Vec3::new(-t.anchor_point.x, -t.anchor_point.y, -t.anchor_z))
+    }
+
+    /// Layer transform with its parent chain's 2D world map folded in.
+    pub fn layer_world_3d(t: &EvaluatedTransform) -> Self {
+        let parent = t
+            .local_matrix
+            .inverse()
+            .map(|inv| t.world_matrix * inv)
+            .unwrap_or(AffineTransform2D::IDENTITY);
+        let p = &parent;
+        let parent4 = Self::from_columns([
+            [p.a, p.b, 0.0, 0.0],
+            [p.c, p.d, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [p.tx, p.ty, 0.0, 1.0],
+        ]);
+        parent4 * Self::from_evaluated(t)
+    }
+
+    /// Row-major 3x3 homography mapping this transform's local z=0 plane
+    /// to composition pixels (origin at comp center) through `camera`.
+    /// None when the result is non-finite.
+    pub fn plane_homography(&self, camera: &Camera3d) -> Option<[[f32; 3]; 3]> {
+        let r0 = camera.rotate(Vec3::new(1.0, 0.0, 0.0));
+        let r1 = camera.rotate(Vec3::new(0.0, 1.0, 0.0));
+        let r2 = camera.rotate(Vec3::new(0.0, 0.0, 1.0));
+        let pos = camera.position;
+        let f = camera.focal_length;
+        let dot = |a: Vec3, b: Vec3| a.x * b.x + a.y * b.y + a.z * b.z;
+        let p = [
+            [f * r0.x, f * r0.y, f * r0.z, -f * dot(r0, pos)],
+            [f * r1.x, f * r1.y, f * r1.z, -f * dot(r1, pos)],
+            [r2.x, r2.y, r2.z, -dot(r2, pos)],
+        ];
+        let m = &self.columns;
+        let col = |c: usize| [m[c][0], m[c][1], m[c][2], m[c][3]];
+        let (c0, c1, c3) = (col(0), col(1), col(3));
+        let row =
+            |r: &[f32; 4], c: &[f32; 4]| r[0] * c[0] + r[1] * c[1] + r[2] * c[2] + r[3] * c[3];
+        let h = [
+            [row(&p[0], &c0), row(&p[0], &c1), row(&p[0], &c3)],
+            [row(&p[1], &c0), row(&p[1], &c1), row(&p[1], &c3)],
+            [row(&p[2], &c0), row(&p[2], &c1), row(&p[2], &c3)],
+        ];
+        if h.iter().flatten().all(|v| v.is_finite()) {
+            Some(h)
+        } else {
+            None
+        }
     }
 
     /// Apply to a point (affine: w is carried through; use
@@ -265,5 +322,59 @@ mod tests {
             "{q3:?} vs {q2:?}"
         );
         assert!(q3.z.abs() < 1e-6);
+    }
+
+    fn apply_h(h: &[[f32; 3]; 3], x: f32, y: f32) -> (f32, f32) {
+        let w = h[2][0] * x + h[2][1] * y + h[2][2];
+        (
+            (h[0][0] * x + h[0][1] * y + h[0][2]) / w,
+            (h[1][0] * x + h[1][1] * y + h[1][2]) / w,
+        )
+    }
+
+    #[test]
+    fn plane_homography_projects_depth_and_tilt() {
+        let cam = Camera3d::default();
+        let tc = TimeCode::from_frames(0, 30.0);
+        let mut t = Transform::default();
+        t.position.set_value(Vec2::new(10.0, 20.0));
+        t.anchor_point.set_value(Vec2::ZERO);
+
+        // Flat z=0 with the default camera is identity (+ translation).
+        let ev = EvaluatedTransform::from_node_transform_at(&t, &tc);
+        assert!(!ev.is_3d());
+        let h = AffineTransform3D::layer_world_3d(&ev)
+            .plane_homography(&cam)
+            .unwrap();
+        let (x, y) = apply_h(&h, 5.0, -3.0);
+        assert!(
+            (x - 15.0).abs() < 1e-3 && (y - 17.0).abs() < 1e-3,
+            "{x},{y}"
+        );
+
+        // Pushed toward the camera: z = -600 doubles the apparent size.
+        t.position_z.set_value(-600.0);
+        let ev = EvaluatedTransform::from_node_transform_at(&t, &tc);
+        assert!(ev.is_3d());
+        let h = AffineTransform3D::layer_world_3d(&ev)
+            .plane_homography(&cam)
+            .unwrap();
+        let (x0, y0) = apply_h(&h, 0.0, 0.0);
+        assert!(
+            (x0 - 20.0).abs() < 1e-2 && (y0 - 40.0).abs() < 1e-2,
+            "{x0},{y0}"
+        );
+        let (x1, _) = apply_h(&h, 10.0, 0.0);
+        assert!((x1 - x0 - 20.0).abs() < 1e-2, "closer layer must scale 2x");
+
+        // Tilted plane: the perspective row varies across local X.
+        t.position_z.set_value(0.0);
+        t.rotation_y.set_value(45.0);
+        let ev = EvaluatedTransform::from_node_transform_at(&t, &tc);
+        let h = AffineTransform3D::layer_world_3d(&ev)
+            .plane_homography(&cam)
+            .unwrap();
+        assert!(h[2][0].abs() > 1e-4, "tilt must introduce perspective");
+        let (_, _) = apply_h(&h, 100.0, 0.0);
     }
 }

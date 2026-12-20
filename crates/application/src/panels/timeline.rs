@@ -596,6 +596,10 @@ fn timeline_scrub(args: TimelineScrubArgs<'_>) -> Div {
         "scale_x" => "transform.scale.x",
         "scale_y" => "transform.scale.y",
         "rotation" => "transform.rotation",
+        "pos_z" => "transform.position_z",
+        "anchor_z" => "transform.anchor_z",
+        "rot_x" => "transform.rotation_x",
+        "rot_y" => "transform.rotation_y",
         "opacity" => "opacity",
         _ => "transform.position",
     };
@@ -1215,9 +1219,12 @@ fn graph_unit(path: &str) -> &'static str {
         _ => path,
     };
     match base {
-        "transform.anchor_point" | "transform.position" => "px",
+        "transform.anchor_point"
+        | "transform.position"
+        | "transform.position_z"
+        | "transform.anchor_z" => "px",
         "transform.scale" | "opacity" => "%",
-        "transform.rotation" => "°",
+        "transform.rotation" | "transform.rotation_x" | "transform.rotation_y" => "°",
         "text.font_size"
         | "shape.rect_width"
         | "shape.rect_height"
@@ -3415,6 +3422,16 @@ fn render_timeline_layer_row(
     }
     for k in layer.transform.rotation.keyframes() {
         layer_kf_times.push(k.time_seconds());
+    }
+    for p in [
+        &layer.transform.position_z,
+        &layer.transform.anchor_z,
+        &layer.transform.rotation_x,
+        &layer.transform.rotation_y,
+    ] {
+        for k in p.keyframes() {
+            layer_kf_times.push(k.time_seconds());
+        }
     }
     for k in layer.opacity.keyframes() {
         layer_kf_times.push(k.time_seconds());

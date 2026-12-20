@@ -71,6 +71,10 @@ impl EditorState {
                 PresetTrack::F32 { path, keyframes } => {
                     let prop = match path.as_str() {
                         "transform.rotation" => Some(&mut layer.transform.rotation),
+                        "transform.position_z" => Some(&mut layer.transform.position_z),
+                        "transform.anchor_z" => Some(&mut layer.transform.anchor_z),
+                        "transform.rotation_x" => Some(&mut layer.transform.rotation_x),
+                        "transform.rotation_y" => Some(&mut layer.transform.rotation_y),
                         "opacity" => Some(&mut layer.opacity),
                         _ => None,
                     };
@@ -140,6 +144,23 @@ impl EditorState {
                     layer.transform.rotation.value
                 };
                 layer.transform.rotation.toggle_keyframe(current_tc, val);
+            }
+            "transform.position_z"
+            | "transform.anchor_z"
+            | "transform.rotation_x"
+            | "transform.rotation_y" => {
+                let prop = match prop_path {
+                    "transform.position_z" => &mut layer.transform.position_z,
+                    "transform.anchor_z" => &mut layer.transform.anchor_z,
+                    "transform.rotation_x" => &mut layer.transform.rotation_x,
+                    _ => &mut layer.transform.rotation_y,
+                };
+                let val = if prop.is_animated() {
+                    prop.evaluate_at(&current_tc)
+                } else {
+                    prop.value
+                };
+                prop.toggle_keyframe(current_tc, val);
             }
             "opacity" => {
                 let val = if layer.opacity.is_animated() {
@@ -517,6 +538,10 @@ impl EditorState {
             "scale_u" | "scale_x" => return "transform.scale.x".to_string(),
             "scale_y" => return "transform.scale.y".to_string(),
             "rotation" => return "transform.rotation".to_string(),
+            "pos_z" => return "transform.position_z".to_string(),
+            "anchor_z" => return "transform.anchor_z".to_string(),
+            "rot_x" => return "transform.rotation_x".to_string(),
+            "rot_y" => return "transform.rotation_y".to_string(),
             "font_size" => return "text.font_size".to_string(),
             _ => {}
         }
@@ -646,6 +671,10 @@ impl EditorState {
             "transform.scale.x" | "scale_x" => layer.transform.scale.evaluate_at(&tc).x,
             "transform.scale.y" | "scale_y" => layer.transform.scale.evaluate_at(&tc).y,
             "transform.rotation" | "rotation" => layer.transform.rotation.evaluate_at(&tc),
+            "transform.position_z" | "pos_z" => layer.transform.position_z.evaluate_at(&tc),
+            "transform.anchor_z" | "anchor_z" => layer.transform.anchor_z.evaluate_at(&tc),
+            "transform.rotation_x" | "rot_x" => layer.transform.rotation_x.evaluate_at(&tc),
+            "transform.rotation_y" | "rot_y" => layer.transform.rotation_y.evaluate_at(&tc),
             "opacity" => layer.opacity.evaluate_at(&tc),
             "shape.rect_width" | "rect_w" => match &layer.source {
                 LayerSource::Shape {
@@ -878,6 +907,18 @@ impl EditorState {
             "rotation" => {
                 let _ = layer.remove_property_link("transform.rotation");
             }
+            "pos_z" => {
+                let _ = layer.remove_property_link("transform.position_z");
+            }
+            "anchor_z" => {
+                let _ = layer.remove_property_link("transform.anchor_z");
+            }
+            "rot_x" => {
+                let _ = layer.remove_property_link("transform.rotation_x");
+            }
+            "rot_y" => {
+                let _ = layer.remove_property_link("transform.rotation_y");
+            }
             "transform.anchor_point.x" => {
                 let _ = layer.remove_property_link("anchor_x");
             }
@@ -898,6 +939,18 @@ impl EditorState {
             }
             "transform.rotation" => {
                 let _ = layer.remove_property_link("rotation");
+            }
+            "transform.position_z" => {
+                let _ = layer.remove_property_link("pos_z");
+            }
+            "transform.anchor_z" => {
+                let _ = layer.remove_property_link("anchor_z");
+            }
+            "transform.rotation_x" => {
+                let _ = layer.remove_property_link("rot_x");
+            }
+            "transform.rotation_y" => {
+                let _ = layer.remove_property_link("rot_y");
             }
             _ => {}
         }
@@ -948,6 +1001,22 @@ impl EditorState {
             "transform.rotation" | "rotation" => {
                 layer.transform.rotation.reset();
                 layer.transform.rotation.clear_keyframes();
+            }
+            "transform.position_z" | "pos_z" => {
+                layer.transform.position_z.reset();
+                layer.transform.position_z.clear_keyframes();
+            }
+            "transform.anchor_z" | "anchor_z" => {
+                layer.transform.anchor_z.reset();
+                layer.transform.anchor_z.clear_keyframes();
+            }
+            "transform.rotation_x" | "rot_x" => {
+                layer.transform.rotation_x.reset();
+                layer.transform.rotation_x.clear_keyframes();
+            }
+            "transform.rotation_y" | "rot_y" => {
+                layer.transform.rotation_y.reset();
+                layer.transform.rotation_y.clear_keyframes();
             }
             "opacity" => {
                 layer.opacity.reset();
@@ -1266,6 +1335,18 @@ impl EditorState {
             "transform.rotation" | "rotation" => {
                 layer.transform.rotation.set_value(src_val);
             }
+            "transform.position_z" | "pos_z" => {
+                layer.transform.position_z.set_value(src_val);
+            }
+            "transform.anchor_z" | "anchor_z" => {
+                layer.transform.anchor_z.set_value(src_val);
+            }
+            "transform.rotation_x" | "rot_x" => {
+                layer.transform.rotation_x.set_value(src_val);
+            }
+            "transform.rotation_y" | "rot_y" => {
+                layer.transform.rotation_y.set_value(src_val);
+            }
             "opacity" => {
                 layer.opacity.set_value(src_val);
             }
@@ -1377,6 +1458,18 @@ impl EditorState {
                     "rotation" => {
                         let _ = layer.remove_property_link("transform.rotation");
                     }
+                    "pos_z" => {
+                        let _ = layer.remove_property_link("transform.position_z");
+                    }
+                    "anchor_z" => {
+                        let _ = layer.remove_property_link("transform.anchor_z");
+                    }
+                    "rot_x" => {
+                        let _ = layer.remove_property_link("transform.rotation_x");
+                    }
+                    "rot_y" => {
+                        let _ = layer.remove_property_link("transform.rotation_y");
+                    }
                     "transform.anchor_point.x" => {
                         let _ = layer.remove_property_link("anchor_x");
                     }
@@ -1397,6 +1490,18 @@ impl EditorState {
                     }
                     "transform.rotation" => {
                         let _ = layer.remove_property_link("rotation");
+                    }
+                    "transform.position_z" => {
+                        let _ = layer.remove_property_link("pos_z");
+                    }
+                    "transform.anchor_z" => {
+                        let _ = layer.remove_property_link("anchor_z");
+                    }
+                    "transform.rotation_x" => {
+                        let _ = layer.remove_property_link("rot_x");
+                    }
+                    "transform.rotation_y" => {
+                        let _ = layer.remove_property_link("rot_y");
                     }
                     _ => {}
                 }
@@ -1459,6 +1564,14 @@ impl EditorState {
                 layer.is_property_linked("scale_y") || layer.is_property_linked("transform.scale")
             }
             "transform.rotation" => layer.is_property_linked("rotation"),
+            "pos_z" => layer.is_property_linked("transform.position_z"),
+            "anchor_z" => layer.is_property_linked("transform.anchor_z"),
+            "rot_x" => layer.is_property_linked("transform.rotation_x"),
+            "rot_y" => layer.is_property_linked("transform.rotation_y"),
+            "transform.position_z" => layer.is_property_linked("pos_z"),
+            "transform.anchor_z" => layer.is_property_linked("anchor_z"),
+            "transform.rotation_x" => layer.is_property_linked("rot_x"),
+            "transform.rotation_y" => layer.is_property_linked("rot_y"),
             _ => false,
         }
     }
@@ -1493,6 +1606,14 @@ impl EditorState {
             "transform.scale.x" => "scale_x",
             "transform.scale.y" => "scale_y",
             "transform.rotation" => "rotation",
+            "pos_z" => "transform.position_z",
+            "anchor_z" => "transform.anchor_z",
+            "rot_x" => "transform.rotation_x",
+            "rot_y" => "transform.rotation_y",
+            "transform.position_z" => "pos_z",
+            "transform.anchor_z" => "anchor_z",
+            "transform.rotation_x" => "rot_x",
+            "transform.rotation_y" => "rot_y",
             _ => return None,
         };
         layer.get_property_link(alias).cloned()
@@ -1621,6 +1742,10 @@ impl EditorState {
         layer.transform.anchor_point.clear_keyframes();
         layer.transform.scale.clear_keyframes();
         layer.transform.rotation.clear_keyframes();
+        layer.transform.position_z.clear_keyframes();
+        layer.transform.anchor_z.clear_keyframes();
+        layer.transform.rotation_x.clear_keyframes();
+        layer.transform.rotation_y.clear_keyframes();
         layer.opacity.clear_keyframes();
         match &mut layer.source {
             LayerSource::Text {
@@ -1752,6 +1877,21 @@ impl EditorState {
                 "transform.rotation" => {
                     layer.transform.rotation.previous_keyframe_time(&current_tc)
                 }
+                "transform.position_z" => layer
+                    .transform
+                    .position_z
+                    .previous_keyframe_time(&current_tc),
+                "transform.anchor_z" => {
+                    layer.transform.anchor_z.previous_keyframe_time(&current_tc)
+                }
+                "transform.rotation_x" => layer
+                    .transform
+                    .rotation_x
+                    .previous_keyframe_time(&current_tc),
+                "transform.rotation_y" => layer
+                    .transform
+                    .rotation_y
+                    .previous_keyframe_time(&current_tc),
                 "opacity" => layer.opacity.previous_keyframe_time(&current_tc),
                 "text.font_size" => {
                     if let LayerSource::Text { ref font_size, .. } = layer.source {
@@ -2015,6 +2155,16 @@ impl EditorState {
                 "transform.position" => layer.transform.position.next_keyframe_time(&current_tc),
                 "transform.scale" => layer.transform.scale.next_keyframe_time(&current_tc),
                 "transform.rotation" => layer.transform.rotation.next_keyframe_time(&current_tc),
+                "transform.position_z" => {
+                    layer.transform.position_z.next_keyframe_time(&current_tc)
+                }
+                "transform.anchor_z" => layer.transform.anchor_z.next_keyframe_time(&current_tc),
+                "transform.rotation_x" => {
+                    layer.transform.rotation_x.next_keyframe_time(&current_tc)
+                }
+                "transform.rotation_y" => {
+                    layer.transform.rotation_y.next_keyframe_time(&current_tc)
+                }
                 "opacity" => layer.opacity.next_keyframe_time(&current_tc),
                 "text.font_size" => {
                     if let LayerSource::Text { ref font_size, .. } = layer.source {
@@ -2324,6 +2474,10 @@ impl EditorState {
                 apply_easing_to_prop(&mut layer.transform.scale, easing)
             }
             "transform.rotation" => apply_easing_to_prop(&mut layer.transform.rotation, easing),
+            "transform.position_z" => apply_easing_to_prop(&mut layer.transform.position_z, easing),
+            "transform.anchor_z" => apply_easing_to_prop(&mut layer.transform.anchor_z, easing),
+            "transform.rotation_x" => apply_easing_to_prop(&mut layer.transform.rotation_x, easing),
+            "transform.rotation_y" => apply_easing_to_prop(&mut layer.transform.rotation_y, easing),
             "opacity" => apply_easing_to_prop(&mut layer.opacity, easing),
             _ => {
                 if let Some(rest) = prop_path.strip_prefix("effect:") {
@@ -2371,6 +2525,21 @@ impl EditorState {
             }
             "transform.rotation" => {
                 for kf in layer.transform.rotation.keyframes() {
+                    let t = (kf.time.seconds() as f32 / duration).clamp(0.0, 1.0);
+                    pts.push((t, kf.value, kf.interpolation));
+                }
+            }
+            "transform.position_z"
+            | "transform.anchor_z"
+            | "transform.rotation_x"
+            | "transform.rotation_y" => {
+                let prop = match prop_path {
+                    "transform.position_z" => &layer.transform.position_z,
+                    "transform.anchor_z" => &layer.transform.anchor_z,
+                    "transform.rotation_x" => &layer.transform.rotation_x,
+                    _ => &layer.transform.rotation_y,
+                };
+                for kf in prop.keyframes() {
                     let t = (kf.time.seconds() as f32 / duration).clamp(0.0, 1.0);
                     pts.push((t, kf.value, kf.interpolation));
                 }
@@ -2425,6 +2594,10 @@ impl EditorState {
                 }
                 "transform.position.y" => layer.transform.position.evaluate_at_seconds(time_sec).y,
                 "transform.rotation" => layer.transform.rotation.evaluate_at_seconds(time_sec),
+                "transform.position_z" => layer.transform.position_z.evaluate_at_seconds(time_sec),
+                "transform.anchor_z" => layer.transform.anchor_z.evaluate_at_seconds(time_sec),
+                "transform.rotation_x" => layer.transform.rotation_x.evaluate_at_seconds(time_sec),
+                "transform.rotation_y" => layer.transform.rotation_y.evaluate_at_seconds(time_sec),
                 "transform.scale" | "transform.scale.x" => {
                     layer.transform.scale.evaluate_at_seconds(time_sec).x
                 }

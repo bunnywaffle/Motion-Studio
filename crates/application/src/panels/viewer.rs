@@ -321,8 +321,14 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
     // pixels, hit areas and handles always agree).
     let local_box = crate::raster::layer_local_box(layer, base_w, base_h);
     let render_box = crate::raster::layer_render_box(layer, base_w, base_h);
-    let bbox = layer.local_to_world_bbox(&local_box);
-    let render_bbox = layer.local_to_world_bbox(&render_box);
+    let camera = eval_stack.map(|s| s.camera).unwrap_or_default();
+    let project_bbox = |b: &compositor::BoundingBox2D| {
+        crate::raster::layer_comp_map(layer, &camera)
+            .and_then(|m| crate::raster::projected_bbox(&m, b))
+            .unwrap_or_else(|| layer.local_to_world_bbox(b))
+    };
+    let bbox = project_bbox(&local_box);
+    let render_bbox = project_bbox(&render_box);
     let l_x = (render_bbox.min.x + comp_w / 2.0) * scale_x;
     let l_y = (render_bbox.min.y + comp_h / 2.0) * scale_y;
     let l_w = ((render_bbox.max.x - render_bbox.min.x) * scale_x).max(2.0);
@@ -2427,7 +2433,7 @@ impl Render for CompositionViewerPanel {
                     canvas_w.to_bits().hash(&mut h_underlying);
                     canvas_h.to_bits().hash(&mut h_underlying);
 
-                    for layer in stack.render_layers() {
+                    for layer in stack.render_layers_depth_sorted() {
                         render_viewer_layer(
                             self,
                             ViewerLayerArgs {

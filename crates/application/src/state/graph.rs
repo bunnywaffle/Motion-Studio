@@ -51,12 +51,19 @@ impl EditorState {
                 }
                 true
             }
-            "rotation" => {
+            "rotation" | "rot_x" | "rot_y" | "pos_z" | "anchor_z" => {
                 let cur = match self.timeline_current_value(&lid, key) {
                     Some(c) => c,
                     None => return false,
                 };
-                self.nudge_layer_rotation(&lid, v - cur);
+                let delta = v - cur;
+                match key {
+                    "rotation" => self.nudge_layer_rotation(&lid, delta),
+                    "rot_x" => self.nudge_layer_rotation_x(&lid, delta),
+                    "rot_y" => self.nudge_layer_rotation_y(&lid, delta),
+                    "pos_z" => self.nudge_layer_position_z(&lid, delta),
+                    _ => self.nudge_layer_anchor_z(&lid, delta),
+                }
                 true
             }
             "opacity" => {
@@ -199,6 +206,23 @@ impl EditorState {
                         .transform
                         .rotation
                         .add_keyframe(Keyframe::new(current_tc, val));
+                }
+            }
+            "transform.position_z"
+            | "transform.anchor_z"
+            | "transform.rotation_x"
+            | "transform.rotation_y" => {
+                let prop = match prop_path {
+                    "transform.position_z" => &mut layer.transform.position_z,
+                    "transform.anchor_z" => &mut layer.transform.anchor_z,
+                    "transform.rotation_x" => &mut layer.transform.rotation_x,
+                    _ => &mut layer.transform.rotation_y,
+                };
+                if prop.is_animated() {
+                    prop.clear_keyframes();
+                } else {
+                    let val = prop.value;
+                    prop.add_keyframe(Keyframe::new(current_tc, val));
                 }
             }
             "opacity" => {
@@ -986,6 +1010,10 @@ impl EditorState {
             "transform.position" => get_vec(&layer.transform.position),
             "transform.scale" => get_vec(&layer.transform.scale),
             "transform.rotation" => get_f32(&layer.transform.rotation),
+            "transform.position_z" => get_f32(&layer.transform.position_z),
+            "transform.anchor_z" => get_f32(&layer.transform.anchor_z),
+            "transform.rotation_x" => get_f32(&layer.transform.rotation_x),
+            "transform.rotation_y" => get_f32(&layer.transform.rotation_y),
             "opacity" => get_f32(&layer.opacity),
             "text.font_size" => match &layer.source {
                 LayerSource::Text { font_size, .. } => get_f32(font_size),

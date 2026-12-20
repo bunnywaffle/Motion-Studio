@@ -140,9 +140,13 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dst_uv = frag.xy / u.dst_size;
     let dst = textureSample(dst_tex, samp, dst_uv);
     let t = u.transform;
+    let w = t[0].z * dst_uv.x + t[1].z * dst_uv.y + t[2].z;
+    if w <= 1e-6 {
+        return dst;
+    }
     let src_uv = vec2<f32>(
-        t[0].x * dst_uv.x + t[1].x * dst_uv.y + t[2].x,
-        t[0].y * dst_uv.x + t[1].y * dst_uv.y + t[2].y,
+        (t[0].x * dst_uv.x + t[1].x * dst_uv.y + t[2].x) / w,
+        (t[0].y * dst_uv.x + t[1].y * dst_uv.y + t[2].y) / w,
     );
     if src_uv.x < 0.0 || src_uv.x > 1.0 || src_uv.y < 0.0 || src_uv.y > 1.0 {
         return dst;

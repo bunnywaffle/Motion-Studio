@@ -511,6 +511,14 @@ pub struct EvaluatedTransform {
     pub position: Vec2,
     pub scale: Vec2,
     pub rotation: f32,
+    #[serde(default)]
+    pub position_z: f32,
+    #[serde(default)]
+    pub anchor_z: f32,
+    #[serde(default)]
+    pub rotation_x: f32,
+    #[serde(default)]
+    pub rotation_y: f32,
 }
 
 impl EvaluatedTransform {
@@ -523,6 +531,10 @@ impl EvaluatedTransform {
         position: Vec2::ZERO,
         scale: Vec2::SCALE_100,
         rotation: 0.0,
+        position_z: 0.0,
+        anchor_z: 0.0,
+        rotation_x: 0.0,
+        rotation_y: 0.0,
     };
 
     /// Construct an evaluated transform with explicit components and an optional parent world transform.
@@ -551,13 +563,30 @@ impl EvaluatedTransform {
             position,
             scale,
             rotation,
+            position_z: 0.0,
+            anchor_z: 0.0,
+            rotation_x: 0.0,
+            rotation_y: 0.0,
         }
+    }
+
+    /// True when any 3D channel (Z position/anchor, X/Y tilt) is non-zero.
+    pub fn is_3d(&self) -> bool {
+        self.position_z != 0.0
+            || self.anchor_z != 0.0
+            || self.rotation_x != 0.0
+            || self.rotation_y != 0.0
     }
 
     /// Construct an evaluated transform from a standalone layer `project::Transform` with no parent at a specific timecode.
     pub fn from_node_transform_at(transform: &Transform, time: &TimeCode) -> Self {
         let (anchor, pos, scale, rot) = transform.evaluate_at(time);
-        Self::from_components(pos, scale, rot, anchor, None)
+        let mut out = Self::from_components(pos, scale, rot, anchor, None);
+        out.position_z = transform.position_z.evaluate_at(time);
+        out.anchor_z = transform.anchor_z.evaluate_at(time);
+        out.rotation_x = transform.rotation_x.evaluate_at(time);
+        out.rotation_y = transform.rotation_y.evaluate_at(time);
+        out
     }
 
     /// Construct an evaluated transform from a standalone layer `project::Transform` with no parent using its current static values.
@@ -566,7 +595,12 @@ impl EvaluatedTransform {
         let pos = *transform.position.value();
         let scale = *transform.scale.value();
         let rot = *transform.rotation.value();
-        Self::from_components(pos, scale, rot, anchor, None)
+        let mut out = Self::from_components(pos, scale, rot, anchor, None);
+        out.position_z = *transform.position_z.value();
+        out.anchor_z = *transform.anchor_z.value();
+        out.rotation_x = *transform.rotation_x.value();
+        out.rotation_y = *transform.rotation_y.value();
+        out
     }
 
     /// Map a point from layer local coordinates to world coordinates: `P_world = M_world * P_local`.
@@ -629,6 +663,10 @@ impl TransformResolver {
         for node in eval_order {
             let (mut anchor, mut position, mut scale, mut rotation) =
                 node.transform.evaluate_at(time);
+            let mut position_z = node.transform.position_z.evaluate_at(time);
+            let mut anchor_z = node.transform.anchor_z.evaluate_at(time);
+            let mut rotation_x = node.transform.rotation_x.evaluate_at(time);
+            let mut rotation_y = node.transform.rotation_y.evaluate_at(time);
 
             // Resolve any Property Links driving transform channels
             if !node.property_links.is_empty() {
@@ -744,6 +782,25 @@ impl TransformResolver {
                         rotation = v;
                     }
                 }
+                for (paths, value) in [
+                    (["transform.position_z", "pos_z"], &mut position_z),
+                    (["transform.anchor_z", "anchor_z"], &mut anchor_z),
+                    (["transform.rotation_x", "rot_x"], &mut rotation_x),
+                    (["transform.rotation_y", "rot_y"], &mut rotation_y),
+                ] {
+                    visited.clear();
+                    if let Some(link) = paths.iter().find_map(|p| node.property_links.get(*p)) {
+                        if let Some(v) = resolve_property_link_value(
+                            graph,
+                            &link.driver_layer_id,
+                            &link.driver_prop_path,
+                            time,
+                            &mut visited,
+                        ) {
+                            *value = v;
+                        }
+                    }
+                }
             }
 
             if !node.modifier_graphs.is_empty() {
@@ -789,6 +846,16 @@ impl TransformResolver {
                 if let Some(mg) = node.modifier_graphs.get("transform.rotation") {
                     rotation = mg.evaluate_with_resolver(rotation, factor, &resolver);
                 }
+                for (path, value) in [
+                    ("transform.position_z", &mut position_z),
+                    ("transform.anchor_z", &mut anchor_z),
+                    ("transform.rotation_x", &mut rotation_x),
+                    ("transform.rotation_y", &mut rotation_y),
+                ] {
+                    if let Some(mg) = node.modifier_graphs.get(path) {
+                        *value = mg.evaluate_with_resolver(*value, factor, &resolver);
+                    }
+                }
             }
 
             let local_matrix =
@@ -823,6 +890,10 @@ impl TransformResolver {
                     position,
                     scale,
                     rotation,
+                    position_z,
+                    anchor_z,
+                    rotation_x,
+                    rotation_y,
                 },
             );
         }

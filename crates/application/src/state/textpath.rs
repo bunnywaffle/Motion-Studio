@@ -786,6 +786,10 @@ impl EditorState {
             "scale_x" | "scale_u" => Some(eval_or_vec(&layer.transform.scale).x),
             "scale_y" => Some(eval_or_vec(&layer.transform.scale).y),
             "rotation" => Some(eval_or(&layer.transform.rotation)),
+            "pos_z" => Some(eval_or(&layer.transform.position_z)),
+            "anchor_z" => Some(eval_or(&layer.transform.anchor_z)),
+            "rot_x" => Some(eval_or(&layer.transform.rotation_x)),
+            "rot_y" => Some(eval_or(&layer.transform.rotation_y)),
             "opacity" => Some(eval_or(&layer.opacity)),
             "font_size" => match &layer.source {
                 LayerSource::Text { font_size, .. } => Some(eval_or(font_size)),
@@ -1045,6 +1049,19 @@ impl EditorState {
                     }
                 };
                 self.nudge_rotation(v - cur);
+                true
+            }
+            "pos_z" | "anchor_z" | "rot_x" | "rot_y" => {
+                let Some(cur) = self.scrub_current_value(key) else {
+                    return false;
+                };
+                let delta = v - cur;
+                match key {
+                    "pos_z" => self.nudge_position_z(delta),
+                    "anchor_z" => self.nudge_anchor_z(delta),
+                    "rot_x" => self.nudge_rotation_x(delta),
+                    _ => self.nudge_rotation_y(delta),
+                }
                 true
             }
             "opacity" => {

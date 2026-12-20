@@ -391,6 +391,19 @@ impl UserAnimationPreset {
                 keyframes: t.rotation.keyframes.clone(),
             });
         }
+        for (path, prop) in [
+            ("transform.position_z", &t.position_z),
+            ("transform.anchor_z", &t.anchor_z),
+            ("transform.rotation_x", &t.rotation_x),
+            ("transform.rotation_y", &t.rotation_y),
+        ] {
+            if prop.is_animated() {
+                tracks.push(PresetTrack::F32 {
+                    path: path.to_string(),
+                    keyframes: prop.keyframes.clone(),
+                });
+            }
+        }
         if layer.opacity.is_animated() {
             tracks.push(PresetTrack::F32 {
                 path: "opacity".to_string(),
@@ -801,6 +814,10 @@ fn graph_prop_mut<'a>(layer: &'a mut Layer, path: &str) -> Option<&'a mut Proper
         // Vec2-backed bases have no scalar property; see doc comment above.
         "transform.anchor_point" | "transform.position" | "transform.scale" => None,
         "transform.rotation" => Some(&mut layer.transform.rotation),
+        "transform.position_z" => Some(&mut layer.transform.position_z),
+        "transform.anchor_z" => Some(&mut layer.transform.anchor_z),
+        "transform.rotation_x" => Some(&mut layer.transform.rotation_x),
+        "transform.rotation_y" => Some(&mut layer.transform.rotation_y),
         "opacity" => Some(&mut layer.opacity),
         "text.font_size" => match &mut layer.source {
             LayerSource::Text { font_size, .. } => Some(font_size),
@@ -936,6 +953,10 @@ fn graph_prop_read(layer: &Layer, path: &str) -> Option<(Vec<GraphKey>, f32)> {
         "transform.position" => take_vec2(&layer.transform.position),
         "transform.scale" => take_vec2(&layer.transform.scale),
         "transform.rotation" => take_f32(&layer.transform.rotation),
+        "transform.position_z" => take_f32(&layer.transform.position_z),
+        "transform.anchor_z" => take_f32(&layer.transform.anchor_z),
+        "transform.rotation_x" => take_f32(&layer.transform.rotation_x),
+        "transform.rotation_y" => take_f32(&layer.transform.rotation_y),
         "opacity" => take_f32(&layer.opacity),
         "text.font_size" => match &layer.source {
             LayerSource::Text { font_size, .. } => take_f32(font_size),
@@ -1016,6 +1037,10 @@ fn graph_candidates(layer: &Layer) -> Vec<(String, String)> {
         ("transform.scale.x".to_string(), "Scale X".to_string()),
         ("transform.scale.y".to_string(), "Scale Y".to_string()),
         ("transform.rotation".to_string(), "Rotation".to_string()),
+        ("transform.position_z".to_string(), "Position Z".to_string()),
+        ("transform.anchor_z".to_string(), "Anchor Z".to_string()),
+        ("transform.rotation_x".to_string(), "Rotation X".to_string()),
+        ("transform.rotation_y".to_string(), "Rotation Y".to_string()),
         ("opacity".to_string(), "Opacity".to_string()),
     ];
     match &layer.source {
