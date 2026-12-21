@@ -15,6 +15,7 @@ use project::modifier::{
 use project::ofx::{ofx_lookup, OfxCategory};
 use project::StockPlugin;
 
+use crate::panels::ae;
 use crate::state::EditorState;
 
 /// Default pixel height of the top header area (Row 1: 42px + Row 2: 34px + border: 1px = 77px).
@@ -124,11 +125,11 @@ enum SocketValueType {
 impl SocketValueType {
     fn color(self) -> Rgba {
         match self {
-            Self::Scalar => rgb(0x4ade80),
-            Self::Vec2 => rgb(0x38bdf8),
-            Self::Vec3 => rgb(0xa78bfa),
-            Self::Color => rgb(0xfbbf24),
-            Self::Dynamic => rgb(0x9ca3af),
+            Self::Scalar => ae::type_scalar(),
+            Self::Vec2 => ae::type_vec2(),
+            Self::Vec3 => ae::type_vec3(),
+            Self::Color => ae::type_color(),
+            Self::Dynamic => ae::type_dynamic(),
         }
     }
 }
@@ -1232,21 +1233,21 @@ impl ModifierGraphView {
                                     .px_2p5()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(0x1e2230))
+                                    .bg(ae::graph_selected_bg())
                                     .border_1()
-                                    .border_color(rgb(0x3b82f6))
+                                    .border_color(ae::accent())
                                     .child(
                                         div()
                                             .text_xs()
                                             .font_semibold()
-                                            .text_color(rgb(0x93c5fd))
+                                            .text_color(ae::graph_accent_text())
                                             .child("Layer Factor:"),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
                                             .font_bold()
-                                            .text_color(rgb(0x60a5fa))
+                                            .text_color(ae::timecode())
                                             .child(format!("{factor:.3}")),
                                     ),
                             )
@@ -1257,15 +1258,15 @@ impl ModifierGraphView {
                                     .py_1()
                                     .rounded_md()
                                     .bg(if is_driven {
-                                        rgb(0x2d1515)
+                                        ae::graph_danger_bg()
                                     } else {
-                                        rgb(0x28231a)
+                                        ae::graph_warn_bg()
                                     })
                                     .border_1()
                                     .border_color(if is_driven {
-                                        rgb(0xef4444)
+                                        ae::graph_red()
                                     } else {
-                                        rgb(0xd97706)
+                                        ae::graph_gold()
                                     });
                                 if is_driven {
                                     pill = pill.child(
@@ -1274,7 +1275,7 @@ impl ModifierGraphView {
                                             .h(px(14.))
                                             .items_center()
                                             .justify_center()
-                                            .text_color(rgb(0xef4444))
+                                            .text_color(ae::graph_red())
                                             .child(IconName::Link),
                                     );
                                 }
@@ -1283,9 +1284,9 @@ impl ModifierGraphView {
                                         .text_xs()
                                         .font_semibold()
                                         .text_color(if is_driven {
-                                            rgb(0xfca5a5)
+                                            ae::graph_danger_text()
                                         } else {
-                                            rgb(0xfcd34d)
+                                            ae::graph_warn_text()
                                         })
                                         .child(if is_driven {
                                             "Driver Value:"
@@ -1298,9 +1299,9 @@ impl ModifierGraphView {
                                         .text_xs()
                                         .font_bold()
                                         .text_color(if is_driven {
-                                            rgb(0xef4444)
+                                            ae::graph_red()
                                         } else {
-                                            rgb(0xfbbf24)
+                                            ae::graph_gold()
                                         })
                                         .child(format!("{base_val:.2}")),
                                 )
@@ -1311,21 +1312,21 @@ impl ModifierGraphView {
                                     .px_2p5()
                                     .py_1()
                                     .rounded_md()
-                                    .bg(rgb(0x162c1e))
+                                    .bg(ae::graph_ok_bg())
                                     .border_1()
-                                    .border_color(rgb(0x10b981))
+                                    .border_color(ae::green())
                                     .child(
                                         div()
                                             .text_xs()
                                             .font_semibold()
-                                            .text_color(rgb(0x6ee7b7))
+                                            .text_color(ae::graph_ok_text())
                                             .child("Output:"),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
                                             .font_bold()
-                                            .text_color(rgb(0x34d399))
+                                            .text_color(ae::graph_ok_value())
                                             .child(format!("{evaluated_out:.2}")),
                                     ),
                             ),
@@ -1351,23 +1352,26 @@ impl ModifierGraphView {
                             .py_0p5()
                             .rounded_sm()
                             .bg(if has_copied {
-                                rgb(0x451a1a)
+                                ae::graph_danger_hover_bg()
                             } else {
-                                rgb(0x1e2029)
+                                ae::graph_control()
                             })
                             .border_1()
                             .border_color(if has_copied {
-                                rgb(0xef4444)
+                                ae::graph_red()
                             } else {
-                                rgb(0x3a3c4e)
+                                ae::graph_border_strong()
                             })
-                            .hover(|s| s.bg(rgb(0x7f1d1d)).text_color(rgb(0xfecaca)))
+                            .hover(|s| {
+                                s.bg(ae::graph_danger_hover())
+                                    .text_color(ae::graph_danger_hover_fg())
+                            })
                             .cursor_pointer()
                             .text_xs()
                             .text_color(if has_copied {
-                                rgb(0xfca5a5)
+                                ae::graph_danger_text()
                             } else {
-                                rgb(0x9ca3af)
+                                ae::graph_muted()
                             })
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 cx.stop_propagation();
@@ -1384,7 +1388,10 @@ impl ModifierGraphView {
                             .py_0p5()
                             .rounded_sm()
                             .bg(cx.theme().secondary)
-                            .hover(|s| s.bg(rgb(0x7f1d1d)).text_color(rgb(0xfecaca)))
+                            .hover(|s| {
+                                s.bg(ae::graph_danger_hover())
+                                    .text_color(ae::graph_danger_hover_fg())
+                            })
                             .border_1()
                             .border_color(cx.theme().border)
                             .cursor_pointer()
@@ -1843,7 +1850,7 @@ impl ModifierGraphView {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(rgb(0x101116))
+            .bg(ae::graph_bg())
             // Click empty canvas cancels pending wire or deselects node
             .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
                 ent_canvas_down.update(cx, |this, cx| {
@@ -2028,7 +2035,7 @@ impl ModifierGraphView {
                     let wire_els = self.build_bezier_wire(
                         (x1, y1),
                         (wire.cur_x, wire.cur_y),
-                        rgb(0xfbbf24), // Vibrant gold wire while connecting
+                        ae::graph_gold(), // Vibrant gold wire while connecting
                         None,
                         entity,
                     );
@@ -2042,7 +2049,7 @@ impl ModifierGraphView {
                     let wire_els = self.build_bezier_wire(
                         (wire.cur_x, wire.cur_y),
                         (x2, y2),
-                        rgb(0xfbbf24),
+                        ae::graph_gold(),
                         None,
                         entity,
                     );
@@ -2160,15 +2167,15 @@ impl ModifierGraphView {
                 .w(px(16.0))
                 .h(px(16.0))
                 .rounded_full()
-                .bg(rgb(0x1f2937))
+                .bg(ae::graph_control())
                 .border_1()
-                .border_color(rgb(0xef4444))
-                .hover(|s| s.bg(rgb(0xef4444)).text_color(rgb(0xffffff)))
+                .border_color(ae::graph_red())
+                .hover(|s| s.bg(ae::graph_red()).text_color(ae::on_accent()))
                 .cursor_pointer()
                 .items_center()
                 .justify_center()
                 .text_xs()
-                .text_color(rgb(0xf87171))
+                .text_color(ae::graph_red_soft())
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     cx.stop_propagation();
                     ent_disc.update(cx, |this, cx| {
@@ -2198,44 +2205,44 @@ impl ModifierGraphView {
 
         let (banner_bg, banner_color) = match node.kind {
             NodeKind::GetLayerFactor | NodeKind::BaseValueIn | NodeKind::Constant { .. } => {
-                (rgb(0x1e3a8a), rgb(0x93c5fd)) // Deep blue
+                ae::banner_blue() // Deep blue
             }
             NodeKind::MakeVector { .. }
             | NodeKind::MakeColor
             | NodeKind::BreakVector { .. }
             | NodeKind::BreakColor => {
-                (rgb(0x0f766e), rgb(0x5eead4)) // Teal for vector/color buses
+                ae::banner_teal() // Teal for vector/color buses
             }
             NodeKind::Math { .. }
             | NodeKind::Lerp { .. }
             | NodeKind::Clamp { .. }
             | NodeKind::Remap { .. }
             | NodeKind::Smoothstep { .. } => {
-                (rgb(0x581c87), rgb(0xd8b4fe)) // Deep purple
+                ae::banner_purple() // Deep purple
             }
             NodeKind::Noise { .. } | NodeKind::Wave { .. } | NodeKind::Stepped { .. } => {
-                (rgb(0x14532d), rgb(0x86efac)) // Deep green
+                ae::banner_green() // Deep green
             }
             NodeKind::Blend { .. } => {
-                (rgb(0x312e81), rgb(0xc7d2fe)) // Indigo
+                ae::banner_indigo() // Indigo
             }
             NodeKind::StockOp { .. } => {
-                (rgb(0x701a75), rgb(0xf0abfc)) // Deep magenta
+                ae::banner_magenta() // Deep magenta
             }
             NodeKind::Wgsl { .. } => {
-                (rgb(0x312e81), rgb(0xa5b4fc)) // Indigo-slate for shader nodes
+                ae::banner_indigo_slate() // Indigo-slate for shader nodes
             }
             NodeKind::Transform { .. } | NodeKind::Tile { .. } => {
-                (rgb(0x134e4a), rgb(0x5eead4)) // Teal for spatial layout nodes
+                ae::banner_spatial() // Teal for spatial layout nodes
             }
             NodeKind::Glow { .. } | NodeKind::Bloom { .. } => {
-                (rgb(0x713f12), rgb(0xfde047)) // Amber for light nodes
+                ae::banner_amber() // Amber for light nodes
             }
             NodeKind::DriverLink { .. } => {
-                (rgb(0x7f1d1d), rgb(0xfca5a5)) // Deep red for driver links
+                ae::banner_driver() // Deep red for driver links
             }
             NodeKind::Output => {
-                (rgb(0x78350f), rgb(0xfde68a)) // Deep amber
+                ae::banner_output() // Deep amber
             }
         };
 
@@ -2257,13 +2264,13 @@ impl ModifierGraphView {
             .left(px(nx))
             .top(px(ny))
             .w(px(200.0))
-            .bg(rgb(0x1a1b23))
+            .bg(ae::graph_header())
             .rounded_md()
             .border_1()
             .border_color(if is_selected {
-                rgb(0x38bdf8)
+                ae::graph_blue()
             } else {
-                rgb(0x2e303e)
+                ae::graph_border()
             })
             .shadow_md()
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
@@ -2334,8 +2341,8 @@ impl ModifierGraphView {
                     .id(SharedString::from(format!("del_node_{}", node.id)))
                     .cursor_pointer()
                     .text_xs()
-                    .text_color(rgb(0x9ca3af))
-                    .hover(|s| s.text_color(rgb(0xef4444)))
+                    .text_color(ae::graph_muted())
+                    .hover(|s| s.text_color(ae::graph_red()))
                     .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                         cx.stop_propagation();
                         ent_del.update(cx, |this, cx| {
@@ -2380,7 +2387,7 @@ impl ModifierGraphView {
                         if self.is_socket_wired(&node_id, in_name) {
                             div()
                                 .text_xs()
-                                .text_color(rgb(0x38bdf8))
+                                .text_color(ae::graph_blue())
                                 .child("driven")
                                 .into_any_element()
                         } else {
@@ -2529,7 +2536,7 @@ impl ModifierGraphView {
                     .h(px(12.0))
                     .rounded_full()
                     .bg(if is_target_hover {
-                        rgb(0x0284c7)
+                        ae::graph_blue_hover()
                     } else {
                         type_color
                     })
@@ -2537,17 +2544,17 @@ impl ModifierGraphView {
                     .border_color(if is_target_hover {
                         type_color
                     } else {
-                        rgb(0x9ca3af)
+                        ae::graph_muted()
                     })
-                    .hover(|s| s.bg(rgb(0x0ea5e9)).border_color(rgb(0xffffff))),
+                    .hover(|s| s.bg(ae::graph_blue_hover()).border_color(ae::on_accent())),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(if is_target_hover {
-                        rgb(0x38bdf8)
+                        ae::graph_blue()
                     } else {
-                        rgb(0x9ca3af)
+                        ae::graph_muted()
                     })
                     .child(label),
             )
@@ -2630,9 +2637,9 @@ impl ModifierGraphView {
                 div()
                     .text_xs()
                     .text_color(if is_target_hover {
-                        rgb(0x34d399)
+                        ae::graph_ok_value()
                     } else {
-                        rgb(0x9ca3af)
+                        ae::graph_muted()
                     })
                     .child(out_label),
             )
@@ -2647,17 +2654,17 @@ impl ModifierGraphView {
                     .h(px(12.0))
                     .rounded_full()
                     .bg(if is_target_hover {
-                        rgb(0x059669)
+                        ae::green()
                     } else {
                         type_color
                     })
                     .border_1()
                     .border_color(if is_target_hover {
-                        rgb(0x34d399)
+                        ae::graph_ok_value()
                     } else {
-                        rgb(0x9ca3af)
+                        ae::graph_muted()
                     })
-                    .hover(|s| s.bg(rgb(0x059669)).border_color(rgb(0xffffff))),
+                    .hover(|s| s.bg(ae::green()).border_color(ae::on_accent())),
             )
     }
 
@@ -2687,7 +2694,7 @@ impl ModifierGraphView {
                     .py_1p5()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e));
+                    .border_color(ae::graph_border());
 
                 // Mode picker: Float / Int / Color / 2D / 3D
                 let mut pills = h_flex().w_full().gap_1();
@@ -2760,16 +2767,16 @@ impl ModifierGraphView {
                     };
                 match m {
                     ConstantMode::Float | ConstantMode::Int => {
-                        col = col.child(row(self, "Value:", "value", v, 0x38bdf8));
+                        col = col.child(row(self, "Value:", "value", v, ae::u32_vec2()));
                     }
                     ConstantMode::Vec2 => {
-                        col = col.child(row(self, "X:", "value", v, 0x38bdf8));
-                        col = col.child(row(self, "Y:", "g", gv, 0x4ade80));
+                        col = col.child(row(self, "X:", "value", v, ae::u32_vec2()));
+                        col = col.child(row(self, "Y:", "g", gv, ae::u32_scalar()));
                     }
                     ConstantMode::Vec3 => {
-                        col = col.child(row(self, "X:", "value", v, 0x38bdf8));
-                        col = col.child(row(self, "Y:", "g", gv, 0x4ade80));
-                        col = col.child(row(self, "Z:", "b", bv, 0xfbbf24));
+                        col = col.child(row(self, "X:", "value", v, ae::u32_vec2()));
+                        col = col.child(row(self, "Y:", "g", gv, ae::u32_scalar()));
+                        col = col.child(row(self, "Z:", "b", bv, ae::u32_color()));
                     }
                     ConstantMode::Color => {
                         // Color widget: live swatch + hex; the channel rows
@@ -2796,7 +2803,7 @@ impl ModifierGraphView {
                                         .h(px(18.))
                                         .rounded_sm()
                                         .border_1()
-                                        .border_color(rgb(0x3a3c4e))
+                                        .border_color(ae::graph_border_strong())
                                         .overflow_hidden()
                                         .cursor_pointer()
                                         .bg(Rgba {
@@ -2829,10 +2836,10 @@ impl ModifierGraphView {
                         );
                         if open {
                             col = col
-                                .child(row(self, "R:", "value", v, 0xf87171))
-                                .child(row(self, "G:", "g", gv, 0x4ade80))
-                                .child(row(self, "B:", "b", bv, 0x60a5fa))
-                                .child(row(self, "A:", "a", av, 0xe5e7eb));
+                                .child(row(self, "R:", "value", v, ae::u32_warn()))
+                                .child(row(self, "G:", "g", gv, ae::u32_scalar()))
+                                .child(row(self, "B:", "b", bv, ae::u32_blue()))
+                                .child(row(self, "A:", "a", av, ae::u32_neutral()));
                         }
                     }
                 }
@@ -2850,7 +2857,7 @@ impl ModifierGraphView {
                     .py_1p5()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e))
+                    .border_color(ae::graph_border())
                     .child(
                         div()
                             .id(SharedString::from(format!("mg_math_combo_{combo_id}")))
@@ -2884,7 +2891,7 @@ impl ModifierGraphView {
                     .py_1p5()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e))
+                    .border_color(ae::graph_border())
                     .child(
                         h_flex()
                             .w_full()
@@ -2926,7 +2933,7 @@ impl ModifierGraphView {
                     .py_1p5()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e))
+                    .border_color(ae::graph_border())
                     .child(
                         div()
                             .id(SharedString::from(format!("mg_blend_combo_{combo_id}")))
@@ -2963,7 +2970,7 @@ impl ModifierGraphView {
                     .px_2()
                     .py_1p5()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e))
+                    .border_color(ae::graph_border())
                     .items_center()
                     .gap_1p5()
                     .child(
@@ -2972,14 +2979,14 @@ impl ModifierGraphView {
                             .h(px(14.))
                             .items_center()
                             .justify_center()
-                            .text_color(rgb(0xef4444))
+                            .text_color(ae::graph_red())
                             .child(IconName::Link),
                     )
                     .child(
                         div()
                             .text_xs()
                             .font_medium()
-                            .text_color(rgb(0xf87171))
+                            .text_color(ae::graph_red_soft())
                             .child(format!("{} · {}", dl, dp)),
                     )
             }
@@ -3023,9 +3030,9 @@ impl ModifierGraphView {
             .h(px(PLOT_H))
             .rounded_sm()
             .overflow_hidden()
-            .bg(rgb(0x15161d))
+            .bg(ae::graph_panel())
             .border_1()
-            .border_color(rgb(0x2e303e))
+            .border_color(ae::graph_border())
             .cursor_grab()
             .on_mouse_move(move |event, _w, cx| {
                 let y = event.position.y / px(1.0);
@@ -3100,9 +3107,9 @@ impl ModifierGraphView {
                     .w(px(8.))
                     .h(px(8.))
                     .rounded_full()
-                    .bg(rgb(0x38bdf8))
+                    .bg(ae::graph_blue())
                     .border_1()
-                    .border_color(rgb(0xffffff))
+                    .border_color(ae::on_accent())
                     .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, move |event, _w, cx| {
                         cx.stop_propagation();
@@ -3120,7 +3127,7 @@ impl ModifierGraphView {
             .px_2()
             .py_1p5()
             .border_t_1()
-            .border_color(rgb(0x2e303e))
+            .border_color(ae::graph_border())
             .child(plot)
     }
 
@@ -3136,51 +3143,79 @@ impl ModifierGraphView {
             range: None,
         };
         Some(match (kind, socket) {
-            (NodeKind::Math { default_b, .. }, "b") => plain("default_b", *default_b, 0xc084fc),
-            (NodeKind::Lerp { default_a, .. }, "a") => plain("default_a", *default_a, 0x38bdf8),
-            (NodeKind::Lerp { default_b, .. }, "b") => plain("default_b", *default_b, 0x4ade80),
-            (NodeKind::Clamp { min, .. }, "min") => plain("min", *min, 0x4ade80),
-            (NodeKind::Clamp { max, .. }, "max") => plain("max", *max, 0x60a5fa),
-            (NodeKind::Remap { in_min, .. }, "in_min") => plain("in_min", *in_min, 0x38bdf8),
-            (NodeKind::Remap { in_max, .. }, "in_max") => plain("in_max", *in_max, 0x4ade80),
-            (NodeKind::Remap { out_min, .. }, "out_min") => plain("out_min", *out_min, 0xfbbf24),
-            (NodeKind::Remap { out_max, .. }, "out_max") => plain("out_max", *out_max, 0xf87171),
-            (NodeKind::Smoothstep { edge0, .. }, "edge0") => plain("edge0", *edge0, 0x4ade80),
-            (NodeKind::Smoothstep { edge1, .. }, "edge1") => plain("edge1", *edge1, 0x60a5fa),
-            (NodeKind::Noise { frequency, .. }, "freq") => plain("frequency", *frequency, 0x4ade80),
-            (NodeKind::Noise { amplitude, .. }, "amp") => plain("amplitude", *amplitude, 0x38bdf8),
-            (NodeKind::Wave { frequency, .. }, "freq") => plain("frequency", *frequency, 0x4ade80),
-            (NodeKind::Wave { amplitude, .. }, "amp") => plain("amplitude", *amplitude, 0x38bdf8),
-            (NodeKind::Stepped { steps }, "steps") => plain("steps", *steps, 0x4ade80),
-            (NodeKind::Blend { default_b, .. }, "b") => plain("default_b", *default_b, 0xc084fc),
+            (NodeKind::Math { default_b, .. }, "b") => {
+                plain("default_b", *default_b, ae::u32_purple())
+            }
+            (NodeKind::Lerp { default_a, .. }, "a") => {
+                plain("default_a", *default_a, ae::u32_vec2())
+            }
+            (NodeKind::Lerp { default_b, .. }, "b") => {
+                plain("default_b", *default_b, ae::u32_scalar())
+            }
+            (NodeKind::Clamp { min, .. }, "min") => plain("min", *min, ae::u32_scalar()),
+            (NodeKind::Clamp { max, .. }, "max") => plain("max", *max, ae::u32_blue()),
+            (NodeKind::Remap { in_min, .. }, "in_min") => plain("in_min", *in_min, ae::u32_vec2()),
+            (NodeKind::Remap { in_max, .. }, "in_max") => {
+                plain("in_max", *in_max, ae::u32_scalar())
+            }
+            (NodeKind::Remap { out_min, .. }, "out_min") => {
+                plain("out_min", *out_min, ae::u32_color())
+            }
+            (NodeKind::Remap { out_max, .. }, "out_max") => {
+                plain("out_max", *out_max, ae::u32_warn())
+            }
+            (NodeKind::Smoothstep { edge0, .. }, "edge0") => {
+                plain("edge0", *edge0, ae::u32_scalar())
+            }
+            (NodeKind::Smoothstep { edge1, .. }, "edge1") => plain("edge1", *edge1, ae::u32_blue()),
+            (NodeKind::Noise { frequency, .. }, "freq") => {
+                plain("frequency", *frequency, ae::u32_scalar())
+            }
+            (NodeKind::Noise { amplitude, .. }, "amp") => {
+                plain("amplitude", *amplitude, ae::u32_vec2())
+            }
+            (NodeKind::Wave { frequency, .. }, "freq") => {
+                plain("frequency", *frequency, ae::u32_scalar())
+            }
+            (NodeKind::Wave { amplitude, .. }, "amp") => {
+                plain("amplitude", *amplitude, ae::u32_vec2())
+            }
+            (NodeKind::Stepped { steps }, "steps") => plain("steps", *steps, ae::u32_scalar()),
+            (NodeKind::Blend { default_b, .. }, "b") => {
+                plain("default_b", *default_b, ae::u32_purple())
+            }
             (NodeKind::StockOp { plugin, params }, sock) => {
                 let i = sock.strip_prefix('p')?.parse::<usize>().ok()?;
                 let p = plugin.descriptor().params.get(i)?;
                 SocketParam {
                     key: p.name,
                     value: params.get(i).copied().unwrap_or(p.default),
-                    tint: 0x60a5fa,
+                    tint: ae::u32_blue(),
                     range: Some(ParamRange::ofx(p)),
                 }
             }
-            (NodeKind::Transform { x, .. }, "x") => plain("x", *x, 0x38bdf8),
-            (NodeKind::Transform { y, .. }, "y") => plain("y", *y, 0x4ade80),
-            (NodeKind::Transform { scale, .. }, "scale") => plain("scale", *scale, 0xfbbf24),
+            (NodeKind::Transform { x, .. }, "x") => plain("x", *x, ae::u32_vec2()),
+            (NodeKind::Transform { y, .. }, "y") => plain("y", *y, ae::u32_scalar()),
+            (NodeKind::Transform { scale, .. }, "scale") => plain("scale", *scale, ae::u32_color()),
             (NodeKind::Transform { rotation, .. }, "rotation") => {
-                plain("rotation", *rotation, 0xf87171)
+                plain("rotation", *rotation, ae::u32_warn())
             }
-            (NodeKind::Tile { repeat_x, .. }, "repeat_x") => plain("repeat_x", *repeat_x, 0x38bdf8),
-            (NodeKind::Tile { repeat_y, .. }, "repeat_y") => plain("repeat_y", *repeat_y, 0x4ade80),
-            (NodeKind::Glow { radius, .. }, "radius") => plain("radius", *radius, 0xfbbf24),
+            (NodeKind::Tile { repeat_x, .. }, "repeat_x") => {
+                plain("repeat_x", *repeat_x, ae::u32_vec2())
+            }
+            (NodeKind::Tile { repeat_y, .. }, "repeat_y") => {
+                plain("repeat_y", *repeat_y, ae::u32_scalar())
+            }
+            (NodeKind::Glow { radius, .. }, "radius") => plain("radius", *radius, ae::u32_color()),
             (NodeKind::Glow { intensity, .. }, "intensity") => {
-                plain("intensity", *intensity, 0xf87171)
+                plain("intensity", *intensity, ae::u32_warn())
             }
             (NodeKind::Bloom { threshold, .. }, "threshold") => {
-                plain("threshold", *threshold, 0xe5e7eb)
+                plain("threshold", *threshold, ae::u32_neutral())
             }
-            (NodeKind::Bloom { radius, .. }, "radius") => plain("radius", *radius, 0xfbbf24),
+            (NodeKind::Bloom { radius, .. }, "radius") => plain("radius", *radius, ae::u32_color()),
             (NodeKind::Bloom { intensity, .. }, "intensity") => {
-                plain("intensity", *intensity, 0xf87171)
+                plain("intensity", *intensity, ae::u32_warn())
             }
             _ => return None,
         })
@@ -3217,7 +3252,7 @@ impl ModifierGraphView {
                     .py_1p5()
                     .gap_1()
                     .border_t_1()
-                    .border_color(rgb(0x2e303e))
+                    .border_color(ae::graph_border())
                     .on_action(move |_: &Escape, _window, cx| {
                         ent_esc.update(cx, |this, cx| this.cancel_param_edit(cx));
                     })
@@ -3242,7 +3277,7 @@ impl ModifierGraphView {
             .py_1p5()
             .gap_1()
             .border_t_1()
-            .border_color(rgb(0x2e303e))
+            .border_color(ae::graph_border())
             .child(
                 div()
                     .id(SharedString::from(format!("mg_wgsl_code_{node_id}")))
@@ -3251,13 +3286,13 @@ impl ModifierGraphView {
                     .px_2()
                     .py_1()
                     .rounded_sm()
-                    .bg(rgb(0x232430))
+                    .bg(ae::graph_control())
                     .border_1()
-                    .border_color(rgb(0x3a3c4e))
-                    .hover(|s| s.border_color(rgb(0x8b5cf6)))
+                    .border_color(ae::graph_border_strong())
+                    .hover(|s| s.border_color(ae::graph_purple()))
                     .cursor_pointer()
                     .text_xs()
-                    .text_color(rgb(0x93c5fd))
+                    .text_color(ae::graph_accent_text())
                     .child(display)
                     .on_mouse_down(MouseButton::Left, move |_ev, window, cx| {
                         cx.stop_propagation();
@@ -3268,7 +3303,7 @@ impl ModifierGraphView {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(0x6b7280))
+                    .text_color(ae::graph_dim())
                     .child("fn(color, uv, p) -> vec4 — WGSL runs on the GPU (CPU passes through)"),
             )
     }
@@ -3294,12 +3329,20 @@ impl ModifierGraphView {
             .px_1p5()
             .py_0p5()
             .rounded_sm()
-            .bg(if active { rgb(0x38bdf8) } else { rgb(0x232430) })
-            .hover(|s| s.bg(rgb(0x0ea5e9)).text_color(rgb(0xffffff)))
+            .bg(if active {
+                ae::graph_blue()
+            } else {
+                ae::graph_control()
+            })
+            .hover(|s| s.bg(ae::graph_blue_hover()).text_color(ae::on_accent()))
             .cursor_pointer()
             .text_xs()
             .font_bold()
-            .text_color(if active { rgb(0x0b1120) } else { rgb(0x9ca3af) })
+            .text_color(if active {
+                ae::graph_on_blue()
+            } else {
+                ae::graph_muted()
+            })
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                 cx.stop_propagation();
                 let nid = node_id.clone();
@@ -3344,12 +3387,20 @@ impl ModifierGraphView {
             .px_1p5()
             .py_0p5()
             .rounded_sm()
-            .bg(if active { rgb(0x15803d) } else { rgb(0x232430) })
-            .hover(|s| s.bg(rgb(0x16a34a)).text_color(rgb(0xffffff)))
+            .bg(if active {
+                ae::graph_green_active()
+            } else {
+                ae::graph_control()
+            })
+            .hover(|s| s.bg(ae::graph_green_hover()).text_color(ae::on_accent()))
             .cursor_pointer()
             .text_xs()
             .font_semibold()
-            .text_color(if active { rgb(0xffffff) } else { rgb(0x9ca3af) })
+            .text_color(if active {
+                ae::on_accent()
+            } else {
+                ae::graph_muted()
+            })
             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                 cx.stop_propagation();
                 let nid = node_id.clone();
@@ -3433,9 +3484,9 @@ impl ModifierGraphView {
             .px_2()
             .py_0p5()
             .rounded_sm()
-            .bg(rgb(0x232430))
+            .bg(ae::graph_control())
             .border_1()
-            .border_color(rgb(0x3a3c4e))
+            .border_color(ae::graph_border_strong())
             .hover(|s| {
                 s.bg(cx.theme().accent)
                     .text_color(cx.theme().accent_foreground)
@@ -3452,7 +3503,7 @@ impl ModifierGraphView {
                     .top(px(0.))
                     .bottom(px(0.))
                     .w(relative(r.fill(value)))
-                    .bg(rgb(0x1e3a8a)),
+                    .bg(ae::banner_blue().0),
             );
         }
         let label = range.map_or_else(|| format!("{value:.2}"), |r| r.text(value));

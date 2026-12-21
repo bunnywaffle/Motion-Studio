@@ -255,7 +255,7 @@ fn ofx_bundle_row(
                                 .px_1()
                                 .rounded_sm()
                                 .bg(ae::dove())
-                                .text_color(ae::void())
+                                .text_color(ae::on_neutral())
                                 .text_xs()
                                 .child("Unsupported"),
                         ),

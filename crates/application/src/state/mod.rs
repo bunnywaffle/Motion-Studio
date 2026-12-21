@@ -188,6 +188,24 @@ pub enum PathDrawMode {
     Stroke,
 }
 
+impl PathDrawMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Fill => "fill",
+            Self::Stroke => "stroke",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "fill" => Self::Fill,
+            "stroke" => Self::Stroke,
+            _ => Self::Both,
+        }
+    }
+}
+
 /// Viewport preview resolution. Full rasterizes at the capped box size (100% native quality);
 /// Half renders at 1/2 resolution; Quarter at 1/4 resolution; Auto adapts during playback
 /// on heavy compositions while maintaining full quality when paused.
@@ -201,6 +219,24 @@ pub enum PreviewQuality {
 }
 
 impl PreviewQuality {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Half => "half",
+            Self::Quarter => "quarter",
+            Self::Auto => "auto",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "full" => Self::Full,
+            "half" => Self::Half,
+            "quarter" => Self::Quarter,
+            _ => Self::Auto,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Full => "Full",
@@ -455,11 +491,28 @@ fn load_plugin_state() -> (
     (effects, registry.ofx_bundles)
 }
 
-/// Shape of `<config>/MotionStudio/settings.json` (missing fields default).
-#[derive(serde::Serialize, serde::Deserialize, Default)]
-struct AppSettingsFile {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    theme: Option<String>,
+/// Accent palette names offered in Settings; index picks the accent pair
+/// used by `panels::ae::accent` (index 0 is the classic Pro Blue).
+pub const ACCENT_NAMES: &[&str] = &["blue", "violet", "emerald", "orange", "red", "cyan", "pink"];
+
+static ACCENT_INDEX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Index of the active accent in `ACCENT_NAMES`.
+pub fn accent_index() -> usize {
+    ACCENT_INDEX.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Select the active accent (clamped to `ACCENT_NAMES`).
+pub fn set_accent_index(index: usize) {
+    ACCENT_INDEX.store(
+        index.min(ACCENT_NAMES.len() - 1),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+fn accent_index_from_name(name: Option<&str>) -> usize {
+    name.and_then(|n| ACCENT_NAMES.iter().position(|a| a.eq_ignore_ascii_case(n)))
+        .unwrap_or(0)
 }
 
 /// Parse the theme mode from the settings shape (`light`/`dark`).
@@ -471,28 +524,79 @@ fn theme_mode_from_string(s: Option<&str>) -> Option<ThemeMode> {
     }
 }
 
-/// Read the persisted app theme from `path` (missing/corrupt → Dark default).
-pub(crate) fn load_stored_theme_from(path: &StdPath) -> ThemeMode {
+/// Complete user settings persisted in `<config>/MotionStudio/settings.json`.
+/// Every field defaults so partial files from older versions still load.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    pub theme: String,
+    pub accent: String,
+    pub preview_quality: String,
+    pub snapping: bool,
+    pub timeline_full_width: bool,
+    pub overlays_enabled: bool,
+    pub graph_show_grid: bool,
+    pub tool_font_size: f32,
+    pub tool_rotate_step: f32,
+    pub tool_path_width: f32,
+    pub tool_path_mode: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: "dark".to_string(),
+            accent: "blue".to_string(),
+            preview_quality: "auto".to_string(),
+            snapping: true,
+            timeline_full_width: false,
+            overlays_enabled: true,
+            graph_show_grid: true,
+            tool_font_size: 48.0,
+            tool_rotate_step: 15.0,
+            tool_path_width: 2.0,
+            tool_path_mode: "both".to_string(),
+        }
+    }
+}
+
+impl AppSettings {
+    pub fn theme_mode(&self) -> ThemeMode {
+        theme_mode_from_string(Some(&self.theme)).unwrap_or(ThemeMode::Dark)
+    }
+
+    pub fn accent_idx(&self) -> usize {
+        accent_index_from_name(Some(&self.accent))
+    }
+
+    pub fn quality(&self) -> PreviewQuality {
+        PreviewQuality::from_name(&self.preview_quality)
+    }
+
+    pub fn path_mode(&self) -> PathDrawMode {
+        PathDrawMode::from_name(&self.tool_path_mode)
+    }
+}
+
+/// Read settings from an explicit path (missing/corrupt -> defaults).
+pub(crate) fn load_settings_from(path: &StdPath) -> AppSettings {
     std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| serde_json::from_str::<AppSettingsFile>(&text).ok())
-        .and_then(|s| theme_mode_from_string(s.theme.as_deref()))
-        .unwrap_or(ThemeMode::Dark)
+        .and_then(|text| serde_json::from_str::<AppSettings>(&text).ok())
+        .unwrap_or_default()
 }
 
-/// Read the persisted app theme, defaulting Dark.
-pub fn load_stored_theme() -> ThemeMode {
+/// Read settings from the real config path (defaults when unavailable).
+pub fn load_settings() -> AppSettings {
     app_config_dir()
-        .map(|d| load_stored_theme_from(&d.join("settings.json")))
-        .unwrap_or(ThemeMode::Dark)
+        .map(|d| load_settings_from(&d.join("settings.json")))
+        .unwrap_or_default()
 }
 
-/// Persist the app theme to `path` (creates parent dirs).
-pub(crate) fn store_theme_to(path: &StdPath, mode: ThemeMode) -> Result<(), String> {
-    let file = AppSettingsFile {
-        theme: Some(mode.name().to_string()),
-    };
-    let text = serde_json::to_string_pretty(&file).map_err(|e| format!("serialize failed: {e}"))?;
+/// Persist settings to an explicit path (creates parent dirs).
+pub(crate) fn store_settings_to(path: &StdPath, settings: &AppSettings) -> Result<(), String> {
+    let text =
+        serde_json::to_string_pretty(settings).map_err(|e| format!("serialize failed: {e}"))?;
     write_file_atomic(path, &text)
 }
 
@@ -513,8 +617,33 @@ pub(crate) fn write_file_atomic(path: &StdPath, text: &str) -> Result<(), String
     Ok(())
 }
 
-/// Persist the app theme to the real settings path (silently best-effort:
-/// a failed config write must not block theme switching).
+/// Persist settings to the real config path (best-effort: a failed config
+/// write must not block live theme/settings changes).
+pub fn store_settings(settings: &AppSettings) {
+    if let Some(dir) = app_config_dir() {
+        let _ = store_settings_to(&dir.join("settings.json"), settings);
+    }
+}
+
+/// Read the persisted app theme from `path` (missing/corrupt -> Dark default).
+#[allow(dead_code)] // exercised by tests and config tooling
+pub(crate) fn load_stored_theme_from(path: &StdPath) -> ThemeMode {
+    load_settings_from(path).theme_mode()
+}
+
+/// Read the persisted app theme, defaulting Dark.
+pub fn load_stored_theme() -> ThemeMode {
+    load_settings().theme_mode()
+}
+
+/// Persist the app theme to `path`, preserving the other saved settings.
+pub(crate) fn store_theme_to(path: &StdPath, mode: ThemeMode) -> Result<(), String> {
+    let mut settings = load_settings_from(path);
+    settings.theme = mode.name().to_string();
+    store_settings_to(path, &settings)
+}
+
+/// Persist the app theme to the real settings path (best-effort).
 pub fn store_theme(mode: ThemeMode) {
     if let Some(dir) = app_config_dir() {
         let _ = store_theme_to(&dir.join("settings.json"), mode);
@@ -1501,6 +1630,58 @@ fn evaluate_math_expression(input: &str) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_round_trip_preserves_all_fields_and_defaults_partials() {
+        let dir = std::env::temp_dir().join(format!("motion_settings_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let s = AppSettings {
+            theme: "light".to_string(),
+            accent: "emerald".to_string(),
+            preview_quality: "half".to_string(),
+            snapping: false,
+            timeline_full_width: true,
+            overlays_enabled: false,
+            graph_show_grid: false,
+            tool_font_size: 72.0,
+            tool_rotate_step: 45.0,
+            tool_path_width: 4.0,
+            tool_path_mode: "stroke".to_string(),
+        };
+        store_settings_to(&path, &s).expect("store settings");
+        let back = load_settings_from(&path);
+        assert_eq!(back.theme_mode(), ThemeMode::Light);
+        assert_eq!(back.accent_idx(), 2);
+        assert_eq!(back.quality(), PreviewQuality::Half);
+        assert!(!back.snapping);
+        assert!(back.timeline_full_width);
+        assert!(!back.overlays_enabled);
+        assert!(!back.graph_show_grid);
+        assert_eq!(back.tool_font_size, 72.0);
+        assert_eq!(back.tool_rotate_step, 45.0);
+        assert_eq!(back.tool_path_width, 4.0);
+        assert_eq!(back.path_mode(), PathDrawMode::Stroke);
+
+        // store_theme_to updates only theme and preserves the rest.
+        store_theme_to(&path, ThemeMode::Dark).expect("store theme");
+        let after = load_settings_from(&path);
+        assert_eq!(after.theme_mode(), ThemeMode::Dark);
+        assert_eq!(after.accent, "emerald");
+        assert_eq!(after.tool_path_mode, "stroke");
+
+        // Partial/corrupt files fall back to defaults per field.
+        std::fs::write(&path, r#"{"theme":"light","accent":"violet"}"#).unwrap();
+        let partial = load_settings_from(&path);
+        assert_eq!(partial.theme_mode(), ThemeMode::Light);
+        assert_eq!(partial.accent_idx(), 1);
+        assert_eq!(partial.quality(), PreviewQuality::Auto);
+        assert!(partial.snapping);
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(load_settings_from(&path).theme_mode(), ThemeMode::Dark);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn atomic_write_replaces_existing_file_and_leaves_no_temp() {

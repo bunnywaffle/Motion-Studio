@@ -1397,7 +1397,7 @@ impl ProjectPanel {
         div()
             .absolute()
             .inset_0()
-            .bg(rgba(0x000000a6))
+            .bg(ae::scrim())
             .flex()
             .items_center()
             .justify_center()
@@ -1557,7 +1557,7 @@ impl ProjectPanel {
                             .py_1p5()
                             .rounded_md()
                             .bg(ae::haze())
-                            .text_color(ae::void())
+                            .text_color(ae::on_neutral())
                             .text_xs()
                             .font_semibold()
                             .hover(|s| s.opacity(0.9))
@@ -2099,7 +2099,7 @@ impl Render for ProjectPanel {
                     .rounded_full()
                     .text_xs()
                     .bg(if active { ae::accent() } else { ae::control() })
-                    .text_color(ae::white())
+                    .text_color(if active { ae::on_accent() } else { ae::white() })
                     .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                         p.update(cx, |this, cx| {
                             this.filter = value;
@@ -2215,9 +2215,9 @@ impl Render for ProjectPanel {
                                                 .rounded_sm()
                                                 .text_xs()
                                                 .font_semibold()
-                                                .bg(rgba(0xffffff22))
+                                                .bg(ae::glass_soft())
                                                 .border_1()
-                                                .border_color(rgba(0xffffff55))
+                                                .border_color(ae::glass_border())
                                                 .text_color(ae::white())
                                                 .child(item.badge.clone()),
                                         ),
@@ -2334,7 +2334,7 @@ impl Render for ProjectPanel {
                             .bg(if !is_grid {
                                 ae::line2()
                             } else {
-                                rgba(0x00000000)
+                                ae::transparent()
                             })
                             .text_color(if !is_grid { ae::white() } else { ae::steel() })
                             .hover(|s| s.text_color(ae::white()))
@@ -2357,7 +2357,7 @@ impl Render for ProjectPanel {
                             .bg(if is_grid {
                                 ae::line2()
                             } else {
-                                rgba(0x00000000)
+                                ae::transparent()
                             })
                             .text_color(if is_grid { ae::white() } else { ae::steel() })
                             .hover(|s| s.text_color(ae::white()))
@@ -2553,7 +2553,7 @@ impl Render for ProjectPanel {
                 .bg(if is_selected {
                     ae::pewter()
                 } else {
-                    rgba(0x00000000)
+                    ae::transparent()
                 })
                 .hover(|s| if is_selected { s } else { s.bg(ae::c1a1a1e()) })
                 .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
@@ -2843,7 +2843,7 @@ impl Render for ProjectPanel {
                             .p_1()
                             .rounded_sm()
                             .text_color(ae::steel())
-                            .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                            .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                             .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
                                 let sel = current_sel.clone();
                                 p_bottom_del.update(cx, |s, cx| {
@@ -3326,7 +3326,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.delete_asset(&aid2);
@@ -3410,7 +3410,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.remove_layer_by_id(&sid);
@@ -3491,7 +3491,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.remove_layer_by_id(&gid);
@@ -3577,7 +3577,7 @@ impl Render for ProjectPanel {
                                 .py_1()
                                 .rounded_sm()
                                 .text_xs()
-                                .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                                .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                     s_del.update(cx, |s, cx| {
                                         let _ = s.delete_composition(&cid);

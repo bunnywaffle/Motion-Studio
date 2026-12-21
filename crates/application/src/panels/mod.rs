@@ -37,219 +37,460 @@ fn icon_box_size(icon: IconName, sz: f32) -> Div {
         .child(icon)
 }
 
-/// After Effects workspace palette (dark flat chrome sampled from the AE
-/// reference mockup). Used for panel chrome so every surface matches even
-/// though the base kit theme stays untouched.
+/// Theme-aware workspace palette (dark/light + accent). Every panel reads
+/// these tokens so a theme switch restyles the whole app, not just gpui-kit
+/// components. `apply_stitch_theme` flips the active mode.
 pub mod ae {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// Deepest app background (timeline lanes, canvas letterbox void - pure dark).
-    pub fn bg() -> Rgba {
-        rgb(0x0b0b0d)
+    static LIGHT: AtomicBool = AtomicBool::new(false);
+
+    pub fn set_light(is_light: bool) {
+        LIGHT.store(is_light, Ordering::Relaxed);
     }
-    /// Raised panel surfaces (cards, headers, side rails - neutral charcoal).
+
+    pub fn is_light() -> bool {
+        LIGHT.load(Ordering::Relaxed)
+    }
+
+    fn pick(dark: u32, light: u32) -> Rgba {
+        rgb(if is_light() { light } else { dark })
+    }
+
+    fn pick_u32(dark: u32, light: u32) -> u32 {
+        if is_light() {
+            light
+        } else {
+            dark
+        }
+    }
+
+    /// Accent (dark, light) pair for a palette index in `state::ACCENT_NAMES`.
+    fn accent_pair_for(index: usize) -> (u32, u32) {
+        match index {
+            1 => (0x8b5cf6, 0x6d28d9),
+            2 => (0x10b981, 0x047857),
+            3 => (0xf97316, 0xc2410c),
+            4 => (0xef4444, 0xdc2626),
+            5 => (0x06b6d4, 0x0e7490),
+            6 => (0xec4899, 0xbe185d),
+            _ => (0x3b82f6, 0x2563eb),
+        }
+    }
+
+    /// Accent (dark, light) pair for the accent chosen in Settings.
+    fn accent_pair() -> (u32, u32) {
+        accent_pair_for(crate::state::accent_index())
+    }
+
+    /// Swatch colour shown in Settings for palette entry `index`.
+    pub fn accent_swatch(index: usize) -> Rgba {
+        let (dark, light) = accent_pair_for(index);
+        pick(dark, light)
+    }
+
+    pub fn accent_soft() -> Rgba {
+        accent().opacity(0.14)
+    }
+
+    pub fn accent_playhead() -> Rgba {
+        accent().opacity(0.73)
+    }
+
+    pub fn accent_border() -> Rgba {
+        accent().opacity(0.33)
+    }
+
+    pub fn green_soft() -> Rgba {
+        green().opacity(0.10)
+    }
+
+    pub fn green_border() -> Rgba {
+        green().opacity(0.27)
+    }
+
+    pub fn tint() -> Rgba {
+        pick(0x9a9aa2, 0x52525b).opacity(0.10)
+    }
+
+    pub fn tint_hover() -> Rgba {
+        pick(0x9a9aa2, 0x52525b).opacity(0.20)
+    }
+
+    pub fn transparent() -> Rgba {
+        rgba(0x00000000)
+    }
+
+    pub fn scrim() -> Rgba {
+        rgba(0x000000a6)
+    }
+
+    pub fn trim_handle() -> Rgba {
+        rgba(0x00000044)
+    }
+
+    pub fn trim_handle_hover() -> Rgba {
+        rgba(0xffffff66)
+    }
+
+    pub fn glass_soft() -> Rgba {
+        pick(0xffffff, 0x000000).opacity(0.13)
+    }
+
+    pub fn glass_border() -> Rgba {
+        pick(0xffffff, 0x000000).opacity(0.33)
+    }
+
+    /// Always-white foreground for accent/saturated fills, canvas overlays and badges.
+    pub fn on_accent() -> Rgba {
+        rgb(0xffffff)
+    }
+
+    /// Foreground for neutral gray fills (dark ink in dark mode, white in light).
+    pub fn on_neutral() -> Rgba {
+        pick(0x18181b, 0xffffff)
+    }
+
+    /// Deepest app background (timeline lanes, canvas letterbox void).
+    pub fn bg() -> Rgba {
+        pick(0x0b0b0d, 0xe8eaee)
+    }
+    /// Raised panel surfaces (cards, headers, side rails).
     pub fn panel() -> Rgba {
-        rgb(0x141417)
+        pick(0x141417, 0xf5f6f8)
     }
     /// Controls / pills / wells.
     pub fn control() -> Rgba {
-        rgb(0x1c1c20)
+        pick(0x1c1c20, 0xffffff)
     }
     /// Hover / active highlight.
     pub fn hover() -> Rgba {
-        rgb(0x27272c)
+        pick(0x27272c, 0xe4e7ec)
     }
     /// Hairline borders.
     pub fn border() -> Rgba {
-        rgb(0x26262b)
+        pick(0x26262b, 0xd4d8df)
     }
     /// Primary text.
     pub fn text() -> Rgba {
-        rgb(0xe4e4e7)
+        pick(0xe4e4e7, 0x18181b)
     }
     /// Secondary / header text (muted).
     pub fn dim() -> Rgba {
-        rgb(0x8e8e98)
+        pick(0x8e8e98, 0x52525b)
     }
     /// Dimmed tertiary text.
     pub fn dimmed() -> Rgba {
-        rgb(0x52525b)
+        pick(0x52525b, 0x8b8f98)
     }
     /// Pro Blue selection & primary action accent.
     pub fn accent() -> Rgba {
-        rgb(0x3b82f6)
+        let (dark, light) = accent_pair();
+        pick(dark, light)
     }
-    /// Selected timeline row & span subtle slate-blue tint.
+    /// Selected timeline row & span subtle accent tint.
     pub fn span() -> Rgba {
-        rgb(0x1c2432)
+        if is_light() {
+            accent().opacity(0.12)
+        } else {
+            accent().opacity(0.18)
+        }
     }
     /// Autosaved / success emerald.
     pub fn green() -> Rgba {
-        rgb(0x10b981)
+        pick(0x10b981, 0x059669)
     }
-    /// Timecode readout Pro Blue.
+    /// Timecode readout accent.
     pub fn timecode() -> Rgba {
-        rgb(0x60a5fa)
+        pick(0x60a5fa, 0x2563eb)
     }
     /// Keyframe diamond amber.
     pub fn amber() -> Rgba {
-        rgb(0xf59e0b)
+        pick(0xf59e0b, 0xb45309)
     }
-    /// Pure white (text/icons on accent fills).
+    /// Strong foreground (white in dark, near-black in light).
     pub fn white() -> Rgba {
-        rgb(0xffffff)
+        pick(0xffffff, 0x18181b)
     }
-    /// Error / destructive red (the one saturated red in the chrome).
+    /// Error / destructive red.
     pub fn danger() -> Rgba {
-        rgb(0xef4444)
+        pick(0xef4444, 0xdc2626)
     }
     /// Deepest background (below `bg`).
     pub fn void() -> Rgba {
-        rgb(0x09090b)
+        pick(0x09090b, 0xdfe2e7)
     }
-    /// Mid gray for secondary text/icons (zinc-500).
     pub fn steel() -> Rgba {
-        rgb(0x71717a)
+        pick(0x71717a, 0x6b7280)
     }
-    /// Soft light gray (zinc-300).
     pub fn mist() -> Rgba {
-        rgb(0xd4d4d8)
+        pick(0xd4d4d8, 0x3f3f46)
     }
-    /// Near-white surface/text (zinc-50).
     pub fn paper() -> Rgba {
-        rgb(0xfafafa)
+        pick(0xfafafa, 0x18181b)
     }
-    /// Muted gray, a step lighter than `dim`.
     pub fn smoke() -> Rgba {
-        rgb(0x8f8f99)
+        pick(0x8f8f99, 0x6b7280)
     }
-    /// Lighter muted gray.
     pub fn haze() -> Rgba {
-        rgb(0x9a9aa2)
+        pick(0x9a9aa2, 0x71717a)
     }
-    /// Pale gray.
     pub fn fog() -> Rgba {
-        rgb(0xb5b5bd)
+        pick(0xb5b5bd, 0x52525b)
     }
-    /// Paler gray.
     pub fn pearl() -> Rgba {
-        rgb(0xc9c9cf)
+        pick(0xc9c9cf, 0x3f3f46)
     }
-    /// Border variant (kept distinct from `border` to avoid visual shifts).
     pub fn line2() -> Rgba {
-        rgb(0x26262c)
+        pick(0x26262c, 0xd4d8df)
     }
-    /// Pale silver-gray.
     pub fn silver() -> Rgba {
-        rgb(0xb2b2ba)
+        pick(0xb2b2ba, 0x52525b)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn onyx() -> Rgba {
-        rgb(0x111114)
+        pick(0x111114, 0xf0f1f4)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn graphite() -> Rgba {
-        rgb(0x131316)
+        pick(0x131316, 0xeef0f3)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn gunmetal() -> Rgba {
-        rgb(0x232326)
+        pick(0x232326, 0xe2e5ea)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn iron() -> Rgba {
-        rgb(0x1b1b1f)
+        pick(0x1b1b1f, 0xf0f2f5)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn ash() -> Rgba {
-        rgb(0xa3a3ab)
+        pick(0xa3a3ab, 0x71717a)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn crypt() -> Rgba {
-        rgb(0x0f0f12)
+        pick(0x0f0f12, 0xe4e6eb)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn pewter() -> Rgba {
-        rgb(0x1f1f24)
+        pick(0x1f1f24, 0xf0f2f5)
     }
-    /// Repeated gray (exact hex kept; see theme sweep).
     pub fn dove() -> Rgba {
-        rgb(0x6e6e76)
+        pick(0x6e6e76, 0x6b7280)
     }
-    /// One-off tone (exact hex kept).
     pub fn c18181b() -> Rgba {
-        rgb(0x18181b)
+        pick(0x18181b, 0xf0f1f4)
     }
-    /// One-off tone (exact hex kept).
     pub fn c2b2b30() -> Rgba {
-        rgb(0x2b2b30)
+        pick(0x2b2b30, 0xdcdfe5)
     }
-    /// One-off tone (exact hex kept).
     pub fn c27272b() -> Rgba {
-        rgb(0x27272b)
+        pick(0x27272b, 0xe4e7ec)
     }
-    /// One-off tone (exact hex kept).
     pub fn c141416() -> Rgba {
-        rgb(0x141416)
+        pick(0x141416, 0xf5f6f8)
     }
-    /// One-off tone (exact hex kept).
     pub fn c121214() -> Rgba {
-        rgb(0x121214)
+        pick(0x121214, 0xf5f6f8)
     }
-    /// One-off tone (exact hex kept).
     pub fn c1a1a1e() -> Rgba {
-        rgb(0x1a1a1e)
+        pick(0x1a1a1e, 0xf0f1f4)
     }
-    /// One-off tone (exact hex kept).
     pub fn c63636b() -> Rgba {
-        rgb(0x63636b)
+        pick(0x63636b, 0x71717a)
     }
-    /// One-off tone (exact hex kept).
     pub fn c0e0e11() -> Rgba {
-        rgb(0x0e0e11)
+        pick(0x0e0e11, 0xe8eaee)
     }
-    /// One-off tone (exact hex kept).
     pub fn c000000() -> Rgba {
-        rgb(0x000000)
+        pick(0x000000, 0x000000)
     }
-    /// One-off tone (exact hex kept).
     pub fn c141414() -> Rgba {
-        rgb(0x141414)
+        pick(0x141414, 0xf5f6f8)
     }
-    /// One-off tone (exact hex kept).
     pub fn c2e2e2e() -> Rgba {
-        rgb(0x2e2e2e)
+        pick(0x2e2e2e, 0xd4d8df)
     }
-    /// One-off tone (exact hex kept).
     pub fn c262626() -> Rgba {
-        rgb(0x262626)
+        pick(0x262626, 0xd4d8df)
     }
-    /// One-off tone (exact hex kept).
     pub fn c101013() -> Rgba {
-        rgb(0x101013)
+        pick(0x101013, 0xe8eaee)
     }
-    /// One-off tone (exact hex kept).
     pub fn c323238() -> Rgba {
-        rgb(0x323238)
+        pick(0x323238, 0xd0d4dc)
     }
-    /// One-off tone (exact hex kept).
     pub fn c2563eb() -> Rgba {
-        rgb(0x2563eb)
+        pick(0x2563eb, 0x1d4ed8)
     }
-    /// One-off tone (exact hex kept).
     pub fn c16161a() -> Rgba {
-        rgb(0x16161a)
+        pick(0x16161a, 0xffffff)
     }
-    /// One-off tone (exact hex kept).
     pub fn c383840() -> Rgba {
-        rgb(0x383840)
+        pick(0x383840, 0xb8bcc6)
     }
-    /// One-off tone (exact hex kept).
     pub fn cc4c4cc() -> Rgba {
-        rgb(0xc4c4cc)
+        pick(0xc4c4cc, 0x3f3f46)
     }
-    /// One-off tone (exact hex kept).
     pub fn c36363c() -> Rgba {
-        rgb(0x36363c)
+        pick(0x36363c, 0xcfd3db)
+    }
+
+    // --- Modifier graph tokens ---
+    pub fn graph_bg() -> Rgba {
+        pick(0x101116, 0xeef0f3)
+    }
+    pub fn graph_panel() -> Rgba {
+        pick(0x15161d, 0xf7f8fa)
+    }
+    pub fn graph_header() -> Rgba {
+        pick(0x1a1b23, 0xf0f1f4)
+    }
+    pub fn graph_control() -> Rgba {
+        pick(0x232430, 0xe4e7ec)
+    }
+    pub fn graph_border() -> Rgba {
+        pick(0x2e303e, 0xd4d8df)
+    }
+    pub fn graph_border_strong() -> Rgba {
+        pick(0x3a3c4e, 0xb8bcc6)
+    }
+    pub fn graph_selected_bg() -> Rgba {
+        pick(0x1e2230, 0xdfe8fb)
+    }
+    pub fn graph_accent_text() -> Rgba {
+        pick(0x93c5fd, 0x1d4ed8)
+    }
+    pub fn graph_muted() -> Rgba {
+        pick(0x9ca3af, 0x52525b)
+    }
+    pub fn graph_dim() -> Rgba {
+        pick(0x6b7280, 0x8b8f98)
+    }
+    pub fn graph_blue() -> Rgba {
+        pick(0x38bdf8, 0x0284c7)
+    }
+    pub fn graph_blue_hover() -> Rgba {
+        pick(0x0ea5e9, 0x0369a1)
+    }
+    pub fn graph_on_blue() -> Rgba {
+        pick(0x0b1120, 0xffffff)
+    }
+    pub fn graph_green_active() -> Rgba {
+        pick(0x15803d, 0x16a34a)
+    }
+    pub fn graph_green_hover() -> Rgba {
+        pick(0x16a34a, 0x15803d)
+    }
+    pub fn graph_gold() -> Rgba {
+        pick(0xfbbf24, 0xb45309)
+    }
+    pub fn graph_purple() -> Rgba {
+        pick(0x8b5cf6, 0x7c3aed)
+    }
+    pub fn graph_danger_bg() -> Rgba {
+        pick(0x2d1515, 0xfee2e2)
+    }
+    pub fn graph_danger_hover_bg() -> Rgba {
+        pick(0x451a1a, 0xfecaca)
+    }
+    pub fn graph_danger_hover() -> Rgba {
+        pick(0x7f1d1d, 0xfecaca)
+    }
+    pub fn graph_danger_hover_fg() -> Rgba {
+        pick(0xfecaca, 0xb91c1c)
+    }
+    pub fn graph_danger_text() -> Rgba {
+        pick(0xfca5a5, 0xb91c1c)
+    }
+    pub fn graph_warn_bg() -> Rgba {
+        pick(0x28231a, 0xfef3c7)
+    }
+    pub fn graph_warn_text() -> Rgba {
+        pick(0xfcd34d, 0x92400e)
+    }
+    pub fn graph_ok_bg() -> Rgba {
+        pick(0x162c1e, 0xd1fae5)
+    }
+    pub fn graph_ok_text() -> Rgba {
+        pick(0x6ee7b7, 0x047857)
+    }
+    pub fn graph_ok_value() -> Rgba {
+        pick(0x34d399, 0x059669)
+    }
+    pub fn graph_red() -> Rgba {
+        pick(0xef4444, 0xdc2626)
+    }
+    pub fn graph_red_soft() -> Rgba {
+        pick(0xf87171, 0xdc2626)
+    }
+
+    // Node banner (bg, fg) pairs for each node family.
+    pub fn banner_blue() -> (Rgba, Rgba) {
+        (pick(0x1e3a8a, 0xdbeafe), pick(0x93c5fd, 0x1d4ed8))
+    }
+    pub fn banner_teal() -> (Rgba, Rgba) {
+        (pick(0x0f766e, 0xccfbf1), pick(0x5eead4, 0x0f766e))
+    }
+    pub fn banner_purple() -> (Rgba, Rgba) {
+        (pick(0x581c87, 0xf3e8ff), pick(0xd8b4fe, 0x7e22ce))
+    }
+    pub fn banner_green() -> (Rgba, Rgba) {
+        (pick(0x14532d, 0xdcfce7), pick(0x86efac, 0x15803d))
+    }
+    pub fn banner_indigo() -> (Rgba, Rgba) {
+        (pick(0x312e81, 0xe0e7ff), pick(0xc7d2fe, 0x4338ca))
+    }
+    pub fn banner_magenta() -> (Rgba, Rgba) {
+        (pick(0x701a75, 0xfae8ff), pick(0xf0abfc, 0xa21caf))
+    }
+    pub fn banner_indigo_slate() -> (Rgba, Rgba) {
+        (pick(0x312e81, 0xe0e7ff), pick(0xa5b4fc, 0x3730a3))
+    }
+    pub fn banner_spatial() -> (Rgba, Rgba) {
+        (pick(0x134e4a, 0xccfbf1), pick(0x5eead4, 0x0f766e))
+    }
+    pub fn banner_amber() -> (Rgba, Rgba) {
+        (pick(0x713f12, 0xfef9c3), pick(0xfde047, 0xa16207))
+    }
+    pub fn banner_driver() -> (Rgba, Rgba) {
+        (pick(0x7f1d1d, 0xfee2e2), pick(0xfca5a5, 0xb91c1c))
+    }
+    pub fn banner_output() -> (Rgba, Rgba) {
+        (pick(0x78350f, 0xfef3c7), pick(0xfde68a, 0x92400e))
+    }
+
+    // Socket value-type colours (used by graph wires, sockets and readouts).
+    pub fn type_scalar() -> Rgba {
+        pick(0x4ade80, 0x16a34a)
+    }
+    pub fn type_vec2() -> Rgba {
+        pick(0x38bdf8, 0x0284c7)
+    }
+    pub fn type_vec3() -> Rgba {
+        pick(0xa78bfa, 0x7c3aed)
+    }
+    pub fn type_color() -> Rgba {
+        pick(0xfbbf24, 0xb45309)
+    }
+    pub fn type_dynamic() -> Rgba {
+        pick(0x9ca3af, 0x6b7280)
+    }
+
+    pub fn u32_scalar() -> u32 {
+        pick_u32(0x4ade80, 0x16a34a)
+    }
+    pub fn u32_vec2() -> u32 {
+        pick_u32(0x38bdf8, 0x0284c7)
+    }
+    pub fn u32_color() -> u32 {
+        pick_u32(0xfbbf24, 0xb45309)
+    }
+    pub fn u32_warn() -> u32 {
+        pick_u32(0xf87171, 0xdc2626)
+    }
+    pub fn u32_blue() -> u32 {
+        pick_u32(0x60a5fa, 0x2563eb)
+    }
+    pub fn u32_neutral() -> u32 {
+        pick_u32(0xe5e7eb, 0x3f3f46)
+    }
+    pub fn u32_purple() -> u32 {
+        pick_u32(0xc084fc, 0x7c3aed)
     }
 }
 

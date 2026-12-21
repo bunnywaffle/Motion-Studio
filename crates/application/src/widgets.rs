@@ -509,7 +509,7 @@ pub(crate) fn gradient_editor(
                 .w(px(if i == sel { 16.0 } else { 14.0 }))
                 .h(px(if i == sel { 16.0 } else { 14.0 }))
                 .rounded_sm()
-                .bg(rgb(0x000000))
+                .bg(panels::ae::bg())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -522,7 +522,7 @@ pub(crate) fn gradient_editor(
                         .rounded_sm()
                         .bg(to_rgba(stop.color))
                         .border_1()
-                        .border_color(rgb(0xffffff)),
+                        .border_color(panels::ae::white()),
                 )
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                     s_down.update(cx, |s, cx| {

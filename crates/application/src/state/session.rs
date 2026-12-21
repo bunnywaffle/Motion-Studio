@@ -83,6 +83,17 @@ impl EditorState {
         }
     }
 
+    /// Apply persisted app settings (editing/viewport/tool defaults) to the state.
+    pub fn apply_settings(&mut self, settings: &AppSettings) {
+        self.snapping = settings.snapping;
+        self.timeline_full_width = settings.timeline_full_width;
+        self.preview_quality = settings.quality();
+        self.tool_font_size = settings.tool_font_size.max(1.0);
+        self.tool_rotate_step = settings.tool_rotate_step.max(0.1);
+        self.tool_path_width = settings.tool_path_width.max(0.1);
+        self.tool_path_mode = settings.path_mode();
+    }
+
     /// Seed the active composition with the three animated demo layers used in tests
     /// (Background Solid, Animated Box, Accent Badge). Clears any existing layers first.
     /// Selects "layer_accent" as the active layer after seeding.

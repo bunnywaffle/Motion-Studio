@@ -870,10 +870,10 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
-                    .bg(rgba(0x9a9aa218))
+                    .bg(ae::tint())
                     .border_color(ae::haze())
                     .text_color(ae::silver())
-                    .hover(|s| s.bg(rgba(0x9a9aa230)))
+                    .hover(|s| s.bg(ae::tint_hover()))
                     .cursor_col_resize();
             } else {
                 val_view = val_view
@@ -1169,18 +1169,18 @@ pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
             if is_linked {
                 val_view = val_view
                     .text_color(ae::danger())
-                    .bg(rgba(0xe4e4e720))
+                    .bg(ae::glass_soft())
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
                     .text_color(ae::haze())
-                    .bg(rgba(0x9a9aa220))
-                    .hover(|s| s.text_color(ae::silver()).bg(rgba(0x9a9aa230)))
+                    .bg(ae::tint())
+                    .hover(|s| s.text_color(ae::silver()).bg(ae::tint_hover()))
                     .cursor_col_resize();
             } else {
                 val_view = val_view
                     .text_color(ae::haze())
-                    .hover(|s| s.text_color(ae::ash()).bg(rgba(0x9a9aa220)))
+                    .hover(|s| s.text_color(ae::ash()).bg(ae::tint()))
                     .cursor_col_resize();
             }
 
@@ -1363,7 +1363,7 @@ where
                 .w(px(32.))
                 .h(px(20.))
                 .rounded_sm()
-                .bg(ae::white())
+                .bg(ae::on_accent())
                 .border_1()
                 .border_color(border_col)
                 .overflow_hidden();
@@ -2423,7 +2423,7 @@ fn property_keyframe_controls(
                 .p_0p5()
                 .rounded_sm()
                 .text_color(ae::haze())
-                .hover(|s| s.bg(rgba(0x9a9aa220)))
+                .hover(|s| s.bg(ae::tint()))
                 .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
                     crate::modifier_graph_view::open_modifier_graph_window(
                         s_mg.clone(),
@@ -2619,7 +2619,7 @@ pub(crate) fn effect_param_keyframe_controls(
                 .p_0p5()
                 .rounded_sm()
                 .text_color(ae::haze())
-                .hover(|s| s.bg(rgba(0x9a9aa220)))
+                .hover(|s| s.bg(ae::tint()))
                 .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
                     crate::modifier_graph_view::open_modifier_graph_window(
                         s_mg.clone(),
@@ -5878,7 +5878,7 @@ fn render_applied_effect_card(
                             .px_1p5()
                             .py_0p5()
                             .rounded_sm()
-                            .bg(rgba(0x9a9aa220))
+                            .bg(ae::tint())
                             .border_1()
                             .border_color(ae::haze())
                             .text_color(ae::haze())
@@ -10487,7 +10487,7 @@ impl Render for PropertiesPanel {
                         .cursor_pointer()
                         .p_0p5()
                         .rounded_sm()
-                        .hover(|s| s.bg(ae::danger()).text_color(ae::white()))
+                        .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_del_prop.update(cx, |s, cx| {
                                 let _ = s.delete_selected_layer();

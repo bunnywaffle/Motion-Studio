@@ -3156,6 +3156,17 @@ fn test_settings_dialog_theme_switching_and_persistence(cx: &mut TestAppContext)
             "picking a mode keeps the dialog open"
         );
 
+        // Accent swatch applies live and keeps the dialog open; then
+        // restore the default blue accent.
+        assert!(window.find("settings_accent_emerald").visible());
+        window.click("settings_accent_emerald", cx);
+        window.render_frame(cx);
+        assert_eq!(crate::state::accent_index(), 2);
+        assert!(app_view.read(cx).show_settings);
+        window.click("settings_accent_blue", cx);
+        window.render_frame(cx);
+        assert_eq!(crate::state::accent_index(), 0);
+
         // Round-trip back to Dark (also restores the boot default for
         // the real settings.json the live pick wrote).
         window.click("settings_theme_dark", cx);

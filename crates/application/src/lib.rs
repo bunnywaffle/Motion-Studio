@@ -69,6 +69,9 @@ pub struct AppView {
     /// Measured menubar button anchors (origin x, bottom y), captured
     /// every frame via on_prepaint; dropdowns position from these.
     menu_button_pos: HashMap<TopMenu, (f32, f32)>,
+    /// Measured top-toolbar tool-slot anchor (origin x, bottom y) for the
+    /// tool-group flyout overlay.
+    tool_slot_pos: Option<(f32, f32)>,
 }
 
 impl AppView {
@@ -195,7 +198,59 @@ impl AppView {
             export_progress: None,
             menu_note: None,
             menu_button_pos: HashMap::new(),
+            tool_slot_pos: None,
         }
+    }
+
+    /// Snapshot of the live settings gathered from the app state + panels.
+    pub(crate) fn current_settings(&self, cx: &App) -> state::AppSettings {
+        let s = self.state.read(cx);
+        let viewer = self.panels.viewer.read(cx);
+        let timeline = self.panels.timeline.read(cx);
+        state::AppSettings {
+            theme: cx.theme().mode.name().to_string(),
+            accent: state::ACCENT_NAMES[state::accent_index()].to_string(),
+            preview_quality: s.preview_quality.name().to_string(),
+            snapping: s.snapping,
+            timeline_full_width: s.timeline_full_width,
+            overlays_enabled: viewer.overlays_enabled,
+            graph_show_grid: timeline.graph_show_grid,
+            tool_font_size: s.tool_font_size,
+            tool_rotate_step: s.tool_rotate_step,
+            tool_path_width: s.tool_path_width,
+            tool_path_mode: s.tool_path_mode.name().to_string(),
+        }
+    }
+
+    /// Write the live settings to `settings.json` (best-effort).
+    pub(crate) fn persist_settings(&self, cx: &App) {
+        state::store_settings(&self.current_settings(cx));
+    }
+
+    /// Apply a settings snapshot to the editor state, viewer and timeline.
+    pub(crate) fn apply_settings(&mut self, settings: &state::AppSettings, cx: &mut App) {
+        state::set_accent_index(settings.accent_idx());
+        let s = settings.clone();
+        self.state.update(cx, |st, cx| {
+            st.apply_settings(&s);
+            cx.notify();
+        });
+        let overlays = settings.overlays_enabled;
+        self.panels.viewer.update(cx, |v, cx| {
+            v.overlays_enabled = overlays;
+            cx.notify();
+        });
+        let grid = settings.graph_show_grid;
+        self.panels.timeline.update(cx, |tl, cx| {
+            tl.graph_show_grid = grid;
+            cx.notify();
+        });
+    }
+
+    /// Load persisted settings from disk and apply them (startup).
+    pub(crate) fn load_persisted_settings(&mut self, cx: &mut App) {
+        let settings = state::load_settings();
+        self.apply_settings(&settings, cx);
     }
 
     pub fn state(&self) -> &Entity<EditorState> {
@@ -838,13 +893,12 @@ where
         .into_any_element()
 }
 
-/// Apply the Stitch Ergonomic Neutral Dark palette onto gpui_kit's global Theme
-/// when dark mode is active, so DockArea, TabBar, Buttons, Inputs, Comboboxes,
-/// and Scrollbars share the exact same cohesive aesthetic.
+/// Apply the workspace palette onto gpui_kit's global Theme for both Dark
+/// and Light modes, so DockArea, TabBar, Buttons, Inputs, Comboboxes, and
+/// Scrollbars share the exact same cohesive accent-aware aesthetic.
 pub(crate) fn apply_stitch_theme(cx: &mut App) {
-    if Theme::global(cx).mode != ThemeMode::Dark {
-        return;
-    }
+    let light = Theme::global(cx).mode != ThemeMode::Dark;
+    panels::ae::set_light(light);
     let void_bg: Hsla = panels::ae::bg().into();
     let panel_bg: Hsla = panels::ae::panel().into();
     let bar_bg: Hsla = panels::ae::onyx().into();
@@ -853,6 +907,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
     let active_bg: Hsla = panels::ae::c323238().into();
     let border_col: Hsla = panels::ae::border().into();
     let text_col: Hsla = panels::ae::text().into();
+    let strong_fg: Hsla = panels::ae::white().into();
     let muted_col: Hsla = panels::ae::dim().into();
     let cyan: Hsla = panels::ae::accent().into();
     let cyan_hover: Hsla = panels::ae::timecode().into();
@@ -860,6 +915,8 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
     let emerald: Hsla = panels::ae::green().into();
     let amber: Hsla = panels::ae::amber().into();
     let coral: Hsla = panels::ae::danger().into();
+    let selection: Hsla = panels::ae::accent_border().into();
+    let on_accent: Hsla = panels::ae::on_accent().into();
 
     {
         let theme = Theme::global_mut(cx);
@@ -880,15 +937,15 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.input = border_col;
         c.ring = cyan;
         c.caret = cyan;
-        c.selection = rgba(0x3b82f633).into();
+        c.selection = selection;
 
         c.primary = cyan;
         c.primary_hover = cyan_hover;
         c.primary_active = cyan_active;
-        c.primary_foreground = gpui::white();
+        c.primary_foreground = on_accent;
 
         c.accent = hover_bg;
-        c.accent_foreground = gpui::white();
+        c.accent_foreground = strong_fg;
 
         c.popover = panels::ae::c16161a().into();
         c.popover_foreground = text_col;
@@ -897,7 +954,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.tab = bar_bg;
         c.tab_foreground = muted_col;
         c.tab_active = well_bg;
-        c.tab_active_foreground = gpui::white();
+        c.tab_active_foreground = strong_fg;
 
         c.title_bar = bar_bg;
         c.title_bar_border = border_col;
@@ -911,7 +968,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.button_primary = cyan;
         c.button_primary_hover = cyan_hover;
         c.button_primary_active = cyan_active;
-        c.button_primary_foreground = gpui::white();
+        c.button_primary_foreground = on_accent;
         c.button_secondary = well_bg;
         c.button_secondary_hover = hover_bg;
         c.button_secondary_active = active_bg;
@@ -929,7 +986,7 @@ pub(crate) fn apply_stitch_theme(cx: &mut App) {
         c.scrollbar_thumb = border_col;
         c.scrollbar_thumb_hover = panels::ae::c383840().into();
         c.slider_bar = cyan;
-        c.slider_thumb = gpui::white();
+        c.slider_thumb = strong_fg;
         c.switch = border_col;
         c.switch_thumb = text_col;
 
@@ -986,7 +1043,7 @@ fn render_menubar(
                     .justify_center()
                     .text_xs()
                     .font_bold()
-                    .text_color(panels::ae::white())
+                    .text_color(panels::ae::on_accent())
                     .child("M"),
             )
             .child(
@@ -1085,9 +1142,9 @@ fn render_menubar(
                     .px_2()
                     .py_0p5()
                     .rounded_full()
-                    .bg(rgba(0x10b98118))
+                    .bg(panels::ae::green_soft())
                     .border_1()
-                    .border_color(rgba(0x10b98144))
+                    .border_color(panels::ae::green_border())
                     .child(
                         div()
                             .w(px(5.))
@@ -1986,7 +2043,58 @@ fn render_menu_dropdown(
     items.into_any_element()
 }
 
-fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
+/// Small pill button used by the Settings dialog (active = filled accent).
+fn settings_pill<F>(
+    id: String,
+    label: &'static str,
+    active: bool,
+    cx: &App,
+    on_click: F,
+) -> AnyElement
+where
+    F: Fn(&mut Window, &mut App) + 'static,
+{
+    div()
+        .id(SharedString::from(id))
+        .test_support()
+        .cursor_pointer()
+        .px_2p5()
+        .py_1()
+        .rounded_sm()
+        .border_1()
+        .text_xs()
+        .font_semibold()
+        .bg(if active {
+            cx.theme().primary
+        } else {
+            cx.theme().muted
+        })
+        .border_color(if active {
+            cx.theme().primary
+        } else {
+            cx.theme().border
+        })
+        .text_color(if active {
+            cx.theme().primary_foreground
+        } else {
+            cx.theme().foreground
+        })
+        .hover(|s| {
+            s.bg(cx.theme().accent)
+                .text_color(cx.theme().accent_foreground)
+        })
+        .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+            on_click(window, cx);
+        })
+        .child(label)
+        .into_any_element()
+}
+
+fn render_toolbar(
+    state: &Entity<EditorState>,
+    app: &Entity<AppView>,
+    cx: &App,
+) -> impl IntoElement {
     use crate::state::EditorTool;
     let s_read = state.read(cx);
     let active_tool = s_read.active_tool;
@@ -2049,7 +2157,6 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
         s_read.last_shape_tool
     };
     let shape_selected = active_tool.is_shape_tool();
-    let flyout_open = s_read.tool_flyout;
 
     let (active_tool_name, active_tool_key) = match active_tool {
         EditorTool::Move => ("Selection", "V"),
@@ -2093,15 +2200,15 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .bg(if is_selected {
-                    rgba(0x3b82f624)
+                    panels::ae::accent_soft()
                 } else {
-                    rgba(0x00000000)
+                    panels::ae::transparent()
                 })
                 .border_1()
                 .border_color(if is_selected {
                     accent
                 } else {
-                    rgba(0x00000000)
+                    panels::ae::transparent()
                 })
                 .text_color(if is_selected { accent } else { dim_col })
                 .hover(|s| {
@@ -2134,8 +2241,8 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
     {
         let s_click = state.clone();
         let s_rclick = state.clone();
-        let s_pick = state.clone();
-        let mut slot = div()
+        let a_slot_bounds = app.clone();
+        let slot = div()
             .id("top_tool_btn_shape")
             .test_support()
             .relative()
@@ -2147,15 +2254,15 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
             .items_center()
             .justify_center()
             .bg(if shape_selected {
-                rgba(0x3b82f624)
+                panels::ae::accent_soft()
             } else {
-                rgba(0x00000000)
+                panels::ae::transparent()
             })
             .border_1()
             .border_color(if shape_selected {
                 accent
             } else {
-                rgba(0x00000000)
+                panels::ae::transparent()
             })
             .text_color(if shape_selected { accent } else { dim_col })
             .hover(|s| {
@@ -2177,6 +2284,13 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                     cx.notify();
                 });
             })
+            .on_prepaint(move |bounds, _window, cx| {
+                let ox = bounds.origin.x / px(1.0);
+                let bottom = (bounds.origin.y + bounds.size.height) / px(1.0);
+                a_slot_bounds.update(cx, |this, _cx| {
+                    this.tool_slot_pos = Some((ox, bottom));
+                });
+            })
             .child(
                 div()
                     .w(px(16.))
@@ -2194,51 +2308,6 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                     .text_size(px(7.))
                     .child("▾"),
             );
-        if flyout_open {
-            let mut rows = div()
-                .id("top_flyout")
-                .test_support()
-                .absolute()
-                .top(px(32.))
-                .left(px(0.))
-                .min_w(px(150.))
-                .rounded_md()
-                .border_1()
-                .border_color(bdr_col)
-                .bg(ctl_bg)
-                .p_1()
-                .flex()
-                .flex_col()
-                .gap_0p5();
-            for tool in EditorTool::SHAPE_TOOLS {
-                let picked = *tool;
-                rows = rows.child(
-                    div()
-                        .id(format!("top_flyout_{}", picked.label().to_lowercase()))
-                        .test_support()
-                        .cursor_pointer()
-                        .px_2()
-                        .py_1()
-                        .rounded_sm()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .hover(|s| s.bg(hov_bg))
-                        .child(picked.icon())
-                        .child(picked.label().to_string())
-                        .on_mouse_down(MouseButton::Left, {
-                            let s_row = s_pick.clone();
-                            move |_event, _window, cx| {
-                                s_row.update(cx, |s, cx| {
-                                    s.set_tool(picked);
-                                    cx.notify();
-                                });
-                            }
-                        }),
-                );
-            }
-            slot = slot.child(rows);
-        }
         tool_buttons = tool_buttons.child(slot);
     }
 
@@ -2406,7 +2475,11 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                         .flex()
                         .items_center()
                         .gap_1p5()
-                        .bg(if snapping { rgba(0x3b82f624) } else { ctl_bg })
+                        .bg(if snapping {
+                            panels::ae::accent_soft()
+                        } else {
+                            ctl_bg
+                        })
                         .border_1()
                         .border_color(if snapping { accent } else { bdr_col })
                         .text_color(if snapping { accent } else { txt_col })
@@ -2440,7 +2513,7 @@ fn render_toolbar(state: &Entity<EditorState>, cx: &App) -> impl IntoElement {
                         .items_center()
                         .gap_1p5()
                         .bg(if is_full_width {
-                            rgba(0x3b82f624)
+                            panels::ae::accent_soft()
                         } else {
                             ctl_bg
                         })
@@ -2480,7 +2553,7 @@ impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state_key = self.state.clone();
         let app_key = cx.entity().clone();
-        let toolbar = render_toolbar(&self.state, cx);
+        let toolbar = render_toolbar(&self.state, &app_key, cx);
         let menubar = render_menubar(
             &cx.entity(),
             self.open_menu,
@@ -2568,6 +2641,82 @@ impl Render for AppView {
                 .into_any_element(),
             );
         }
+        if self.state.read(cx).tool_flyout {
+            let fly_pos = self.tool_slot_pos.unwrap_or((190.0, 68.0));
+            let a_dismiss = cx.entity().clone();
+            dialogs.push(
+                deferred(
+                    Positioner::corner(Anchor::TopLeft, point(px(0.), px(0.)))
+                        .margin(px(0.))
+                        .child(div().id("tool_flyout_backdrop").size_full().on_mouse_down(
+                            MouseButton::Left,
+                            move |_event, _window, cx| {
+                                a_dismiss.update(cx, |this, cx| {
+                                    this.state.update(cx, |s, cx| {
+                                        s.tool_flyout = false;
+                                        cx.notify();
+                                    });
+                                    cx.notify();
+                                });
+                            },
+                        )),
+                )
+                .into_any_element(),
+            );
+            let s_pick = self.state.clone();
+            let mut rows = div()
+                .id("top_flyout")
+                .test_support()
+                .min_w(px(160.))
+                .rounded_md()
+                .border_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().popover)
+                .text_color(cx.theme().popover_foreground)
+                .shadow_lg()
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_0p5();
+            for tool in EditorTool::SHAPE_TOOLS {
+                let picked = *tool;
+                let s_row = s_pick.clone();
+                rows = rows.child(
+                    div()
+                        .id(format!("top_flyout_{}", picked.label().to_lowercase()))
+                        .test_support()
+                        .cursor_pointer()
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_sm()
+                        .hover(|s| {
+                            s.bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                        })
+                        .child(picked.icon())
+                        .child(picked.label().to_string())
+                        .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
+                            s_row.update(cx, |s, cx| {
+                                s.set_tool(picked);
+                                cx.notify();
+                            });
+                        }),
+                );
+            }
+            dialogs.push(
+                deferred(
+                    Positioner::corner(Anchor::TopLeft, point(px(fly_pos.0), px(fly_pos.1 + 4.0)))
+                        .margin(px(0.))
+                        .occlude()
+                        .child(rows),
+                )
+                .into_any_element(),
+            );
+        }
         if self.show_about {
             let a_close = cx.entity().clone();
             let dlg_pos = point(
@@ -2632,54 +2781,436 @@ impl Render for AppView {
         }
         if self.show_settings {
             let a_close = cx.entity().clone();
+            let a_reset = cx.entity().clone();
+            let a_persist = cx.entity().clone();
+            let st = self.state.clone();
+            let viewer = self.panels.viewer.clone();
+            let timeline = self.panels.timeline.clone();
             let current_dark = cx.theme().mode == ThemeMode::Dark;
+            let accent_now = crate::state::accent_index();
+            let quality_now = st.read(cx).preview_quality;
+            let snapping_now = st.read(cx).snapping;
+            let full_width_now = st.read(cx).timeline_full_width;
+            let overlays_now = viewer.read(cx).overlays_enabled;
+            let grid_now = timeline.read(cx).graph_show_grid;
+            let font_now = st.read(cx).tool_font_size;
+            let rotate_now = st.read(cx).tool_rotate_step;
+            let path_mode_now = st.read(cx).tool_path_mode;
+            let path_width_now = st.read(cx).tool_path_width;
+            let dlg_h = (vh_f - 48.0).max(260.0);
             let dlg_pos = point(
-                px((vw_f - 320.0).max(8.0) / 2.0),
-                px((vh_f - 200.0).max(8.0) / 2.0),
+                px((vw_f - 520.0).max(0.0) / 2.0),
+                px((vh_f - dlg_h).max(0.0) / 2.0),
             );
-            // One mode-pill per gpui-kit ThemeMode; picks persist to
-            // settings.json and apply through Theme::change immediately.
+
             let theme_option = |id: &'static str,
                                 label: &'static str,
                                 mode: ThemeMode,
                                 active: bool,
                                 a_pick: Entity<AppView>| {
-                div()
-                    .id(SharedString::from(id))
-                    .test_support()
-                    .cursor_pointer()
-                    .px_3()
-                    .py_1()
-                    .rounded_sm()
-                    .border_1()
-                    .text_xs()
-                    .font_semibold()
-                    .bg(if active {
-                        cx.theme().accent
-                    } else {
-                        cx.theme().transparent
-                    })
-                    .border_color(cx.theme().border)
-                    .text_color(if active {
-                        cx.theme().accent_foreground
-                    } else {
-                        cx.theme().muted_foreground
-                    })
-                    .hover(|s| {
-                        s.bg(cx.theme().accent)
-                            .text_color(cx.theme().accent_foreground)
-                    })
-                    .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
-                        crate::state::store_theme(mode);
-                        Theme::change(mode, Some(window), cx);
-                        apply_stitch_theme(cx);
-                        a_pick.update(cx, |this, cx| {
-                            this.menu_note = Some(format!("Theme: {mode:?}"));
+                settings_pill(id.to_string(), label, active, cx, move |window, cx| {
+                    Theme::change(mode, Some(window), cx);
+                    apply_stitch_theme(cx);
+                    a_pick.update(cx, |this, cx| {
+                        this.persist_settings(cx);
+                        this.menu_note = Some(format!("Theme: {mode:?}"));
+                        cx.notify();
+                    });
+                })
+            };
+
+            // Theme switcher pills.
+            let theme_row = h_flex()
+                .gap_2()
+                .child(theme_option(
+                    "settings_theme_dark",
+                    "Dark",
+                    ThemeMode::Dark,
+                    current_dark,
+                    a_close.clone(),
+                ))
+                .child(theme_option(
+                    "settings_theme_light",
+                    "Light",
+                    ThemeMode::Light,
+                    !current_dark,
+                    a_close.clone(),
+                ));
+
+            // Accent swatches.
+            let mut accent_row = h_flex().gap_2().items_center();
+            for (idx, name) in crate::state::ACCENT_NAMES.iter().enumerate() {
+                let a_pick = a_close.clone();
+                let active = accent_now == idx;
+                accent_row = accent_row.child(
+                    div()
+                        .id(SharedString::from(format!("settings_accent_{name}")))
+                        .test_support()
+                        .cursor_pointer()
+                        .w(px(22.))
+                        .h(px(22.))
+                        .rounded_full()
+                        .bg(panels::ae::accent_swatch(idx))
+                        .border_2()
+                        .border_color(if active {
+                            cx.theme().foreground
+                        } else {
+                            cx.theme().border
+                        })
+                        .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                            crate::state::set_accent_index(idx);
+                            let mode = Theme::global(cx).mode;
+                            Theme::change(mode, Some(window), cx);
+                            apply_stitch_theme(cx);
+                            a_pick.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                this.menu_note = Some(format!("Accent: {name}"));
+                                cx.notify();
+                            });
+                        }),
+                );
+            }
+
+            // Preview quality pills.
+            let mut quality_row = h_flex().gap_1p5().flex_wrap();
+            for q in [
+                crate::state::PreviewQuality::Full,
+                crate::state::PreviewQuality::Half,
+                crate::state::PreviewQuality::Quarter,
+                crate::state::PreviewQuality::Auto,
+            ] {
+                let s_q = st.clone();
+                let a_q = a_close.clone();
+                quality_row = quality_row.child(settings_pill(
+                    format!("settings_quality_{}", q.name()),
+                    q.label(),
+                    quality_now == q,
+                    cx,
+                    move |_window, cx| {
+                        s_q.update(cx, |s, cx| {
+                            s.set_preview_quality(q);
                             cx.notify();
                         });
-                    })
-                    .child(label)
+                        a_q.update(cx, |this, cx| {
+                            this.persist_settings(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+
+            // Overlays toggle.
+            let overlay_row = h_flex()
+                .gap_1p5()
+                .child({
+                    let v_on = viewer.clone();
+                    let a_on = a_close.clone();
+                    settings_pill(
+                        "settings_overlays_on".to_string(),
+                        "Shown",
+                        overlays_now,
+                        cx,
+                        move |_window, cx| {
+                            v_on.update(cx, |v, cx| {
+                                v.overlays_enabled = true;
+                                cx.notify();
+                            });
+                            a_on.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                })
+                .child({
+                    let v_off = viewer.clone();
+                    let a_off = a_close.clone();
+                    settings_pill(
+                        "settings_overlays_off".to_string(),
+                        "Hidden",
+                        !overlays_now,
+                        cx,
+                        move |_window, cx| {
+                            v_off.update(cx, |v, cx| {
+                                v.overlays_enabled = false;
+                                cx.notify();
+                            });
+                            a_off.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                });
+
+            // Snapping toggle.
+            let snap_row = h_flex()
+                .gap_1p5()
+                .child({
+                    let s_on = st.clone();
+                    let a_on = a_close.clone();
+                    settings_pill(
+                        "settings_snapping_on".to_string(),
+                        "On",
+                        snapping_now,
+                        cx,
+                        move |_window, cx| {
+                            s_on.update(cx, |s, cx| {
+                                s.snapping = true;
+                                cx.notify();
+                            });
+                            a_on.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                })
+                .child({
+                    let s_off = st.clone();
+                    let a_off = a_close.clone();
+                    settings_pill(
+                        "settings_snapping_off".to_string(),
+                        "Off",
+                        !snapping_now,
+                        cx,
+                        move |_window, cx| {
+                            s_off.update(cx, |s, cx| {
+                                s.snapping = false;
+                                cx.notify();
+                            });
+                            a_off.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                });
+
+            // Timeline full-width toggle.
+            let full_row = h_flex()
+                .gap_1p5()
+                .child({
+                    let s_on = st.clone();
+                    let a_on = a_close.clone();
+                    settings_pill(
+                        "settings_timeline_full_on".to_string(),
+                        "On",
+                        full_width_now,
+                        cx,
+                        move |_window, cx| {
+                            s_on.update(cx, |s, cx| {
+                                s.timeline_full_width = true;
+                                cx.notify();
+                            });
+                            a_on.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                })
+                .child({
+                    let s_off = st.clone();
+                    let a_off = a_close.clone();
+                    settings_pill(
+                        "settings_timeline_full_off".to_string(),
+                        "Off",
+                        !full_width_now,
+                        cx,
+                        move |_window, cx| {
+                            s_off.update(cx, |s, cx| {
+                                s.timeline_full_width = false;
+                                cx.notify();
+                            });
+                            a_off.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                });
+
+            // Graph grid toggle.
+            let grid_row = h_flex()
+                .gap_1p5()
+                .child({
+                    let t_on = timeline.clone();
+                    let a_on = a_close.clone();
+                    settings_pill(
+                        "settings_graph_grid_on".to_string(),
+                        "Shown",
+                        grid_now,
+                        cx,
+                        move |_window, cx| {
+                            t_on.update(cx, |t, cx| {
+                                t.graph_show_grid = true;
+                                cx.notify();
+                            });
+                            a_on.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                })
+                .child({
+                    let t_off = timeline.clone();
+                    let a_off = a_close.clone();
+                    settings_pill(
+                        "settings_graph_grid_off".to_string(),
+                        "Hidden",
+                        !grid_now,
+                        cx,
+                        move |_window, cx| {
+                            t_off.update(cx, |t, cx| {
+                                t.graph_show_grid = false;
+                                cx.notify();
+                            });
+                            a_off.update(cx, |this, cx| {
+                                this.persist_settings(cx);
+                                cx.notify();
+                            });
+                        },
+                    )
+                });
+
+            // Rotate step pills.
+            let mut rotate_row = h_flex().gap_1p5().flex_wrap();
+            for (step, label) in [
+                (5.0f32, "5\u{00b0}"),
+                (15.0, "15\u{00b0}"),
+                (30.0, "30\u{00b0}"),
+                (45.0, "45\u{00b0}"),
+                (90.0, "90\u{00b0}"),
+            ] {
+                let s_r = st.clone();
+                let a_r = a_close.clone();
+                rotate_row = rotate_row.child(settings_pill(
+                    format!("settings_rotate_{step:.0}"),
+                    label,
+                    (rotate_now - step).abs() < 0.01,
+                    cx,
+                    move |_window, cx| {
+                        s_r.update(cx, |s, cx| {
+                            s.tool_rotate_step = step;
+                            cx.notify();
+                        });
+                        a_r.update(cx, |this, cx| {
+                            this.persist_settings(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+
+            // Pen path mode pills.
+            let mut path_mode_row = h_flex().gap_1p5().flex_wrap();
+            for mode in [
+                crate::state::PathDrawMode::Fill,
+                crate::state::PathDrawMode::Stroke,
+                crate::state::PathDrawMode::Both,
+            ] {
+                let s_p = st.clone();
+                let a_p = a_close.clone();
+                let label = match mode {
+                    crate::state::PathDrawMode::Fill => "Fill",
+                    crate::state::PathDrawMode::Stroke => "Stroke",
+                    crate::state::PathDrawMode::Both => "Fill + Stroke",
+                };
+                path_mode_row = path_mode_row.child(settings_pill(
+                    format!("settings_path_mode_{}", mode.name()),
+                    label,
+                    path_mode_now == mode,
+                    cx,
+                    move |_window, cx| {
+                        s_p.update(cx, |s, cx| {
+                            s.tool_path_mode = mode;
+                            cx.notify();
+                        });
+                        a_p.update(cx, |this, cx| {
+                            this.persist_settings(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+
+            // Pen path width pills.
+            let mut path_width_row = h_flex().gap_1p5().flex_wrap();
+            for (width, label) in [
+                (1.0f32, "1 px"),
+                (2.0, "2 px"),
+                (4.0, "4 px"),
+                (8.0, "8 px"),
+            ] {
+                let s_w = st.clone();
+                let a_w = a_close.clone();
+                path_width_row = path_width_row.child(settings_pill(
+                    format!("settings_path_width_{width:.0}"),
+                    label,
+                    (path_width_now - width).abs() < 0.01,
+                    cx,
+                    move |_window, cx| {
+                        s_w.update(cx, |s, cx| {
+                            s.tool_path_width = width;
+                            cx.notify();
+                        });
+                        a_w.update(cx, |this, cx| {
+                            this.persist_settings(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+
+            // New text size pills.
+            let mut font_row = h_flex().gap_1p5().flex_wrap();
+            for (size, label) in [
+                (24.0f32, "24"),
+                (36.0, "36"),
+                (48.0, "48"),
+                (72.0, "72"),
+                (96.0, "96"),
+            ] {
+                let s_f = st.clone();
+                let a_f = a_close.clone();
+                font_row = font_row.child(settings_pill(
+                    format!("settings_font_size_{size:.0}"),
+                    label,
+                    (font_now - size).abs() < 0.01,
+                    cx,
+                    move |_window, cx| {
+                        s_f.update(cx, |s, cx| {
+                            s.tool_font_size = size;
+                            cx.notify();
+                        });
+                        a_f.update(cx, |this, cx| {
+                            this.persist_settings(cx);
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
+
+            let setting_row = |label: &'static str, control: AnyElement| {
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .child(div().text_xs().child(label))
+                    .child(control)
+                    .into_any_element()
             };
+            let section_title = |title: &'static str| {
+                div()
+                    .text_size(px(10.))
+                    .font_semibold()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(title)
+            };
+
             dialogs.push(
                 deferred(
                     Positioner::corner(Anchor::TopLeft, dlg_pos)
@@ -2689,65 +3220,165 @@ impl Render for AppView {
                             div()
                                 .id("settings_dialog")
                                 .test_support()
-                                .w(px(320.))
+                                .w(px(520.))
+                                .max_h(px(dlg_h))
+                                .overflow_y_scroll()
                                 .bg(cx.theme().background)
                                 .border_1()
                                 .border_color(cx.theme().border)
                                 .rounded_md()
                                 .shadow_lg()
                                 .p_4()
+                                .text_color(cx.theme().foreground)
                                 .child(
                                     v_flex()
-                                        .gap_2()
-                                        .child(div().font_bold().text_sm().child("Settings"))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child("Appearance"),
-                                        )
+                                        .gap_3()
                                         .child(
                                             h_flex()
+                                                .w_full()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(div().font_bold().text_sm().child("Settings"))
+                                                .child(
+                                                    h_flex()
+                                                        .gap_2()
+                                                        .child(
+                                                            div()
+                                                                .id("settings_reset")
+                                                                .test_support()
+                                                                .cursor_pointer()
+                                                                .px_2p5()
+                                                                .py_1()
+                                                                .rounded_sm()
+                                                                .border_1()
+                                                                .border_color(cx.theme().border)
+                                                                .text_xs()
+                                                                .font_semibold()
+                                                                .hover(|s| {
+                                                                    s.bg(cx.theme().accent).text_color(
+                                                                        cx.theme().accent_foreground,
+                                                                    )
+                                                                })
+                                                                .on_mouse_down(
+                                                                    MouseButton::Left,
+                                                                    move |_event, window, cx| {
+                                                                        let defaults =
+                                                                            crate::state::AppSettings::default();
+                                                                        a_reset.update(cx, |this, cx| {
+                                                                            this.apply_settings(&defaults, cx);
+                                                                            Theme::change(
+                                                                                defaults.theme_mode(),
+                                                                                Some(window),
+                                                                                cx,
+                                                                            );
+                                                                            apply_stitch_theme(cx);
+                                                                            this.persist_settings(cx);
+                                                                            this.menu_note = Some(
+                                                                                "Settings reset to defaults"
+                                                                                    .to_string(),
+                                                                            );
+                                                                            cx.notify();
+                                                                        });
+                                                                    },
+                                                                )
+                                                                .child("Reset"),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .id("settings_close")
+                                                                .test_support()
+                                                                .cursor_pointer()
+                                                                .px_2p5()
+                                                                .py_1()
+                                                                .rounded_sm()
+                                                                .bg(cx.theme().primary)
+                                                                .text_color(cx.theme().primary_foreground)
+                                                                .text_xs()
+                                                                .font_semibold()
+                                                                .on_mouse_down(
+                                                                    MouseButton::Left,
+                                                                    move |_event, _window, cx| {
+                                                                        a_persist.update(
+                                                                            cx,
+                                                                            |this, cx| {
+                                                                                this.persist_settings(cx);
+                                                                                this.show_settings = false;
+                                                                                cx.notify();
+                                                                            },
+                                                                        );
+                                                                    },
+                                                                )
+                                                                .child("Close"),
+                                                        ),
+                                                ),
+                                        )
+                                        // Appearance
+                                        .child(
+                                            v_flex()
                                                 .gap_2()
-                                                .child(theme_option(
-                                                    "settings_theme_light",
-                                                    "Light",
-                                                    ThemeMode::Light,
-                                                    !current_dark,
-                                                    a_close.clone(),
-                                                ))
-                                                .child(theme_option(
-                                                    "settings_theme_dark",
-                                                    "Dark",
-                                                    ThemeMode::Dark,
-                                                    current_dark,
-                                                    a_close.clone(),
+                                                .child(section_title("Appearance"))
+                                                .child(setting_row("Theme", theme_row.into_any_element()))
+                                                .child(setting_row(
+                                                    "Accent Color",
+                                                    accent_row.into_any_element(),
                                                 )),
                                         )
+                                        .child(div().h(px(1.)).bg(cx.theme().border))
+                                        // Viewport
                                         .child(
-                                            div()
-                                                .cursor_pointer()
-                                                .px_3()
-                                                .py_1()
-                                                .rounded_sm()
-                                                .bg(cx.theme().primary)
-                                                .text_color(cx.theme().primary_foreground)
-                                                .text_xs()
-                                                .font_semibold()
-                                                .hover(|s| {
-                                                    s.bg(cx.theme().accent)
-                                                        .text_color(cx.theme().accent_foreground)
-                                                })
-                                                .on_mouse_down(
-                                                    MouseButton::Left,
-                                                    move |_event, _window, cx| {
-                                                        a_close.update(cx, |this, cx| {
-                                                            this.show_settings = false;
-                                                            cx.notify();
-                                                        });
-                                                    },
-                                                )
-                                                .child("Close"),
+                                            v_flex()
+                                                .gap_2()
+                                                .child(section_title("Viewport"))
+                                                .child(setting_row(
+                                                    "Preview Quality",
+                                                    quality_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "Overlays & Gizmos",
+                                                    overlay_row.into_any_element(),
+                                                )),
+                                        )
+                                        .child(div().h(px(1.)).bg(cx.theme().border))
+                                        // Editing
+                                        .child(
+                                            v_flex()
+                                                .gap_2()
+                                                .child(section_title("Editing"))
+                                                .child(setting_row(
+                                                    "Snapping",
+                                                    snap_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "Timeline Full Width",
+                                                    full_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "Graph Editor Grid",
+                                                    grid_row.into_any_element(),
+                                                )),
+                                        )
+                                        .child(div().h(px(1.)).bg(cx.theme().border))
+                                        // Tools
+                                        .child(
+                                            v_flex()
+                                                .gap_2()
+                                                .child(section_title("Tool Defaults"))
+                                                .child(setting_row(
+                                                    "Rotate Step",
+                                                    rotate_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "Pen Path Mode",
+                                                    path_mode_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "Pen Path Width",
+                                                    path_width_row.into_any_element(),
+                                                ))
+                                                .child(setting_row(
+                                                    "New Text Size",
+                                                    font_row.into_any_element(),
+                                                )),
                                         ),
                                 ),
                         ),
@@ -3037,7 +3668,10 @@ impl Render for AppView {
                             .bg(cx.theme().muted)
                             .text_color(panels::ae::danger())
                             .text_xs()
-                            .hover(|s| s.bg(panels::ae::danger()).text_color(panels::ae::white()))
+                            .hover(|s| {
+                                s.bg(panels::ae::danger())
+                                    .text_color(panels::ae::on_accent())
+                            })
                             .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                 let cid = c_id_del.clone();
                                 s_del.update(cx, |s, cx| {
@@ -4070,6 +4704,7 @@ impl Render for AppView {
                         cx.notify();
                     });
                     state_key.update(cx, |s, cx| {
+                        s.tool_flyout = false;
                         // Esc also exits mask node-edit mode.
                         s.set_active_mask_edit(None);
                         cx.notify();
@@ -4221,7 +4856,9 @@ pub fn run() {
     let app = gpui_kit::application().with_assets(gpui_kit::assets::AllAssets);
     app.run(|cx| {
         gpui_kit::init(cx);
-        let boot_theme = crate::state::load_stored_theme();
+        let boot_settings = crate::state::load_settings();
+        let boot_theme = boot_settings.theme_mode();
+        crate::state::set_accent_index(boot_settings.accent_idx());
         Theme::change(boot_theme, None, cx);
         apply_stitch_theme(cx);
 
@@ -4238,6 +4875,7 @@ pub fn run() {
                 apply_stitch_theme(cx);
                 let state = cx.new(|_| EditorState::blank());
                 let view = cx.new(|cx| AppView::new_with_state(state, window, cx));
+                view.update(cx, |view, cx| view.load_persisted_settings(cx));
                 cx.new(|cx| Root::new(view, window, cx).bg(cx.theme().background))
             },
         )

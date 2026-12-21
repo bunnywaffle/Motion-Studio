@@ -233,7 +233,7 @@ fn effect_item_row(args: EffectItemRowArgs<'_>) -> impl IntoElement {
                     .px_1()
                     .rounded_sm()
                     .bg(ae::dove())
-                    .text_color(ae::void())
+                    .text_color(ae::on_neutral())
                     .child("GPU")
             }))
             .child(
