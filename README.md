@@ -1,6 +1,8 @@
-# Motion Effect
+# Motion Studio
 
 A native, cross-platform motion graphics, visual effects, and 2D compositing desktop application built in Rust with GPUI Kit and wgpu.
+
+[Website](https://bunnywaffle.github.io/Motion-Studio/) · [Download](https://github.com/bunnywaffle/Motion-Studio/releases/latest) · [Architecture](docs/architecture.md)
 
 ![Motion Studio overview](docs/images/app-overview.png)
 
