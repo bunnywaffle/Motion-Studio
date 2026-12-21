@@ -189,7 +189,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "application"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "compositor",
  "cosmic-text",
@@ -1061,7 +1061,7 @@ checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "compositor"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "project",
  "serde",
@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "export"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "image",
  "project",
@@ -5303,7 +5303,7 @@ dependencies = [
 
 [[package]]
 name = "project"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5585,7 +5585,7 @@ checksum = "a611d15b50743feb4c76b7d03edcb0e64f399c26961e4efe6975bc398be6aa3d"
 
 [[package]]
 name = "raster"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "compositor",
  "cosmic-text",
@@ -5807,7 +5807,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "renderer"
-version = "0.1.0"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "compositor",
