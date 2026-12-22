@@ -2727,6 +2727,7 @@ fn fx_color_fields(effect: &project::Effect) -> Vec<&'static str> {
         EffectType::TextOutline { .. } => vec!["color"],
         EffectType::CelShading { .. } => vec!["highlight_tint", "shadow_tint"],
         EffectType::InnerGlow { .. }
+        | EffectType::InnerShadow { .. }
         | EffectType::OuterGlow { .. }
         | EffectType::RimLight { .. } => vec!["color"],
         _ => effect.color_slots(),
@@ -7105,6 +7106,7 @@ fn render_applied_effect_card(
         | EffectType::MatchColor { .. }
         | EffectType::MatchLight { .. }
         | EffectType::InnerGlow { .. }
+        | EffectType::InnerShadow { .. }
         | EffectType::Dither { .. }
         | EffectType::RimLight { .. }
         | EffectType::TrimPath { .. }

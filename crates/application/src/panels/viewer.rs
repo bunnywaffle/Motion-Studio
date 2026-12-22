@@ -1283,6 +1283,12 @@ fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs
                         true,
                     )
                     .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                        // With the Move tool the pivot sits on the layer center;
+                        // let a plain press bubble to the canvas Move drag/pick.
+                        // Alt/Option-drag still moves the pivot (Pan Behind).
+                        if !event.modifiers.alt && s_h.read(cx).active_tool == EditorTool::Move {
+                            return;
+                        }
                         let (mx, my) = (event.position.x / px(1.0), event.position.y / px(1.0));
                         s_h.update(cx, |s, cx| {
                             // Gizmo gesture start: checkpoint before select+drag.
@@ -2829,6 +2835,14 @@ impl Render for CompositionViewerPanel {
                                     s.move_layer_anchor(&layer_id, d);
                                     cx.notify();
                                 });
+                                // move_layer_anchor is additive: advance the
+                                // anchor baseline so each move applies only the
+                                // incremental delta instead of re-applying the total.
+                                if let Some(ViewerGizmoDrag::Anchor { start_local: last, .. }) =
+                                    this.gizmo_drag.as_mut()
+                                {
+                                    *last = loc;
+                                }
                             }
                         }
                     }
@@ -2849,12 +2863,7 @@ impl Render for CompositionViewerPanel {
                         .active_composition()
                         .map(|c| (c.width as f32, c.height as f32))
                         .unwrap_or((1920.0, 1080.0));
-                    let fit_here = this
-                        .viewport_px
-                        .map(|(vw, vh)| {
-                            ((vw - 32.0) / cw2).min((vh - 32.0) / ch2).clamp(0.05, 4.0)
-                        })
-                        .unwrap_or(1.0);
+                    let fit_here = canvas_scale(this.viewport_px, this.zoom_factor, cw2, ch2);
                     if active_tool == EditorTool::Move {
                         let s = this.state.clone();
                         s.update(cx, |s, cx| {

@@ -464,6 +464,26 @@ pub fn apply_effect_pixels(
         } => {
             apply_inner_glow(buf, *size, *intensity, *color, *blend);
         }
+        EvaluatedEffectType::InnerShadow {
+            distance,
+            angle,
+            size,
+            smoothness,
+            intensity,
+            color,
+            blend,
+        } => {
+            apply_inner_shadow(
+                buf,
+                *distance,
+                *angle,
+                *size,
+                *smoothness,
+                *intensity,
+                *color,
+                *blend,
+            );
+        }
         EvaluatedEffectType::Dither { amount, levels } => {
             apply_dither(buf, *amount, *levels);
         }
@@ -1361,6 +1381,11 @@ pub fn resolve_match_stats(
 /// glow (falloff) and rim light (band placement); the WGSL twins
 /// unroll the same taps.
 fn tent_holes(snap: &[Px], w: u32, h: u32, x: u32, y: u32, r: f32) -> f32 {
+    tent_holes_at(snap, w, h, x as f32, y as f32, r)
+}
+
+/// Same tent blur centred at a fractional point (inner shadow offsets it).
+fn tent_holes_at(snap: &[Px], w: u32, h: u32, cx: f32, cy: f32, r: f32) -> f32 {
     let hole = |sx: i32, sy: i32| -> f32 {
         if sx < 0 || sy < 0 || sx >= w as i32 || sy >= h as i32 {
             return 1.0;
@@ -1384,8 +1409,8 @@ fn tent_holes(snap: &[Px], w: u32, h: u32, x: u32, y: u32, r: f32) -> f32 {
             } else {
                 1.0
             };
-            let sx = (x as f32 + j as f32 * r * 0.5 + 0.5).floor() as i32;
-            let sy = (y as f32 + i as f32 * r * 0.5 + 0.5).floor() as i32;
+            let sx = (cx + j as f32 * r * 0.5 + 0.5).floor() as i32;
+            let sy = (cy + i as f32 * r * 0.5 + 0.5).floor() as i32;
             acc += wi * wj * hole(sx, sy);
         }
     }
@@ -1443,6 +1468,48 @@ pub fn apply_inner_glow(
                 continue;
             }
             let g = tent_holes(&src, buf.w, buf.h, x, y, r) * k;
+            buf.px[idx] = Px::from_color(glow_combine(p.to_color(), color, g, blend));
+        }
+    }
+}
+
+/// Inner shadow in place: the shifted alpha-hole envelope darkens the
+/// inside of the contour. `size` maps to a tent radius, `distance` to the
+/// shift (both fractions of the smaller buffer side, resolution independent),
+/// `angle` is the shadow direction in degrees, and `smoothness` blends the
+/// linear tent envelope toward a smoothstep falloff.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_inner_shadow(
+    buf: &mut FloatBuf,
+    distance: f32,
+    angle: f32,
+    size: f32,
+    smoothness: f32,
+    intensity: f32,
+    color: Color,
+    blend: project::GlowBlend,
+) {
+    let k = (intensity / 100.0).clamp(0.0, 1.0);
+    if k <= 0.0 || buf.w == 0 || buf.h == 0 {
+        return;
+    }
+    let min_side = buf.w.min(buf.h) as f32;
+    let shift = distance.clamp(0.0, 100.0) / 100.0 * min_side * 0.25;
+    let rad = angle.to_radians();
+    let (dx, dy) = (shift * rad.cos(), shift * rad.sin());
+    let r = size.clamp(0.0, 100.0) / 100.0 * min_side * 0.25;
+    let smooth = (smoothness / 100.0).clamp(0.0, 1.0);
+    let src = buf.px.clone();
+    for y in 0..buf.h {
+        for x in 0..buf.w {
+            let idx = (y * buf.w + x) as usize;
+            let p = src[idx];
+            if p.a <= 0.0 {
+                continue;
+            }
+            let g0 = tent_holes_at(&src, buf.w, buf.h, x as f32 - dx, y as f32 - dy, r) * k;
+            let eased = g0 * g0 * (3.0 - 2.0 * g0);
+            let g = g0 + (eased - g0) * smooth;
             buf.px[idx] = Px::from_color(glow_combine(p.to_color(), color, g, blend));
         }
     }
@@ -1638,6 +1705,117 @@ mod tests {
             inner.r
         );
         assert_eq!(out.a, 0.0);
+    }
+
+    fn inner_shadow_fixture() -> FloatBuf {
+        let mut buf = FloatBuf {
+            w: 64,
+            h: 64,
+            px: vec![
+                Px {
+                    r: 0.8,
+                    g: 0.8,
+                    b: 0.8,
+                    a: 1.0
+                };
+                4096
+            ],
+        };
+        for y in 0..64 {
+            for x in 48..64 {
+                buf.px[(y * 64 + x) as usize] = Px {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.0,
+                };
+            }
+        }
+        buf
+    }
+
+    #[test]
+    fn inner_shadow_shades_inside_the_contour_with_smoothness_and_blend() {
+        use project::{Color, GlowBlend};
+        let base = inner_shadow_fixture();
+        let mut sharp = base.clone();
+        apply_inner_shadow(
+            &mut sharp,
+            40.0,
+            0.0,
+            30.0,
+            0.0,
+            100.0,
+            Color::BLACK,
+            GlowBlend::Normal,
+        );
+        // Shadow band hugs the left inner edge for angle 0.
+        let edge = sharp.px[32 * 64 + 1];
+        let interior = sharp.px[32 * 64 + 30];
+        let outside = sharp.px[32 * 64 + 52];
+        assert!(edge.r < 0.3, "left edge must darken, got {}", edge.r);
+        assert!(
+            (interior.r - 0.8).abs() < 0.02,
+            "deep interior must stay near base 0.8, got {}",
+            interior.r
+        );
+        assert_eq!(outside.a, 0.0, "transparent pixels stay untouched");
+
+        let mut smooth = base.clone();
+        apply_inner_shadow(
+            &mut smooth,
+            40.0,
+            0.0,
+            30.0,
+            100.0,
+            100.0,
+            Color::BLACK,
+            GlowBlend::Normal,
+        );
+        let max_diff = sharp
+            .px
+            .iter()
+            .zip(smooth.px.iter())
+            .map(|(a, b)| (a.r - b.r).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_diff > 0.05,
+            "smoothness must reshape the falloff: {max_diff}"
+        );
+
+        let tint = Color::rgba(1.0, 0.2, 0.2, 1.0);
+        let mut normal = base.clone();
+        apply_inner_shadow(
+            &mut normal,
+            20.0,
+            0.0,
+            30.0,
+            0.0,
+            100.0,
+            tint,
+            GlowBlend::Normal,
+        );
+        let mut multiply = base.clone();
+        apply_inner_shadow(
+            &mut multiply,
+            20.0,
+            0.0,
+            30.0,
+            0.0,
+            100.0,
+            tint,
+            GlowBlend::Multiply,
+        );
+        let blend_diff = normal
+            .px
+            .iter()
+            .zip(multiply.px.iter())
+            .map(|(a, b)| (a.r - b.r).abs().max((a.g - b.g).abs()))
+            .fold(0.0f32, f32::max);
+        assert!(
+            blend_diff > 0.05,
+            "blend mode must change the shadow color: {blend_diff}"
+        );
     }
 
     #[test]

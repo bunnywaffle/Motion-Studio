@@ -451,6 +451,15 @@ mod tests {
                 color: c(Color::WHITE),
                 blend: GlowBlend::Normal,
             }),
+            fx(EffectType::InnerShadow {
+                distance: p(12.0),
+                angle: p(135.0),
+                size: p(30.0),
+                smoothness: p(50.0),
+                intensity: p(70.0),
+                color: c(Color::BLACK),
+                blend: GlowBlend::Normal,
+            }),
             fx(EffectType::Dither {
                 amount: p(100.0),
                 levels: p(8.0),
@@ -482,7 +491,7 @@ mod tests {
             }),
             Effect::stock("s", StockPlugin::Solid),
         ];
-        assert_eq!(cases.len(), 36);
+        assert_eq!(cases.len(), 37);
         for fx in &cases {
             let decls = fx.declarations();
             assert!(!decls.is_empty(), "{:?}", fx.effect_type);

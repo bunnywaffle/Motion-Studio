@@ -3264,3 +3264,168 @@ fn test_text_properties_font_presets_and_color() {
         panic!("Expected text layer source");
     }
 }
+
+#[gpui_kit::test]
+fn test_move_tool_canvas_drag_moves_selected_layer(cx: &mut TestAppContext) {
+    use gpui_kit::component::Root;
+    use gpui_kit::point;
+    use gpui_kit::test::TestWindowExt;
+
+    cx.update(gpui_kit::init);
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    app_view.update(cx, |view, cx| {
+        view.state().update(cx, |s, cx| {
+            s.select_layer(Some("layer_accent".to_string()));
+            s.set_tool(crate::state::EditorTool::Move);
+            cx.notify();
+        });
+    });
+    let (before, anchor_before) = app_view.read_with(cx, |view, cx| {
+        let s = view.state().read(cx);
+        let fx = s.evaluate_current_frame().unwrap();
+        let layer = fx.get_layer("layer_accent").unwrap();
+        (layer.transform.position, layer.transform.anchor_point)
+    });
+    let mut bounds_before = None;
+    let mut bounds_after = None;
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        // The layer center is exactly where the pivot diamond sits: with
+        // the Move tool the pivot must not swallow the drag.
+        let bounds = window.find("canvas_layer_layer_accent").bounds();
+        bounds_before = Some(bounds);
+        let from = bounds.center();
+        window.drag(from, from + point(px(80.0), px(0.0)), cx);
+        window.render_frame(cx);
+        bounds_after = Some(window.find("canvas_layer_layer_accent").bounds());
+    })
+    .expect("update_window failed");
+    let (after, anchor_after) = app_view.read_with(cx, |view, cx| {
+        let s = view.state().read(cx);
+        let fx = s.evaluate_current_frame().unwrap();
+        let layer = fx.get_layer("layer_accent").unwrap();
+        (layer.transform.position, layer.transform.anchor_point)
+    });
+    assert!(
+        (after.x - before.x).abs() > 5.0,
+        "Move drag must move the layer: before={before:?} after={after:?}"
+    );
+    assert!(
+        (anchor_after.x - anchor_before.x).abs() < 0.01
+            && (anchor_after.y - anchor_before.y).abs() < 0.01,
+        "Move drag must not pan the pivot: {anchor_before:?} -> {anchor_after:?}"
+    );
+    let (b0, b1) = (bounds_before.unwrap(), bounds_after.unwrap());
+    assert!(
+        (b1.center().x - b0.center().x).abs() > px(5.0),
+        "rendered layer bounds must follow the Move drag: {b0:?} -> {b1:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn test_alt_pivot_drag_moves_anchor_once_and_keeps_pixels_fixed(cx: &mut TestAppContext) {
+    use gpui_kit::component::Root;
+    use gpui_kit::point;
+    use gpui_kit::test::TestWindowExt;
+    use gpui_kit::{
+        InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    };
+
+    cx.update(gpui_kit::init);
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(800.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    app_view.update(cx, |view, cx| {
+        view.state().update(cx, |s, cx| {
+            s.select_layer(Some("layer_accent".to_string()));
+            s.set_tool(crate::state::EditorTool::Move);
+            cx.notify();
+        });
+    });
+    let (anchor_before, corner_before) = app_view.read_with(cx, |view, cx| {
+        let s = view.state().read(cx);
+        let fx = s.evaluate_current_frame().unwrap();
+        let layer = fx.get_layer("layer_accent").unwrap();
+        let anchor = layer.transform.anchor_point;
+        (anchor, layer.local_to_world_point(project::Vec2::ZERO))
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let from = window.find("gizmo_anchor_layer_accent").bounds().center();
+        let to = from + point(px(80.0), px(0.0));
+        let modifiers = Modifiers {
+            alt: true,
+            ..Default::default()
+        };
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: from,
+                modifiers,
+                click_count: 1,
+                first_mouse: false,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+        for step in 1..=8 {
+            let fraction = step as f32 / 8.0;
+            window.dispatch_event(
+                MouseMoveEvent {
+                    position: point(
+                        from.x + (to.x - from.x) * fraction,
+                        from.y + (to.y - from.y) * fraction,
+                    ),
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers,
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+        }
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: to,
+                modifiers,
+                click_count: 1,
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+    })
+    .expect("update_window failed");
+    let (anchor_after, corner_after) = app_view.read_with(cx, |view, cx| {
+        let s = view.state().read(cx);
+        let fx = s.evaluate_current_frame().unwrap();
+        let layer = fx.get_layer("layer_accent").unwrap();
+        let anchor = layer.transform.anchor_point;
+        (anchor, layer.local_to_world_point(project::Vec2::ZERO))
+    });
+    let moved = (anchor_after - anchor_before).length();
+    // One 80px drag must move the pivot once (the old additive math
+    // re-applied the total every move and overshot by orders of magnitude).
+    assert!(
+        moved > 5.0 && moved < 400.0,
+        "pivot drag must apply one delta: {anchor_before:?} -> {anchor_after:?}"
+    );
+    assert!(
+        (corner_after - corner_before).length() < 1.0,
+        "pan-behind must keep rendered pixels fixed: {corner_before:?} -> {corner_after:?}"
+    );
+}

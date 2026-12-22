@@ -794,6 +794,16 @@ pub enum EvaluatedEffectType {
         color: Color,
         blend: project::GlowBlend,
     },
+    /// Inner shadow: shadow cast inward from the alpha contour.
+    InnerShadow {
+        distance: f32,
+        angle: f32,
+        size: f32,
+        smoothness: f32,
+        intensity: f32,
+        color: Color,
+        blend: project::GlowBlend,
+    },
     /// Ordered dither: posterize + Bayer threshold.
     Dither {
         amount: f32,
@@ -859,6 +869,7 @@ impl EvaluatedEffectType {
             Self::MatchColor { .. } => "Match Color",
             Self::MatchLight { .. } => "Match Light",
             Self::InnerGlow { .. } => "Inner Glow",
+            Self::InnerShadow { .. } => "Inner Shadow",
             Self::Dither { .. } => "Dither",
             Self::RimLight { .. } => "Rim Light",
             Self::Curves { .. } => "Tone Curve",
@@ -907,6 +918,7 @@ impl EvaluatedEffectType {
             Self::MatchColor { .. } => "net.sf.openfx.match_color",
             Self::MatchLight { .. } => "net.sf.openfx.match_light",
             Self::InnerGlow { .. } => "net.sf.openfx.inner_glow",
+            Self::InnerShadow { .. } => "net.sf.openfx.inner_shadow",
             Self::Dither { .. } => "net.sf.openfx.dither",
             Self::RimLight { .. } => "net.sf.openfx.rim_light",
             Self::Curves { .. } => "net.sf.openfx.custom.tone_curve",
@@ -950,6 +962,7 @@ impl EvaluatedEffectType {
                     | Self::MatchColor { .. }
                     | Self::MatchLight { .. }
                     | Self::InnerGlow { .. }
+                    | Self::InnerShadow { .. }
                     | Self::Dither { .. }
                     | Self::RimLight { .. }
             ),
@@ -1250,6 +1263,7 @@ impl EvaluatedEffectType {
             | Self::MatchColor { .. }
             | Self::MatchLight { .. }
             | Self::InnerGlow { .. }
+            | Self::InnerShadow { .. }
             | Self::Dither { .. }
             | Self::RimLight { .. }
             | Self::Curves { .. }
@@ -2686,6 +2700,23 @@ impl LayerStackEvaluator {
                             blend,
                         } => EvaluatedEffectType::InnerGlow {
                             size: eval_eff_prop("size", size.evaluate_at(time)),
+                            intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
+                            color: eval_eff_color("color", color.evaluate_at(time)),
+                            blend: *blend,
+                        },
+                        EffectType::InnerShadow {
+                            distance,
+                            angle,
+                            size,
+                            smoothness,
+                            intensity,
+                            color,
+                            blend,
+                        } => EvaluatedEffectType::InnerShadow {
+                            distance: eval_eff_prop("distance", distance.evaluate_at(time)),
+                            angle: eval_eff_prop("angle", angle.evaluate_at(time)),
+                            size: eval_eff_prop("size", size.evaluate_at(time)),
+                            smoothness: eval_eff_prop("smoothness", smoothness.evaluate_at(time)),
                             intensity: eval_eff_prop("intensity", intensity.evaluate_at(time)),
                             color: eval_eff_color("color", color.evaluate_at(time)),
                             blend: *blend,

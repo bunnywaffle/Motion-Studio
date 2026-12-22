@@ -1417,6 +1417,29 @@ impl GpuEffectEngine {
                                 0.0,
                             ],
                         ),
+                        EvaluatedEffectType::InnerShadow {
+                            distance,
+                            angle,
+                            size,
+                            smoothness,
+                            intensity,
+                            blend,
+                            ..
+                        } => (
+                            "inner_shadow",
+                            [
+                                *distance,
+                                *angle,
+                                *size,
+                                *smoothness,
+                                *intensity,
+                                blend.id(),
+                                0.0,
+                                0.0,
+                                0.0,
+                                0.0,
+                            ],
+                        ),
                         EvaluatedEffectType::Dither { amount, levels } => (
                             "dither",
                             [*amount, *levels, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
@@ -1540,7 +1563,8 @@ impl GpuEffectEngine {
                             [ref_high.r, ref_high.g, ref_high.b, 1.0],
                             [src_shadow.r, src_shadow.g, src_shadow.b, 1.0],
                         ],
-                        EvaluatedEffectType::InnerGlow { color, .. } => [
+                        EvaluatedEffectType::InnerGlow { color, .. }
+                        | EvaluatedEffectType::InnerShadow { color, .. } => [
                             [color.r, color.g, color.b, 1.0],
                             [0.0; 4],
                             [0.0; 4],

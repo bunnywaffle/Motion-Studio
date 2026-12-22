@@ -796,6 +796,19 @@ pub enum EffectType {
         #[serde(default)]
         blend: GlowBlend,
     },
+    /// Inner shadow: shadow cast inward from the alpha contour.
+    /// OFX plug-in `net.sf.openfx.inner_shadow`.
+    InnerShadow {
+        distance: Property<f32>,
+        angle: Property<f32>,
+        size: Property<f32>,
+        smoothness: Property<f32>,
+        intensity: Property<f32>,
+        #[serde(deserialize_with = "crate::property::de_property_or_value", default)]
+        color: Property<Color>,
+        #[serde(default)]
+        blend: GlowBlend,
+    },
     /// Ordered dither: posterize to `levels` + Bayer threshold.
     /// OFX plug-in `net.sf.openfx.dither`.
     Dither {
@@ -887,6 +900,7 @@ impl EffectType {
             Self::MatchColor { .. } => "Match Color",
             Self::MatchLight { .. } => "Match Light",
             Self::InnerGlow { .. } => "Inner Glow",
+            Self::InnerShadow { .. } => "Inner Shadow",
             Self::Dither { .. } => "Dither",
             Self::RimLight { .. } => "Rim Light",
             Self::Curves { .. } => "Tone Curve",
@@ -1401,6 +1415,26 @@ impl EffectType {
         }
     }
 
+    /// Construct an Inner Shadow effect type.
+    pub fn inner_shadow(
+        distance: f32,
+        angle: f32,
+        size: f32,
+        smoothness: f32,
+        intensity: f32,
+        color: Color,
+    ) -> Self {
+        Self::InnerShadow {
+            distance: Property::new("Distance", distance.clamp(0.0, 100.0)),
+            angle: Property::new("Angle", angle),
+            size: Property::new("Size", size.clamp(0.0, 100.0)),
+            smoothness: Property::new("Smoothness", smoothness.clamp(0.0, 100.0)),
+            intensity: Property::new("Intensity", intensity.clamp(0.0, 100.0)),
+            color: Property::new("Shadow Color", color),
+            blend: GlowBlend::Normal,
+        }
+    }
+
     /// Construct a Dither effect type.
     pub fn dither(amount: f32, levels: f32) -> Self {
         Self::Dither {
@@ -1470,6 +1504,7 @@ impl EffectType {
             Self::MatchColor { .. } => "net.sf.openfx.match_color",
             Self::MatchLight { .. } => "net.sf.openfx.match_light",
             Self::InnerGlow { .. } => "net.sf.openfx.inner_glow",
+            Self::InnerShadow { .. } => "net.sf.openfx.inner_shadow",
             Self::Dither { .. } => "net.sf.openfx.dither",
             Self::RimLight { .. } => "net.sf.openfx.rim_light",
             Self::Curves { .. } => "net.sf.openfx.custom.tone_curve",
@@ -1536,6 +1571,23 @@ impl Effect {
     /// Factory for creating an Invert color effect.
     pub fn invert(id: impl Into<String>, amount: f32) -> Self {
         Self::new(id, "Invert", EffectType::invert(amount))
+    }
+
+    /// Factory for creating an Inner Shadow effect.
+    pub fn inner_shadow(
+        id: impl Into<String>,
+        distance: f32,
+        angle: f32,
+        size: f32,
+        smoothness: f32,
+        intensity: f32,
+        color: Color,
+    ) -> Self {
+        Self::new(
+            id,
+            "Inner Shadow",
+            EffectType::inner_shadow(distance, angle, size, smoothness, intensity, color),
+        )
     }
 
     /// Factory for creating a Drop Shadow effect.
@@ -2043,7 +2095,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 color.set_value(next);
                 true
             }
-            EffectType::InnerGlow { color, .. } | EffectType::RimLight { color, .. }
+            EffectType::InnerGlow { color, .. }
+            | EffectType::InnerShadow { color, .. }
+            | EffectType::RimLight { color, .. }
                 if field.eq_ignore_ascii_case("color") =>
             {
                 color.set_value(next);
@@ -2160,7 +2214,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InnerGlow { color, .. } | EffectType::RimLight { color, .. } => {
+            EffectType::InnerGlow { color, .. }
+            | EffectType::InnerShadow { color, .. }
+            | EffectType::RimLight { color, .. } => {
                 if field.eq_ignore_ascii_case("color") {
                     Some(color)
                 } else {
@@ -2269,7 +2325,9 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InnerGlow { color, .. } | EffectType::RimLight { color, .. } => {
+            EffectType::InnerGlow { color, .. }
+            | EffectType::InnerShadow { color, .. }
+            | EffectType::RimLight { color, .. } => {
                 if field.eq_ignore_ascii_case("color") {
                     Some(color)
                 } else {
@@ -2389,7 +2447,7 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                 }
                 false
             }
-            EffectType::InnerGlow { blend, .. } => {
+            EffectType::InnerGlow { blend, .. } | EffectType::InnerShadow { blend, .. } => {
                 if field.eq_ignore_ascii_case("blend") {
                     if let Some(b) = GlowBlend::ALL.get(index).copied() {
                         *blend = b;
@@ -2439,7 +2497,7 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
-            EffectType::InnerGlow { blend, .. } => {
+            EffectType::InnerGlow { blend, .. } | EffectType::InnerShadow { blend, .. } => {
                 if field.eq_ignore_ascii_case("blend") {
                     Some(blend.index())
                 } else {
@@ -3120,6 +3178,31 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     return true;
                 }
             }
+            EffectType::InnerShadow {
+                distance,
+                angle,
+                size,
+                smoothness,
+                intensity,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("distance") {
+                    distance.set_value((distance.value + delta).clamp(0.0, 100.0));
+                    return true;
+                } else if param_name.eq_ignore_ascii_case("angle") {
+                    angle.set_value((angle.value + delta).clamp(0.0, 360.0));
+                    return true;
+                } else if param_name.eq_ignore_ascii_case("size") {
+                    size.set_value((size.value + delta).clamp(0.0, 100.0));
+                    return true;
+                } else if param_name.eq_ignore_ascii_case("smoothness") {
+                    smoothness.set_value((smoothness.value + delta).clamp(0.0, 100.0));
+                    return true;
+                } else if param_name.eq_ignore_ascii_case("intensity") {
+                    intensity.set_value((intensity.value + delta).clamp(0.0, 100.0));
+                    return true;
+                }
+            }
             EffectType::Dither { amount, levels } => {
                 if param_name.eq_ignore_ascii_case("amount") {
                     amount.set_value((amount.value + delta).clamp(0.0, 100.0));
@@ -3721,6 +3804,28 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     None
                 }
             }
+            EffectType::InnerShadow {
+                distance,
+                angle,
+                size,
+                smoothness,
+                intensity,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("distance") {
+                    Some(distance)
+                } else if param_name.eq_ignore_ascii_case("angle") {
+                    Some(angle)
+                } else if param_name.eq_ignore_ascii_case("size") {
+                    Some(size)
+                } else if param_name.eq_ignore_ascii_case("smoothness") {
+                    Some(smoothness)
+                } else if param_name.eq_ignore_ascii_case("intensity") {
+                    Some(intensity)
+                } else {
+                    None
+                }
+            }
             EffectType::Dither { amount, levels } => {
                 if param_name.eq_ignore_ascii_case("amount") {
                     Some(amount)
@@ -4277,6 +4382,28 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
             } => {
                 if param_name.eq_ignore_ascii_case("size") {
                     Some(size)
+                } else if param_name.eq_ignore_ascii_case("intensity") {
+                    Some(intensity)
+                } else {
+                    None
+                }
+            }
+            EffectType::InnerShadow {
+                distance,
+                angle,
+                size,
+                smoothness,
+                intensity,
+                ..
+            } => {
+                if param_name.eq_ignore_ascii_case("distance") {
+                    Some(distance)
+                } else if param_name.eq_ignore_ascii_case("angle") {
+                    Some(angle)
+                } else if param_name.eq_ignore_ascii_case("size") {
+                    Some(size)
+                } else if param_name.eq_ignore_ascii_case("smoothness") {
+                    Some(smoothness)
                 } else if param_name.eq_ignore_ascii_case("intensity") {
                     Some(intensity)
                 } else {
@@ -5555,6 +5682,61 @@ void mainImage(out vec4 fragColor, in vec2 uv, in vec4 inColor) {
                     blend.index(),
                 ),
             ],
+            EffectType::InnerShadow {
+                distance,
+                angle,
+                size,
+                smoothness,
+                intensity,
+                color,
+                blend,
+            } => vec![
+                scalar(
+                    "distance",
+                    "Distance",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "", 12.0),
+                    distance,
+                ),
+                scalar(
+                    "angle",
+                    "Angle",
+                    WidgetKind::Slider,
+                    ParamMeta::slider(0.0, 360.0, 5.0, 0, "°", 135.0),
+                    angle,
+                ),
+                scalar(
+                    "size",
+                    "Size",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 1.0, 0, "%", 30.0),
+                    size,
+                ),
+                scalar(
+                    "smoothness",
+                    "Smoothness",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 50.0),
+                    smoothness,
+                ),
+                scalar(
+                    "intensity",
+                    "Intensity",
+                    WidgetKind::Percentage,
+                    ParamMeta::slider(0.0, 100.0, 5.0, 0, "%", 70.0),
+                    intensity,
+                ),
+                PropDecl::color("color", "Shadow Color", color.value, color.is_animated()),
+                PropDecl::enumeration(
+                    "blend",
+                    "Blend",
+                    GlowBlend::ALL
+                        .iter()
+                        .map(|m| m.label().to_string())
+                        .collect(),
+                    blend.index(),
+                ),
+            ],
             EffectType::Dither { amount, levels } => vec![
                 scalar(
                     "amount",
@@ -5860,5 +6042,37 @@ mod tests {
             EffectType::Curves { curve } => assert!(curve.is_empty()),
             _ => panic!("expected curves"),
         }
+    }
+
+    #[test]
+    fn inner_shadow_effect_exposes_color_blend_and_smoothness() {
+        let mut fx = Effect::inner_shadow("is", 12.0, 135.0, 30.0, 50.0, 70.0, Color::BLACK);
+        assert_eq!(fx.effect_type.type_name(), "Inner Shadow");
+        assert_eq!(fx.effect_type.ofx_plugin_id(), "net.sf.openfx.inner_shadow");
+        let names: Vec<String> = fx.declarations().iter().map(|d| d.field.clone()).collect();
+        assert_eq!(
+            names,
+            [
+                "distance",
+                "angle",
+                "size",
+                "smoothness",
+                "intensity",
+                "color",
+                "blend"
+            ]
+        );
+        assert!(fx.get_param_property("smoothness").is_some());
+        assert!(fx.nudge_param("smoothness", 10.0));
+        assert_eq!(fx.get_param_property("smoothness").unwrap().value, 60.0);
+        let red = Color::from_hex("#ff0000").unwrap();
+        assert!(fx.set_color_value("color", red));
+        assert_eq!(fx.get_color_property("color").unwrap().value, red);
+        assert!(fx.set_enum_value("blend", 3));
+        assert_eq!(fx.get_enum_value("blend"), Some(3));
+        assert_eq!(
+            fx.get_enum_value("blend").map(|i| GlowBlend::ALL[i]),
+            Some(GlowBlend::Multiply)
+        );
     }
 }

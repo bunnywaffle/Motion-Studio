@@ -1736,6 +1736,67 @@ fn fx_inner_glow(uv: vec2<f32>, color: vec4<f32>, size: f32, intensity: f32, glo
     )
 }
 
+/// Inner shadow: shifted inward tent-blur of the alpha holes (mirrors
+/// `apply_inner_shadow`). Same 5x5 taps as inner glow with a shifted centre
+/// and a smoothness mix toward a smoothstep falloff.
+pub fn inner_shadow_resample() -> ColorFilter {
+    color_filter!(
+        "inner_shadow_resample",
+        r#"fn fx_shadow_hole(px: vec2<i32>, res: vec2<i32>) -> f32 {
+    if (px.x < 0 || px.y < 0 || px.x >= res.x || px.y >= res.y) {
+        return 1.0;
+    }
+    return 1.0 - textureLoad(src_tex, px, 0).a;
+}
+fn fx_glow_mix_shadow(base: vec3<f32>, glow: vec3<f32>, g: f32, blend: f32) -> vec3<f32> {
+    var bc = glow;
+    if (blend > 2.5) {
+        bc = base * glow;
+    } else if (blend > 1.5) {
+        bc = clamp(base + glow, vec3<f32>(0.0), vec3<f32>(1.0));
+    } else if (blend > 0.5) {
+        bc = vec3<f32>(1.0) - (vec3<f32>(1.0) - base) * (vec3<f32>(1.0) - glow);
+    }
+    return mix(base, bc, clamp(g, 0.0, 1.0));
+}
+fn fx_inner_shadow(uv: vec2<f32>, color: vec4<f32>, distance: f32, angle: f32, size: f32, smoothness: f32, intensity: f32, shadow: vec3<f32>, blend: f32, res: vec2<f32>) -> vec4<f32> {
+    let k = clamp(intensity / 100.0, 0.0, 1.0);
+    if (k <= 0.0 || color.a <= 0.0) {
+        return color;
+    }
+    let min_side = min(res.x, res.y);
+    let shift = clamp(distance, 0.0, 100.0) / 100.0 * min_side * 0.25;
+    let rad = radians(angle);
+    let dx = shift * cos(rad);
+    let dy = shift * sin(rad);
+    let r = clamp(size, 0.0, 100.0) / 100.0 * min_side * 0.25;
+    let sm = clamp(smoothness / 100.0, 0.0, 1.0);
+    let X = uv * res - vec2<f32>(0.5);
+    let ri = vec2<i32>(i32(res.x), i32(res.y));
+    // Tent 1-2-4-2-1 by index arithmetic (no arrays: dynamic indexing
+    // crashes some D3D drivers at pipeline creation).
+    var acc = 0.0;
+    for (var i = -2; i <= 2; i++) {
+        var wi = 1.0;
+        if (abs(i) == 1) { wi = 2.0; }
+        if (i == 0) { wi = 4.0; }
+        for (var j = -2; j <= 2; j++) {
+            var wj = 1.0;
+            if (abs(j) == 1) { wj = 2.0; }
+            if (j == 0) { wj = 4.0; }
+            let sx = i32(floor(X.x - dx + f32(j) * r * 0.5 + 0.5));
+            let sy = i32(floor(X.y - dy + f32(i) * r * 0.5 + 0.5));
+            acc = acc + wi * wj * fx_shadow_hole(vec2<i32>(sx, sy), ri);
+        }
+    }
+    let g0 = acc / 144.0 * k;
+    let eased = g0 * g0 * (3.0 - 2.0 * g0);
+    let g = mix(g0, eased, sm);
+    return vec4<f32>(fx_glow_mix_shadow(color.rgb, shadow, g, blend), color.a);
+}"#
+    )
+}
+
 /// Ordered dither: posterize + Bayer threshold (mirrors `apply_dither`).
 /// Deterministic point filter; pixel grid comes from RES.
 pub fn dither_filter() -> ColorFilter {
@@ -2888,6 +2949,7 @@ pub fn resample_filters() -> Vec<ColorFilter> {
         cel_shade_resample(),
         match_grade_resample(),
         inner_glow_resample(),
+        inner_shadow_resample(),
         dither_filter(),
         rim_light_resample(),
         oil_paint_resample(),
@@ -3083,6 +3145,7 @@ mod tests {
             ("cel_shade_resample", "fx_cel_shade(uv, color, u.params[0].x, u.params[0].y, u.params[0].z, u.params[0].w, u.colors[0].rgb, u.params[1].x, u.colors[1].rgb, u.params[1].y, RES)"),
             ("match_grade_resample", "fx_match_grade(uv, color, u.params[0].x, u.colors[0].rgb, u.colors[1].rgb, u.colors[2].rgb, u.colors[3].rgb, vec3<f32>(u.params[0].y, u.params[0].z, u.params[0].w), vec3<f32>(u.params[1].x, u.params[1].y, u.params[1].z), 0.0)"),
             ("inner_glow_resample", "fx_inner_glow(uv, color, u.params[0].x, u.params[0].y, u.colors[0].rgb, u.params[0].z, RES)"),
+            ("inner_shadow_resample", "fx_inner_shadow(uv, color, u.params[0].x, u.params[0].y, u.params[0].z, u.params[0].w, u.params[1].x, u.colors[0].rgb, u.params[1].y, RES)"),
             ("dither_filter", "fx_dither(uv, color, u.params[0].x, u.params[0].y, RES)"),
             ("rim_light_resample", "fx_rim_light(uv, color, u.params[0].x, u.params[0].y, u.params[0].z, u.colors[0].rgb, u.params[1].x, u.params[0].w, RES)"),
             ("oil_paint_resample", "fx_oil_paint(uv, color, u.params[0].x, u.params[0].y, RES)"),

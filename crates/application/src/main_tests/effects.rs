@@ -3163,6 +3163,10 @@ fn test_settings_dialog_theme_switching_and_persistence(cx: &mut TestAppContext)
         window.render_frame(cx);
         assert_eq!(crate::state::accent_index(), 2);
         assert!(app_view.read(cx).show_settings);
+        assert!(window.find("settings_accent_teal").visible());
+        window.click("settings_accent_teal", cx);
+        window.render_frame(cx);
+        assert_eq!(crate::state::accent_index(), 8);
         window.click("settings_accent_blue", cx);
         window.render_frame(cx);
         assert_eq!(crate::state::accent_index(), 0);

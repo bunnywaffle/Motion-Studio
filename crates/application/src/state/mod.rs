@@ -493,7 +493,10 @@ fn load_plugin_state() -> (
 
 /// Accent palette names offered in Settings; index picks the accent pair
 /// used by `panels::ae::accent` (index 0 is the classic Pro Blue).
-pub const ACCENT_NAMES: &[&str] = &["blue", "violet", "emerald", "orange", "red", "cyan", "pink"];
+pub const ACCENT_NAMES: &[&str] = &[
+    "blue", "violet", "emerald", "orange", "red", "cyan", "pink", "amber", "teal", "indigo",
+    "rose", "lime", "sky", "fuchsia", "slate",
+];
 
 static ACCENT_INDEX: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 

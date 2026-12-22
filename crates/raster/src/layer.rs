@@ -1109,6 +1109,7 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
         EvaluatedEffectType::MatchColor { .. } => 36,
         EvaluatedEffectType::MatchLight { .. } => 37,
         EvaluatedEffectType::InnerGlow { .. } => 38,
+        EvaluatedEffectType::InnerShadow { .. } => 42,
         EvaluatedEffectType::Dither { .. } => 39,
         EvaluatedEffectType::RimLight { .. } => 40,
         EvaluatedEffectType::Curves { .. } => 35,
@@ -1145,6 +1146,23 @@ fn effect_hash(fx: &EvaluatedEffectType, h: &mut DefaultHasher) {
             blend,
         } => {
             size.to_bits().hash(h);
+            intensity.to_bits().hash(h);
+            color_hash(color, h);
+            (*blend as u8).hash(h);
+        }
+        EvaluatedEffectType::InnerShadow {
+            distance,
+            angle,
+            size,
+            smoothness,
+            intensity,
+            color,
+            blend,
+        } => {
+            distance.to_bits().hash(h);
+            angle.to_bits().hash(h);
+            size.to_bits().hash(h);
+            smoothness.to_bits().hash(h);
             intensity.to_bits().hash(h);
             color_hash(color, h);
             (*blend as u8).hash(h);

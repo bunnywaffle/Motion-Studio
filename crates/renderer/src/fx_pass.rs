@@ -661,6 +661,11 @@ impl FxPass {
                 "fx_inner_glow(uv, color, u.params[0].x, u.params[0].y, u.colors[0].rgb, u.params[0].z, vec2<f32>(u.misc.y, u.misc.z))",
                 true,
             ),
+            "inner_shadow" => (
+                ef::inner_shadow_resample().wgsl,
+                "fx_inner_shadow(uv, color, u.params[0].x, u.params[0].y, u.params[0].z, u.params[0].w, u.params[1].x, u.colors[0].rgb, u.params[1].y, vec2<f32>(u.misc.y, u.misc.z))",
+                true,
+            ),
             "dither" => (
                 ef::dither_filter().wgsl,
                 "fx_dither(uv, color, u.params[0].x, u.params[0].y, vec2<f32>(u.misc.y, u.misc.z))",
@@ -1850,7 +1855,7 @@ struct FxUniforms {
 /// CPU kernel within u8 rounding (gentle point math, no time seeds, no
 /// spatial resampling): the set the live GPU chain may take without
 /// visual change. Same audit bar as [`CHAIN_SAFE_STOCK`].
-pub const CHAIN_SAFE_BUILTIN: [&str; 20] = [
+pub const CHAIN_SAFE_BUILTIN: [&str; 21] = [
     "brightness_contrast",
     "tint",
     "levels",
@@ -1870,6 +1875,7 @@ pub const CHAIN_SAFE_BUILTIN: [&str; 20] = [
     "match_color",
     "match_light",
     "inner_glow",
+    "inner_shadow",
     "rim_light",
 ];
 
@@ -1894,6 +1900,7 @@ pub fn builtin_gpu_id(effect: &compositor::EvaluatedEffectType) -> Option<&'stat
         E::MatchColor { .. } => Some("match_color"),
         E::MatchLight { .. } => Some("match_light"),
         E::InnerGlow { .. } => Some("inner_glow"),
+        E::InnerShadow { .. } => Some("inner_shadow"),
         E::RimLight { .. } => Some("rim_light"),
         // NOTE: no "dither" arm on purpose. Ordered thresholds flip on
         // u8-quantized gradients (1/(levels-1) per flipped bit), the same
@@ -1952,6 +1959,7 @@ mod tests {
             "match_color",
             "match_light",
             "inner_glow",
+            "inner_shadow",
             "rim_light",
         ];
         let mut ids: Vec<&str> = ef::all_color_filters().iter().map(|f| f.id).collect();

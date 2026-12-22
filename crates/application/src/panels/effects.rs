@@ -145,6 +145,7 @@ fn effect_gpu_accelerated(plugin_id: &str) -> bool {
             | "net.sf.openfx.warp"
             | "net.sf.openfx.oil_paint"
             | "net.sf.openfx.inner_glow"
+            | "net.sf.openfx.inner_shadow"
             | "net.sf.openfx.rim_light"
     ) {
         return true;
@@ -387,6 +388,9 @@ pub(crate) fn effect_template_for(plugin_id: &str) -> Option<EffectType> {
         "net.sf.openfx.match_color" => EffectType::match_color(100.0),
         "net.sf.openfx.match_light" => EffectType::match_light(100.0),
         "net.sf.openfx.inner_glow" => EffectType::inner_glow(40.0, 75.0, Color::WHITE),
+        "net.sf.openfx.inner_shadow" => {
+            EffectType::inner_shadow(12.0, 135.0, 30.0, 50.0, 70.0, Color::BLACK)
+        }
         "net.sf.openfx.dither" => EffectType::dither(100.0, 8.0),
         "net.sf.openfx.rim_light" => EffectType::rim_light(135.0, 30.0, Color::WHITE, 80.0),
         "net.sf.openfx.trim_path" => EffectType::trim_path(0.0, 100.0, 0.0),
