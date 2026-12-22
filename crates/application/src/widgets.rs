@@ -391,7 +391,6 @@ pub(crate) fn gradient_editor(
     }
     let prefix = target.id_prefix();
     let sel = selected.min(stops.len().saturating_sub(1));
-    let sel_color = stops.get(sel).map(|s| s.color).unwrap_or(Color::WHITE);
 
     // N-stop preview bar (GPUI has no gradient fills): sample the stops.
     let probe = FillGradient {
@@ -624,39 +623,28 @@ pub(crate) fn gradient_editor(
         );
     }
     let mut col = v_flex().gap_1().child(type_row).child(wrap);
-    // Selected stop: chip + hex + caller-built color editor.
-    {
-        let hex = format!(
-            "#{:02X}{:02X}{:02X}",
-            (sel_color.r * 255.0).round() as u8,
-            (sel_color.g * 255.0).round() as u8,
-            (sel_color.b * 255.0).round() as u8
-        );
-        col = col.child(
-            h_flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .child(
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
-                        .child(
-                            div()
-                                .w(px(20.))
-                                .h(px(14.))
-                                .rounded_sm()
-                                .bg(to_rgba(sel_color)),
-                        )
-                        .child(
-                            div()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(format!("Stop {} · {hex}", sel + 1)),
-                        ),
-                )
-                .child(stop_color_editor),
-        );
-    }
+    // Selected stop: the caller-built editor already shows swatch + hex.
+    col = col.child(
+        h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(12.))
+                    .text_color(panels::ae::dim())
+                    .child(format!("Stop {}", sel + 1)),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .flex()
+                    .justify_end()
+                    .child(stop_color_editor),
+            ),
+    );
     // Reverse + presets (single-undo whole-gradient commits).
     {
         let presets: [(&str, Color, Color); 4] = [

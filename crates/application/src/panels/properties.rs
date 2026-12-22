@@ -41,6 +41,8 @@ pub struct PropertiesPanel {
     /// Shape Width Profile (taper) group.
     pub profile_section_expanded: bool,
     pub transform_expanded: bool,
+    /// Disclose the Z / X-rotation / Y-rotation transform rows.
+    pub transform_3d_expanded: bool,
     pub switches_expanded: bool,
     pub effects_expanded: bool,
     pub masks_expanded: bool,
@@ -257,6 +259,7 @@ impl PropertiesPanel {
             stroke_section_expanded: true,
             profile_section_expanded: false,
             transform_expanded: true,
+            transform_3d_expanded: false,
             switches_expanded: false,
             effects_expanded: true,
             masks_expanded: true,
@@ -856,15 +859,22 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
             let mut val_view = div()
                 .id(edit_id)
                 .test_support()
-                .px_1p5()
-                .py_0p5()
+                .h(px(22.))
+                .min_w(px(52.))
+                .px_2()
+                .rounded_md()
                 .border_1()
-                .rounded_sm()
-                .text_xs();
+                .border_color(ae::border())
+                .text_size(px(12.))
+                .font_medium()
+                .text_color(ae::text())
+                .flex()
+                .items_center()
+                .justify_center();
 
             if is_linked {
                 val_view = val_view
-                    .bg(ae::gunmetal())
+                    .bg(ae::control())
                     .border_color(ae::danger())
                     .text_color(ae::danger())
                     .cursor_not_allowed();
@@ -872,17 +882,13 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                 val_view = val_view
                     .bg(ae::tint())
                     .border_color(ae::haze())
-                    .text_color(ae::silver())
+                    .text_color(ae::text())
                     .hover(|s| s.bg(ae::tint_hover()))
                     .cursor_col_resize();
             } else {
                 val_view = val_view
-                    .bg(cx.theme().muted)
-                    .hover(|s| {
-                        s.bg(cx.theme().accent)
-                            .text_color(cx.theme().accent_foreground)
-                    })
-                    .border_color(cx.theme().border)
+                    .bg(ae::control())
+                    .hover(|s| s.bg(ae::hover()).border_color(ae::haze()))
                     .cursor_col_resize();
             }
 
@@ -1160,11 +1166,18 @@ pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
             let mut val_view = div()
                 .id(edit_id)
                 .test_support()
-                .px_1p5()
-                .py_0p5()
-                .rounded_sm()
-                .text_xs()
-                .font_medium();
+                .w(px(68.))
+                .h(px(22.))
+                .rounded_md()
+                .border_1()
+                .border_color(ae::border())
+                .bg(ae::control())
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.))
+                .font_medium()
+                .text_color(ae::text());
 
             if is_linked {
                 val_view = val_view
@@ -1173,14 +1186,12 @@ pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
                     .cursor_not_allowed();
             } else if has_modifier {
                 val_view = val_view
-                    .text_color(ae::haze())
                     .bg(ae::tint())
-                    .hover(|s| s.text_color(ae::silver()).bg(ae::tint_hover()))
+                    .hover(|s| s.bg(ae::tint_hover()))
                     .cursor_col_resize();
             } else {
                 val_view = val_view
-                    .text_color(ae::haze())
-                    .hover(|s| s.text_color(ae::ash()).bg(ae::tint()))
+                    .hover(|s| s.bg(ae::hover()).border_color(ae::haze()))
                     .cursor_col_resize();
             }
 
@@ -2830,25 +2841,28 @@ pub(crate) fn fx_swatch_row(args: FxSwatchRowArgs<'_>) -> AnyElement {
         h_flex()
             .items_center()
             .justify_between()
-            .text_xs()
-            .border_b_1()
-            .border_color(cx.theme().border)
+            .gap_2()
             .child(
                 h_flex()
+                    .flex_1()
+                    .min_w_0()
                     .gap_1p5()
                     .items_center()
                     .child(
                         div()
-                            .text_color(cx.theme().muted_foreground)
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(ae::dim())
                             .child(label.to_string()),
                     )
                     .child(
                         div()
-                            .w(px(20.))
+                            .flex_none()
+                            .w(px(18.))
                             .h(px(14.))
-                            .rounded_sm()
+                            .rounded_md()
                             .border_1()
-                            .border_color(cx.theme().border)
+                            .border_color(ae::border())
                             .bg(Rgba {
                                 r: current.r,
                                 g: current.g,
@@ -2856,10 +2870,18 @@ pub(crate) fn fx_swatch_row(args: FxSwatchRowArgs<'_>) -> AnyElement {
                                 a: 1.0,
                             }),
                     )
-                    .child(div().text_color(cx.theme().foreground).child(cur_hex)),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(ae::text())
+                            .child(cur_hex),
+                    ),
             )
             .child(
                 h_flex()
+                    .flex_none()
                     .gap_0p5()
                     .children(fx_color_modify_pill(state, layer_id, eff_id, field, cx))
                     .child(match wheel {
@@ -3380,7 +3402,7 @@ fn render_tool_settings(
 fn prop_section<F>(
     id: &'static str,
     title: String,
-    _icon: IconName,
+    icon: IconName,
     expanded: bool,
     on_toggle: F,
     _cx: &App,
@@ -3392,44 +3414,67 @@ where
     let header_el = h_flex()
         .id(SharedString::from(format!("props_section_{id}")))
         .test_support()
-        .gap_1p5()
+        .gap_2()
         .items_center()
-        .font_semibold()
-        .text_xs()
-        .text_color(if expanded { ae::text() } else { ae::dim() })
+        .px_3()
+        .py_1p5()
         .cursor_pointer()
+        .hover(|s| s.bg(ae::hover()))
         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
             on_toggle(cx);
         })
         .child(
             div()
-                .w(px(10.))
+                .w(px(20.))
+                .h(px(20.))
+                .rounded_md()
+                .bg(ae::tint())
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(if expanded { ae::accent() } else { ae::dim() })
+                .child(icon_box(icon)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .font_semibold()
+                .text_size(px(13.))
+                .text_color(if expanded { ae::text() } else { ae::dim() })
+                .child(title),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
                 .text_color(if expanded { ae::accent() } else { ae::dim() })
                 .child(if expanded { "▾" } else { "▸" }),
         )
-        .child(title)
         .into_any_element();
-    let mut chrome = v_flex()
-        .px_2()
-        .py_1()
-        .bg(ae::panel())
-        .hover(|s| s.bg(ae::hover()))
-        .child(header_el);
-    if expanded {
-        chrome = chrome.border_b_1().border_color(ae::border());
-    }
-    let chrome = chrome.into_any_element();
     let content = body
         .filter(|_| expanded)
-        .map(|b| div().py_1p5().bg(ae::crypt()).child(b).into_any_element())
+        .map(|b| {
+            div()
+                .px_3()
+                .pb_2()
+                .pt_1()
+                .bg(ae::crypt())
+                .child(b)
+                .into_any_element()
+        })
         .unwrap_or_else(|| div().into_any_element());
-    div()
-        .border_b_1()
+    v_flex()
+        .flex_none()
+        .rounded_lg()
+        .border_1()
         .border_color(ae::border())
+        .bg(ae::panel())
+        .overflow_hidden()
         .child(
             Collapsible::new()
                 .open(expanded)
-                .child(chrome)
+                .child(header_el)
                 .content(content),
         )
         .into_any_element()
@@ -3490,12 +3535,9 @@ fn shape_fill_row(args: ShapeFillRowArgs<'_>) -> Vec<AnyElement> {
     let row = h_flex()
         .items_center()
         .justify_between()
-        .text_xs()
-        .border_b_1()
-        .border_color(cx.theme().border)
         .child(
             h_flex()
-                .gap_1()
+                .gap_1p5()
                 .items_center()
                 .child(property_stopwatch(
                     state,
@@ -3504,7 +3546,7 @@ fn shape_fill_row(args: ShapeFillRowArgs<'_>) -> Vec<AnyElement> {
                     fill.is_animated(),
                     cx,
                 ))
-                .child(div().text_color(cx.theme().muted_foreground).child("Fill")),
+                .child(div().text_size(px(12.)).text_color(ae::dim()).child("Fill")),
         )
         .child(
             h_flex()
@@ -3539,8 +3581,8 @@ fn shape_fill_row(args: ShapeFillRowArgs<'_>) -> Vec<AnyElement> {
                 ))
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
                         .child(shape_hex),
                 ),
         )
@@ -3592,17 +3634,15 @@ fn shape_stroke_rows(
     let stroke_row = h_flex()
         .items_center()
         .justify_between()
-        .text_xs()
-        .border_b_1()
-        .border_color(cx.theme().border)
         .child(
             h_flex()
                 .gap_1p5()
                 .items_center()
                 .child(
                     div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("Stroke"),
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
+                        .child("Stroke Color"),
                 )
                 .child(
                     div()
@@ -3610,9 +3650,9 @@ fn shape_stroke_rows(
                         .test_support()
                         .w(px(20.))
                         .h(px(14.))
-                        .rounded_sm()
+                        .rounded_md()
                         .border_1()
-                        .border_color(cx.theme().border)
+                        .border_color(ae::border())
                         .bg(Rgba {
                             r: sc.r,
                             g: sc.g,
@@ -3622,65 +3662,56 @@ fn shape_stroke_rows(
                 )
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(cx.theme().foreground)
+                        .text_size(px(12.))
+                        .text_color(ae::text())
                         .child(sc_hex),
-                )
-                .child(
-                    div()
-                        .id("shape_stroke_wheel")
-                        .test_support()
-                        .px_2()
-                        .py_0p5()
-                        .rounded_sm()
-                        .cursor_pointer()
-                        .text_xs()
-                        .text_color(if open {
-                            cx.theme().accent_foreground
-                        } else {
-                            cx.theme().muted_foreground
-                        })
-                        .bg(if open {
-                            cx.theme().accent
-                        } else {
-                            cx.theme().muted
-                        })
-                        .child(if open { "Close" } else { "Edit" })
-                        .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
-                            // Opening the editor seeds opaque into the model
-                            // when the stroke is still transparent: picks
-                            // build on the model color, so without this every
-                            // pick would stay invisible (alpha 0 preserved).
-                            // (The A slider can still take it back to 0.)
-                            let seeded = stroke_editor_seed(sc);
-                            if !open && seeded != sc {
-                                s_seed.update(cx, |s, cx| {
-                                    if let Some(lid) = s.selected_layer_id.clone() {
-                                        let _ = s.set_layer_shape_stroke(&lid, seeded);
-                                        cx.notify();
-                                    }
-                                });
-                            }
-                            ed_toggle.update(cx, |this, cx| {
-                                this.set_expanded(!open, seeded);
-                                cx.notify();
-                            });
-                            if !open {
-                                InspectorColorPicker::sync_inputs(&ed_toggle, None, window, cx);
-                            }
-                        }),
                 ),
+        )
+        .child(
+            div()
+                .id("shape_stroke_wheel")
+                .test_support()
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(if open { ae::accent() } else { ae::border() })
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(if open { ae::on_accent() } else { ae::text() })
+                .bg(if open { ae::accent() } else { ae::control() })
+                .child(if open { "Close" } else { "Edit" })
+                .on_mouse_down(MouseButton::Left, move |_event, window, cx| {
+                    // Opening the editor seeds opaque into the model
+                    // when the stroke is still transparent: picks
+                    // build on the model color, so without this every
+                    // pick would stay invisible (alpha 0 preserved).
+                    // (The A slider can still take it back to 0.)
+                    let seeded = stroke_editor_seed(sc);
+                    if !open && seeded != sc {
+                        s_seed.update(cx, |s, cx| {
+                            if let Some(lid) = s.selected_layer_id.clone() {
+                                let _ = s.set_layer_shape_stroke(&lid, seeded);
+                                cx.notify();
+                            }
+                        });
+                    }
+                    ed_toggle.update(cx, |this, cx| {
+                        this.set_expanded(!open, seeded);
+                        cx.notify();
+                    });
+                    if !open {
+                        InspectorColorPicker::sync_inputs(&ed_toggle, None, window, cx);
+                    }
+                }),
         )
         .into_any_element();
     let width_row = h_flex()
         .items_center()
         .justify_between()
-        .text_xs()
-        .border_b_1()
-        .border_color(cx.theme().border)
         .child(
             h_flex()
-                .gap_1()
+                .gap_1p5()
                 .items_center()
                 .child(property_stopwatch(
                     state,
@@ -3691,7 +3722,8 @@ fn shape_stroke_rows(
                 ))
                 .child(
                     div()
-                        .text_color(cx.theme().muted_foreground)
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
                         .child("Stroke Width"),
                 ),
         )
@@ -3744,7 +3776,7 @@ fn shape_enum_pill(args: ShapeEnumPillArgs<'_>) -> AnyElement {
         current,
         options,
         set,
-        cx,
+        cx: _cx,
     } = args;
     let s_set = state.clone();
     let lid = layer_id.to_string();
@@ -3761,12 +3793,10 @@ fn shape_enum_pill(args: ShapeEnumPillArgs<'_>) -> AnyElement {
     h_flex()
         .items_center()
         .justify_between()
-        .text_xs()
-        .border_b_1()
-        .border_color(cx.theme().border)
         .child(
             div()
-                .text_color(cx.theme().muted_foreground)
+                .text_size(px(12.))
+                .text_color(ae::dim())
                 .child(label.to_string()),
         )
         .child(
@@ -3776,14 +3806,14 @@ fn shape_enum_pill(args: ShapeEnumPillArgs<'_>) -> AnyElement {
                 .cursor_pointer()
                 .px_2()
                 .py_0p5()
-                .min_w(px(90.))
-                .rounded_sm()
-                .bg(cx.theme().muted)
-                .hover(|s| {
-                    s.bg(cx.theme().accent)
-                        .text_color(cx.theme().accent_foreground)
-                })
-                .text_color(cx.theme().foreground)
+                .min_w(px(104.))
+                .rounded_md()
+                .border_1()
+                .border_color(ae::border())
+                .bg(ae::control())
+                .hover(|s| s.bg(ae::hover()).border_color(ae::haze()))
+                .text_color(ae::text())
+                .text_size(px(12.))
                 .text_center()
                 .child(shown)
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
@@ -3797,22 +3827,22 @@ fn shape_enum_pill(args: ShapeEnumPillArgs<'_>) -> AnyElement {
 }
 
 /// "Add Trim Path" button for shape STROKE sections without a trim effect.
-fn add_trim_path_row(state: &Entity<EditorState>, cx: &App) -> AnyElement {
+fn add_trim_path_row(state: &Entity<EditorState>, _cx: &App) -> AnyElement {
     let s_trim = state.clone();
     div()
         .id("shape_trim_path_add")
         .test_support()
         .cursor_pointer()
-        .px_2()
-        .py_0p5()
-        .rounded_sm()
-        .bg(cx.theme().muted)
-        .hover(|s| {
-            s.bg(cx.theme().accent)
-                .text_color(cx.theme().accent_foreground)
-        })
-        .text_xs()
-        .text_color(cx.theme().foreground)
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .border_1()
+        .border_color(ae::border())
+        .bg(ae::control())
+        .hover(|s| s.bg(ae::hover()).border_color(ae::haze()))
+        .text_size(px(12.))
+        .text_color(ae::text())
+        .text_center()
         .child("Add Trim Path")
         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
             s_trim.update(cx, |s, cx| {
@@ -3861,7 +3891,7 @@ fn shape_stroke_section(args: ShapeStrokeSectionArgs<'_>) -> AnyElement {
     } = args;
     let lid = layer.id.clone();
     let mut body = v_flex()
-        .gap_2()
+        .gap_1p5()
         .child(shape_enum_pill(ShapeEnumPillArgs {
             state,
             layer_id: &lid,
@@ -3946,12 +3976,9 @@ fn shape_stroke_section(args: ShapeStrokeSectionArgs<'_>) -> AnyElement {
             h_flex()
                 .items_center()
                 .justify_between()
-                .text_xs()
-                .border_b_1()
-                .border_color(cx.theme().border)
                 .child(
                     h_flex()
-                        .gap_1()
+                        .gap_1p5()
                         .items_center()
                         .child(property_stopwatch(
                             state,
@@ -3960,7 +3987,7 @@ fn shape_stroke_section(args: ShapeStrokeSectionArgs<'_>) -> AnyElement {
                             prop.is_animated(),
                             cx,
                         ))
-                        .child(div().text_color(cx.theme().muted_foreground).child(label)),
+                        .child(div().text_size(px(12.)).text_color(ae::dim()).child(label)),
                 )
                 .child(scrub_field(ScrubFieldArgs {
                     id: (SharedString::from(format!("{key}_field"))).into(),
@@ -4086,13 +4113,13 @@ where
     let header = h_flex()
         .gap_1p5()
         .items_center()
-        .text_xs()
+        .text_size(px(12.))
         .child(
             div()
                 .id(toggle_id)
                 .test_support()
                 .cursor_pointer()
-                .px_1()
+                .w(px(16.))
                 .text_color(ae::dim())
                 .hover(|s| s.text_color(ae::text()))
                 .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
@@ -5794,7 +5821,7 @@ fn render_applied_effect_card(
     let fx_open = !collapsed.contains(&eff_id);
 
     // Parameter body (nested inside the collapsible card below).
-    let mut effect_box = v_flex().gap_1p5();
+    let mut effect_box = v_flex().gap_2();
 
     let has_any_modifier = layer
         .modifier_graphs
@@ -5804,7 +5831,7 @@ fn render_applied_effect_card(
     let header_row = h_flex()
         .items_center()
         .justify_between()
-        .text_xs()
+        .text_size(px(12.))
         .child(
             h_flex()
                 .gap_1p5()
@@ -5817,8 +5844,9 @@ fn render_applied_effect_card(
                         )))
                         .test_support()
                         .cursor_pointer()
-                        .w(px(10.))
-                        .text_color(cx.theme().muted_foreground)
+                        .w(px(14.))
+                        .text_size(px(11.))
+                        .text_color(ae::dim())
                         .hover(|s| s.text_color(ae::text()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             let key = eff_id_disc.clone();
@@ -7367,10 +7395,10 @@ fn render_applied_effect_card(
         .id(SharedString::from(format!("applied_effect_{}", effect.id)))
         .test_support()
         .p_2()
-        .rounded_sm()
-        .bg(cx.theme().secondary)
-        .gap_1p5()
-        .border_t_2()
+        .rounded_md()
+        .bg(ae::control())
+        .gap_2()
+        .border_1()
         .border_color({
             let show = fx_hover == &Some(row_idx)
                 && fx_drag
@@ -7380,7 +7408,7 @@ fn render_applied_effect_card(
             if show {
                 ae::fog()
             } else {
-                cx.theme().secondary.into()
+                ae::border()
             }
         })
         .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
@@ -7446,10 +7474,9 @@ fn render_applied_effects(args: RenderAppliedEffectsArgs<'_>) -> AnyElement {
             .test_support()
             .p_2()
             .rounded_sm()
-            .bg(cx.theme().secondary)
-            .text_xs()
-            .text_color(cx.theme().muted_foreground)
-            .child("No effects applied. Click an effect in the Effects tab to apply.")
+            .text_size(px(12.))
+            .text_color(ae::dim())
+            .child("No effects applied. Add one from the Effects tab.")
             .into_any_element()
     } else {
         let mut fx_col = v_flex().id("applied_effects_list").test_support().gap_2();
@@ -7579,7 +7606,7 @@ fn render_text_source_section(
     let _s_col = panel.state.clone();
     let s_typo = panel.state.clone();
 
-    let cur_text = text.value.clone();
+    let _cur_text = text.value.clone();
     let cur_fs = font_size.value;
     let _cur_fam = font_family.clone();
     let cur_col = fill_color.value;
@@ -8450,7 +8477,7 @@ fn render_text_source_section(
 
     let text_section = prop_section(
         "text_source",
-        format!("Typography & Text (\"{}\")", cur_text),
+        "Text".to_string(),
         IconName::Type,
         panel.source_expanded,
         move |cx| {
@@ -8530,9 +8557,9 @@ fn render_solid_source_section(
                 .id(SharedString::from(format!("solid_color_preset_{hex_str}")))
                 .test_support()
                 .cursor_pointer()
-                .w(px(14.))
-                .h(px(14.))
-                .rounded_sm()
+                .w(px(16.))
+                .h(px(16.))
+                .rounded_md()
                 .bg(Rgba {
                     r: col_val.r,
                     g: col_val.g,
@@ -8594,78 +8621,80 @@ fn render_solid_source_section(
     let solid_body = v_flex()
         .id("solid_properties_section")
         .test_support()
-        .gap_2()
+        .gap_1p5()
         .child(
-            h_flex()
-                .items_center()
-                .justify_between()
-                .text_xs()
-                .border_b_1()
-                .border_color(cx.theme().border)
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .items_center()
-                        .child(property_stopwatch(
-                            &panel.state,
-                            &layer.id,
-                            "solid.color",
-                            color.is_animated(),
+            h_flex().items_center().justify_between().child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(property_stopwatch(
+                        &panel.state,
+                        &layer.id,
+                        "solid.color",
+                        color.is_animated(),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(ae::dim())
+                            .child("Color"),
+                    )
+                    .child({
+                        let solid_ed = solid_color_editor.clone();
+                        render_color_swatch(
+                            "solid_color_swatch",
+                            c,
+                            solid_mode,
+                            solid_model_grad.clone(),
+                            is_solid_active,
                             cx,
-                        ))
-                        .child(div().text_color(ae::dim()).child("Color:"))
-                        .child({
-                            let solid_ed = solid_color_editor.clone();
-                            render_color_swatch(
-                                "solid_color_swatch",
-                                c,
-                                solid_mode,
-                                solid_model_grad.clone(),
-                                is_solid_active,
-                                cx,
-                                move |_event, window, cx| {
-                                    let opening =
-                                        p_solid_picker.read(cx).active_color_picker.as_deref()
-                                            != Some("solid_color");
-                                    p_solid_picker.update(cx, |this, cx| {
-                                        this.active_color_picker = if opening {
-                                            Some("solid_color".to_string())
-                                        } else {
-                                            None
-                                        };
+                            move |_event, window, cx| {
+                                let opening =
+                                    p_solid_picker.read(cx).active_color_picker.as_deref()
+                                        != Some("solid_color");
+                                p_solid_picker.update(cx, |this, cx| {
+                                    this.active_color_picker = if opening {
+                                        Some("solid_color".to_string())
+                                    } else {
+                                        None
+                                    };
+                                    cx.notify();
+                                });
+                                if opening {
+                                    solid_ed.update(cx, |ed, cx| {
+                                        ed.snapshot_orig(c);
                                         cx.notify();
                                     });
-                                    if opening {
-                                        solid_ed.update(cx, |ed, cx| {
-                                            ed.snapshot_orig(c);
-                                            cx.notify();
-                                        });
-                                        InspectorColorPicker::sync_inputs(
-                                            &solid_ed, None, window, cx,
-                                        );
-                                    }
-                                },
-                            )
-                        })
-                        .child(
-                            div()
-                                .id("solid_color_hex")
-                                .test_support()
-                                .font_semibold()
-                                .text_color(ae::text())
-                                .child(hex_code),
-                        ),
-                ),
+                                    InspectorColorPicker::sync_inputs(&solid_ed, None, window, cx);
+                                }
+                            },
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("solid_color_hex")
+                            .test_support()
+                            .font_semibold()
+                            .text_color(ae::text())
+                            .child(hex_code),
+                    ),
+            ),
         )
         .children(solid_dialog)
         .child(
             h_flex()
                 .items_center()
                 .justify_between()
-                .text_xs()
-                .child(div().text_color(ae::dim()).child("Native Size:"))
                 .child(
                     div()
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
+                        .child("Native Size"),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
                         .font_medium()
                         .text_color(ae::text())
                         .child(format!("{w} × {h} px")),
@@ -8675,19 +8704,27 @@ fn render_solid_source_section(
             h_flex()
                 .items_center()
                 .justify_between()
-                .text_xs()
-                .child(div().text_color(ae::dim()).child("Presets:"))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
+                        .child("Presets"),
+                )
                 .child(palette_row),
         )
         .child(
             h_flex()
                 .items_center()
                 .justify_between()
-                .text_xs()
-                .child(div().text_color(ae::dim()).child("Dimensions:"))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
+                        .child("Dimensions"),
+                )
                 .child(
                     h_flex()
-                        .gap_1()
+                        .gap_1p5()
                         .items_center()
                         .child(scrub_field(ScrubFieldArgs {
                             id: ("solid_dim_w").into(),
@@ -8718,7 +8755,7 @@ fn render_solid_source_section(
 
     rows.push(prop_section(
         "solid_source",
-        format!("Solid Source ({}x{})", w, h),
+        "Solid".to_string(),
         IconName::Square,
         panel.source_expanded,
         move |cx| {
@@ -8787,29 +8824,28 @@ fn render_shape_source_section(
             let rect_body = v_flex()
                 .id("shape_properties_section")
                 .test_support()
-                .gap_2()
+                .gap_1p5()
                 .child(
                     h_flex()
                         .items_center()
                         .justify_between()
-                        .text_xs()
                         .child(
                             h_flex()
-                                .gap_1()
+                                .gap_1p5()
                                 .items_center()
                                 .child(
                                     div()
                                         .id("rect_size_link")
                                         .test_support()
                                         .cursor_pointer()
-                                        .p_0p5()
-                                        .rounded_sm()
-                                        .hover(|s| s.bg(cx.theme().muted))
-                                        .text_color(if linked {
-                                            cx.theme().primary
-                                        } else {
-                                            cx.theme().muted_foreground
-                                        })
+                                        .w(px(22.))
+                                        .h(px(22.))
+                                        .rounded_md()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .hover(|s| s.bg(ae::hover()))
+                                        .text_color(if linked { ae::accent() } else { ae::dim() })
                                         .child(icon_box(IconName::Link))
                                         .on_mouse_down(
                                             MouseButton::Left,
@@ -8825,11 +8861,13 @@ fn render_shape_source_section(
                                             },
                                         ),
                                 )
-                                .child(div().text_color(cx.theme().muted_foreground).child("Size")),
+                                .child(
+                                    div().text_size(px(12.)).text_color(ae::dim()).child("Size"),
+                                ),
                         )
                         .child(
                             h_flex()
-                                .gap_1()
+                                .gap_1p5()
                                 .items_center()
                                 .child(scrub_field(ScrubFieldArgs {
                                     id: ("rect_w_field").into(),
@@ -8872,10 +8910,10 @@ fn render_shape_source_section(
                     h_flex()
                         .items_center()
                         .justify_between()
-                        .text_xs()
                         .child(
                             div()
-                                .text_color(cx.theme().muted_foreground)
+                                .text_size(px(12.))
+                                .text_color(ae::dim())
                                 .child("Corner Radius"),
                         )
                         .child(scrub_field(ScrubFieldArgs {
@@ -8904,7 +8942,7 @@ fn render_shape_source_section(
             let p_src = panel_entity.clone();
             let rect_section = prop_section(
                 "shape_source",
-                "Rectangle Shape Geometry".to_string(),
+                "Rectangle".to_string(),
                 IconName::Square,
                 panel.source_expanded,
                 move |cx| {
@@ -8982,29 +9020,28 @@ fn render_shape_source_section(
             let ellipse_body = v_flex()
                 .id("shape_properties_section")
                 .test_support()
-                .gap_2()
+                .gap_1p5()
                 .child(
                     h_flex()
                         .items_center()
                         .justify_between()
-                        .text_xs()
                         .child(
                             h_flex()
-                                .gap_1()
+                                .gap_1p5()
                                 .items_center()
                                 .child(
                                     div()
                                         .id("ellipse_size_link")
                                         .test_support()
                                         .cursor_pointer()
-                                        .p_0p5()
-                                        .rounded_sm()
-                                        .hover(|s| s.bg(cx.theme().muted))
-                                        .text_color(if linked {
-                                            cx.theme().primary
-                                        } else {
-                                            cx.theme().muted_foreground
-                                        })
+                                        .w(px(22.))
+                                        .h(px(22.))
+                                        .rounded_md()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .hover(|s| s.bg(ae::hover()))
+                                        .text_color(if linked { ae::accent() } else { ae::dim() })
                                         .child(icon_box(IconName::Link))
                                         .on_mouse_down(
                                             MouseButton::Left,
@@ -9020,11 +9057,13 @@ fn render_shape_source_section(
                                             },
                                         ),
                                 )
-                                .child(div().text_color(cx.theme().muted_foreground).child("Size")),
+                                .child(
+                                    div().text_size(px(12.)).text_color(ae::dim()).child("Size"),
+                                ),
                         )
                         .child(
                             h_flex()
-                                .gap_1()
+                                .gap_1p5()
                                 .items_center()
                                 .child(scrub_field(ScrubFieldArgs {
                                     id: ("ellipse_sw_field").into(),
@@ -9076,7 +9115,7 @@ fn render_shape_source_section(
             let p_src = panel_entity.clone();
             let ellipse_section = prop_section(
                 "shape_source",
-                "Ellipse Shape Geometry".to_string(),
+                "Ellipse".to_string(),
                 IconName::Circle,
                 panel.source_expanded,
                 move |cx| {
@@ -9147,11 +9186,11 @@ fn render_shape_source_section(
             let path_body = v_flex()
                 .id("shape_properties_section")
                 .test_support()
-                .gap_2()
+                .gap_1p5()
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
+                        .text_size(px(12.))
+                        .text_color(ae::dim())
                         .child(format!(
                             "Path: {}",
                             if path_data.len() > 40 {
@@ -9187,7 +9226,7 @@ fn render_shape_source_section(
             let p_src = panel_entity.clone();
             let path_section = prop_section(
                 "shape_source",
-                "Vector Pen Path".to_string(),
+                "Path".to_string(),
                 IconName::Pen,
                 panel.source_expanded,
                 move |cx| {
@@ -10446,11 +10485,14 @@ impl Render for PropertiesPanel {
 
         let mut header_actions = h_flex().gap_1p5().items_center().child(
             div()
-                .px_1p5()
+                .px_2()
                 .py_0p5()
-                .rounded_sm()
-                .bg(cx.theme().muted)
-                .text_xs()
+                .rounded_md()
+                .bg(ae::tint())
+                .border_1()
+                .border_color(ae::border())
+                .text_size(px(11.))
+                .text_color(ae::dim())
                 .child(layer_type_title),
         );
 
@@ -10459,9 +10501,10 @@ impl Render for PropertiesPanel {
                 .child(
                     div()
                         .cursor_pointer()
-                        .p_0p5()
-                        .rounded_sm()
-                        .hover(|s| s.bg(cx.theme().muted))
+                        .p_1()
+                        .rounded_md()
+                        .text_color(ae::dim())
+                        .hover(|s| s.bg(ae::hover()).text_color(ae::text()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_up_prop.update(cx, |s, cx| {
                                 let _ = s.move_selected_layer_up();
@@ -10473,9 +10516,10 @@ impl Render for PropertiesPanel {
                 .child(
                     div()
                         .cursor_pointer()
-                        .p_0p5()
-                        .rounded_sm()
-                        .hover(|s| s.bg(cx.theme().muted))
+                        .p_1()
+                        .rounded_md()
+                        .text_color(ae::dim())
+                        .hover(|s| s.bg(ae::hover()).text_color(ae::text()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_down_prop.update(cx, |s, cx| {
                                 let _ = s.move_selected_layer_down();
@@ -10487,8 +10531,9 @@ impl Render for PropertiesPanel {
                 .child(
                     div()
                         .cursor_pointer()
-                        .p_0p5()
-                        .rounded_sm()
+                        .p_1()
+                        .rounded_md()
+                        .text_color(ae::dim())
                         .hover(|s| s.bg(ae::danger()).text_color(ae::on_accent()))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             s_del_prop.update(cx, |s, cx| {
@@ -10679,10 +10724,21 @@ impl Render for PropertiesPanel {
                     .justify_between()
                     .child(
                         h_flex()
-                            .gap_1p5()
+                            .gap_2()
                             .items_center()
-                            .child(icon_box(IconName::Layers))
-                            .child(div().font_semibold().text_xs().text_color(ae::text()).child(header_title)),
+                            .child(
+                                div()
+                                    .w(px(22.))
+                                    .h(px(22.))
+                                    .rounded_md()
+                                    .bg(ae::tint())
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_color(ae::accent())
+                                    .child(icon_box(IconName::Layers)),
+                            )
+                            .child(div().flex_1().min_w_0().truncate().font_semibold().text_size(px(13.)).text_color(ae::text()).child(header_title)),
                     )
                     .child(header_actions),
             )
@@ -10695,9 +10751,10 @@ impl Render for PropertiesPanel {
                     .min_h_0()
                     .overflow_y_scroll()
                     .overflow_x_scroll()
-                    .px_2()
+                    .px_3()
                     .pb_3()
-                    .gap_1p5()
+                    .pt_2()
+                    .gap_2()
                     .children(if let Some(layer) = selected_layer {
                         // Local transform values at the playhead, folded
                         // through modifier graphs/links so the inspector
@@ -10958,25 +11015,30 @@ impl Render for PropertiesPanel {
                         let s_reset = self.state.clone();
                         let lid_reset = layer.id.clone();
                         let transform_expanded = self.transform_expanded;
+                        let show_3d = self.transform_3d_expanded
+                            || anchor_z.abs() > 0.001
+                            || pos_z.abs() > 0.001
+                            || rot_x.abs() > 0.001
+                            || rot_y.abs() > 0.001;
                         let mut transform_card = v_flex()
-                            .border_b_1()
+                            .flex_none()
+                            .rounded_lg()
+                            .border_1()
                             .border_color(ae::border())
+                            .bg(ae::panel())
+                            .overflow_hidden()
                             .child(
                                 h_flex()
-                                    .px_2()
-                                    .py_1()
-                                    .bg(ae::panel())
+                                    .px_3()
+                                    .py_2()
                                     .hover(|s| s.bg(ae::hover()))
                                     .justify_between()
                                     .items_center()
                                     .child(
                                         h_flex()
                                             .id("transform_card_header")
-                                            .gap_1p5()
+                                            .gap_2()
                                             .items_center()
-                                            .font_semibold()
-                                            .text_xs()
-                                            .text_color(if transform_expanded { ae::text() } else { ae::dim() })
                                             .cursor_pointer()
                                             .on_mouse_down(MouseButton::Left, cx.listener(|this, _event: &MouseDownEvent, _window, cx| {
                                                 this.transform_expanded = !this.transform_expanded;
@@ -10984,11 +11046,29 @@ impl Render for PropertiesPanel {
                                             }))
                                             .child(
                                                 div()
-                                                    .w(px(10.))
+                                                    .w(px(22.))
+                                                    .h(px(22.))
+                                                    .rounded_md()
+                                                    .bg(ae::tint())
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .text_color(if transform_expanded { ae::accent() } else { ae::dim() })
+                                                    .child(icon_box(IconName::Move)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .font_semibold()
+                                                    .text_size(px(13.))
+                                                    .text_color(if transform_expanded { ae::text() } else { ae::dim() })
+                                                    .child("Transform"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(11.))
                                                     .text_color(if transform_expanded { ae::accent() } else { ae::dim() })
                                                     .child(if transform_expanded { "▾" } else { "▸" }),
-                                            )
-                                            .child("Transform"),
+                                            ),
                                     )
                                     .child(
                                         step_button("Reset", cx, move |cx| {
@@ -11001,8 +11081,9 @@ impl Render for PropertiesPanel {
                             );
                         if transform_expanded {
                             let transform_body = v_flex()
-                                .px_2()
-                                .py_1p5()
+                                .px_3()
+                                .pb_2()
+                                .pt_1()
                                 .bg(ae::crypt())
                                 .gap_1p5()
                                 // Anchor Point (X, Y)
@@ -11010,17 +11091,14 @@ impl Render for PropertiesPanel {
                                     h_flex()
                                         .items_center()
                                         .justify_between()
-                                        .text_xs()
-                                        .child(div().text_color(ae::dim()).child("Anchor"))
+                                        .child(div().text_size(px(12.)).text_color(ae::dim()).child("Anchor"))
                                         .child(
                                             h_flex()
-                                                .gap_1()
+                                                .gap_1p5()
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_x").into(), prop_key: "anchor_x".to_string(), label: format!("X {:.1}", anchor.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_mx.update(cx, |s, cx| { s.nudge_anchor(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_px.update(cx, |s, cx| { s.nudge_anchor(10.0, 0.0); cx.notify(); }))}))
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_y").into(), prop_key: "anchor_y".to_string(), label: format!("Y {:.1}", anchor.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_anchor_my.update(cx, |s, cx| { s.nudge_anchor(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_anchor_py.update(cx, |s, cx| { s.nudge_anchor(0.0, 10.0); cx.notify(); }))}))
-                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_z").into(), prop_key: "anchor_z".to_string(), label: format!("Z {:.1}", anchor_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_az_m.update(cx, |s, cx| { s.nudge_anchor_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_az_p.update(cx, |s, cx| { s.nudge_anchor_z(10.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_point", layer.transform.anchor_point.is_animated(), cx))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_z", layer.transform.anchor_z.is_animated(), cx)),
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_point", layer.transform.anchor_point.is_animated(), cx)),
                                         ),
                                 )
                                 // Position (X, Y)
@@ -11028,17 +11106,14 @@ impl Render for PropertiesPanel {
                                     h_flex()
                                         .items_center()
                                         .justify_between()
-                                        .text_xs()
-                                        .child(div().text_color(ae::dim()).child("Position"))
+                                        .child(div().text_size(px(12.)).text_color(ae::dim()).child("Position"))
                                         .child(
                                             h_flex()
-                                                .gap_1()
+                                                .gap_1p5()
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_x").into(), prop_key: "pos_x".to_string(), label: format!("X {:.1}", pos.x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_mx.update(cx, |s, cx| { s.nudge_position(-10.0, 0.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_px.update(cx, |s, cx| { s.nudge_position(10.0, 0.0); cx.notify(); }))}))
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_y").into(), prop_key: "pos_y".to_string(), label: format!("Y {:.1}", pos.y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pos_my.update(cx, |s, cx| { s.nudge_position(0.0, -10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pos_py.update(cx, |s, cx| { s.nudge_position(0.0, 10.0); cx.notify(); }))}))
-                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_z").into(), prop_key: "pos_z".to_string(), label: format!("Z {:.1}", pos_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pz_m.update(cx, |s, cx| { s.nudge_position_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pz_p.update(cx, |s, cx| { s.nudge_position_z(10.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position", layer.transform.position.is_animated(), cx))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position_z", layer.transform.position_z.is_animated(), cx)),
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.position", layer.transform.position.is_animated(), cx)),
                                         ),
                                 )
                                 // Scale: uniform single value by default, X/Y when unlinked
@@ -11046,11 +11121,10 @@ impl Render for PropertiesPanel {
                                     h_flex()
                                         .items_center()
                                         .justify_between()
-                                        .text_xs()
-                                        .child(div().text_color(ae::dim()).child("Scale"))
+                                        .child(div().text_size(px(12.)).text_color(ae::dim()).child("Scale"))
                                         .child(
                                             h_flex()
-                                                .gap_1()
+                                                .gap_1p5()
                                                 .items_center()
                                                 .child({
                                                     let s_link = self.state.clone();
@@ -11060,10 +11134,14 @@ impl Render for PropertiesPanel {
                                                         .id(SharedString::from(format!("scale_link_{}", layer.id)))
                                                         .test_support()
                                                         .cursor_pointer()
-                                                        .p_0p5()
-                                                        .rounded_sm()
-                                                        .text_color(if linked { cx.theme().primary } else { cx.theme().muted_foreground })
-                                                        .hover(|s| s.bg(cx.theme().muted))
+                                                        .w(px(22.))
+                                                        .h(px(22.))
+                                                        .rounded_md()
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .text_color(if linked { ae::accent() } else { ae::dim() })
+                                                        .hover(|s| s.bg(ae::hover()))
                                                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                                                             s_link.update(cx, |s, cx| {
                                                                 s.toggle_layer_scale_link(&lid_link);
@@ -11090,18 +11168,13 @@ impl Render for PropertiesPanel {
                                     h_flex()
                                         .items_center()
                                         .justify_between()
-                                        .text_xs()
-                                        .child(div().text_color(ae::dim()).child("Rotation"))
+                                        .child(div().text_size(px(12.)).text_color(ae::dim()).child("Rotation"))
                                         .child(
                                             h_flex()
-                                                .gap_1()
+                                                .gap_1p5()
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation").into(), prop_key: "rotation".to_string(), label: format!("{:.1}°", rot), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rot_m.update(cx, |s, cx| { s.nudge_rotation(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rot_p.update(cx, |s, cx| { s.nudge_rotation(15.0); cx.notify(); }))}))
-                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_x").into(), prop_key: "rot_x".to_string(), label: format!("X {:.1}°", rot_x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rx_m.update(cx, |s, cx| { s.nudge_rotation_x(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rx_p.update(cx, |s, cx| { s.nudge_rotation_x(15.0); cx.notify(); }))}))
-                                                .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_y").into(), prop_key: "rot_y".to_string(), label: format!("Y {:.1}°", rot_y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_ry_m.update(cx, |s, cx| { s.nudge_rotation_y(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_ry_p.update(cx, |s, cx| { s.nudge_rotation_y(15.0); cx.notify(); }))}))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation", layer.transform.rotation.is_animated(), cx))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_x", layer.transform.rotation_x.is_animated(), cx))
-                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_y", layer.transform.rotation_y.is_animated(), cx)),
+                                                .child(property_stopwatch(&self.state, &layer.id, "transform.rotation", layer.transform.rotation.is_animated(), cx)),
                                         ),
                                 )
                                 // Opacity
@@ -11109,16 +11182,100 @@ impl Render for PropertiesPanel {
                                     h_flex()
                                         .items_center()
                                         .justify_between()
-                                        .text_xs()
-                                        .child(div().text_color(ae::dim()).child("Opacity"))
+                                        .child(div().text_size(px(12.)).text_color(ae::dim()).child("Opacity"))
                                         .child(
                                             h_flex()
-                                                .gap_1()
+                                                .gap_1p5()
                                                 .items_center()
                                                 .child(scrub_field(ScrubFieldArgs { id: ("prop_opacity").into(), prop_key: "opacity".to_string(), label: format!("{:.1}%", op), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_op_m.update(cx, |s, cx| { s.nudge_opacity(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_op_p.update(cx, |s, cx| { s.nudge_opacity(10.0); cx.notify(); }))}))
                                                 .child(property_stopwatch(&self.state, &layer.id, "opacity", layer.opacity.is_animated(), cx)),
                                         ),
-                                );
+                                )
+                                // 3D controls stay folded unless in use or opened.
+                                .child(
+                                    h_flex()
+                                        .id("transform_3d_toggle")
+                                        .test_support()
+                                        .cursor_pointer()
+                                        .items_center()
+                                        .gap_1p5()
+                                        .pt_1()
+                                        .on_mouse_down(MouseButton::Left, cx.listener(|this, _event: &MouseDownEvent, _window, cx| {
+                                            this.transform_3d_expanded = !this.transform_3d_expanded;
+                                            cx.notify();
+                                        }))
+                                        .child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(ae::dim())
+                                                .child(if show_3d { "▾" } else { "▸" }),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(ae::dim())
+                                                .child("3D Transform"),
+                                        ),
+                                )
+                                .child(if show_3d {
+                                    v_flex()
+                                        .gap_2()
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(div().text_size(px(12.)).text_color(ae::dim()).child("Anchor Z"))
+                                                .child(
+                                                    h_flex()
+                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_anchor_z").into(), prop_key: "anchor_z".to_string(), label: format!("Z {:.1}", anchor_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_az_m.update(cx, |s, cx| { s.nudge_anchor_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_az_p.update(cx, |s, cx| { s.nudge_anchor_z(10.0); cx.notify(); }))}))
+                                                        .child(property_stopwatch(&self.state, &layer.id, "transform.anchor_z", layer.transform.anchor_z.is_animated(), cx)),
+                                                ),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(div().text_size(px(12.)).text_color(ae::dim()).child("Position Z"))
+                                                .child(
+                                                    h_flex()
+                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_pos_z").into(), prop_key: "pos_z".to_string(), label: format!("Z {:.1}", pos_z), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_pz_m.update(cx, |s, cx| { s.nudge_position_z(-10.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_pz_p.update(cx, |s, cx| { s.nudge_position_z(10.0); cx.notify(); }))}))
+                                                        .child(property_stopwatch(&self.state, &layer.id, "transform.position_z", layer.transform.position_z.is_animated(), cx)),
+                                                ),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(div().text_size(px(12.)).text_color(ae::dim()).child("Rotate X"))
+                                                .child(
+                                                    h_flex()
+                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_x").into(), prop_key: "rot_x".to_string(), label: format!("X {:.1}°", rot_x), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_rx_m.update(cx, |s, cx| { s.nudge_rotation_x(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_rx_p.update(cx, |s, cx| { s.nudge_rotation_x(15.0); cx.notify(); }))}))
+                                                        .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_x", layer.transform.rotation_x.is_animated(), cx)),
+                                                ),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .child(div().text_size(px(12.)).text_color(ae::dim()).child("Rotate Y"))
+                                                .child(
+                                                    h_flex()
+                                                        .gap_1p5()
+                                                        .items_center()
+                                                        .child(scrub_field(ScrubFieldArgs { id: ("prop_rotation_y").into(), prop_key: "rot_y".to_string(), label: format!("Y {:.1}°", rot_y), _minus_id: None, _plus_id: None, state: &self.state, panel_entity: &panel_entity, cx, _on_minus: Box::new(move |cx| s_ry_m.update(cx, |s, cx| { s.nudge_rotation_y(-15.0); cx.notify(); })), _on_plus: Box::new(move |cx| s_ry_p.update(cx, |s, cx| { s.nudge_rotation_y(15.0); cx.notify(); }))}))
+                                                        .child(property_stopwatch(&self.state, &layer.id, "transform.rotation_y", layer.transform.rotation_y.is_animated(), cx)),
+                                                ),
+                                        )
+                                        .into_any_element()
+                                } else {
+                                    div().into_any_element()
+                                });
                             transform_card = transform_card.child(transform_body);
                         }
 
@@ -11133,18 +11290,20 @@ impl Render for PropertiesPanel {
                         let switches_body = v_flex()
                             .id("switches_properties_section")
                             .test_support()
-                            .gap_2()
+                            .gap_1p5()
                             .child(
                                 h_flex()
                                     .gap_2()
-                                    .text_xs()
                                     .child(
                                         div()
                                             .px_2()
-                                            .py_0p5()
-                                            .bg(if layer.visible { cx.theme().secondary } else { cx.theme().muted })
-                                            .text_color(cx.theme().foreground)
-                                            .rounded_sm()
+                                            .py_1()
+                                            .bg(if layer.visible { ae::control() } else { ae::tint() })
+                                            .text_color(ae::text())
+                                            .border_1()
+                                            .border_color(ae::border())
+                                            .rounded_md()
+                                            .text_size(px(12.))
                                             .cursor_pointer()
                                             .flex()
                                             .items_center()
@@ -11161,10 +11320,13 @@ impl Render for PropertiesPanel {
                                     .child(
                                         div()
                                             .px_2()
-                                            .py_0p5()
-                                            .bg(if layer.is_solo() { cx.theme().accent } else { cx.theme().muted })
-                                            .text_color(if layer.is_solo() { cx.theme().accent_foreground } else { cx.theme().foreground })
-                                            .rounded_sm()
+                                            .py_1()
+                                            .bg(if layer.is_solo() { ae::accent() } else { ae::control() })
+                                            .text_color(if layer.is_solo() { ae::on_accent() } else { ae::text() })
+                                            .border_1()
+                                            .border_color(if layer.is_solo() { ae::accent() } else { ae::border() })
+                                            .rounded_md()
+                                            .text_size(px(12.))
                                             .cursor_pointer()
                                             .flex()
                                             .items_center()
@@ -11181,10 +11343,13 @@ impl Render for PropertiesPanel {
                                     .child(
                                         div()
                                             .px_2()
-                                            .py_0p5()
-                                            .bg(if is_locked { ae::mist().into() } else { cx.theme().muted })
-                                            .text_color(if is_locked { ae::c000000().into() } else { cx.theme().muted_foreground })
-                                            .rounded_sm()
+                                            .py_1()
+                                            .bg(if is_locked { ae::mist() } else { ae::control() })
+                                            .text_color(if is_locked { ae::c000000() } else { ae::text() })
+                                            .border_1()
+                                            .border_color(if is_locked { ae::mist() } else { ae::border() })
+                                            .rounded_md()
+                                            .text_size(px(12.))
                                             .cursor_pointer()
                                             .flex()
                                             .items_center()
@@ -11204,8 +11369,7 @@ impl Render for PropertiesPanel {
                                 h_flex()
                                     .items_center()
                                     .justify_between()
-                                    .text_xs()
-                                    .child(div().text_color(cx.theme().muted_foreground).child("Blend Mode"))
+                                    .child(div().text_size(px(12.)).text_color(ae::dim()).child("Blend Mode"))
                                     .child(
                                         div()
                                             .id("props_blend_mode_button")
@@ -11226,8 +11390,7 @@ impl Render for PropertiesPanel {
                                 h_flex()
                                     .items_center()
                                     .justify_between()
-                                    .text_xs()
-                                    .child(div().text_color(cx.theme().muted_foreground).child("Track Matte"))
+                                    .child(div().text_size(px(12.)).text_color(ae::dim()).child("Track Matte"))
                                     .child(
                                         div()
                                             .id("props_track_matte_button")
@@ -11254,8 +11417,7 @@ impl Render for PropertiesPanel {
                                 h_flex()
                                     .items_center()
                                     .justify_between()
-                                    .text_xs()
-                                    .child(div().text_color(cx.theme().muted_foreground).child("Parent Layer"))
+                                    .child(div().text_size(px(12.)).text_color(ae::dim()).child("Parent Layer"))
                                     .child(
                                         div()
                                             .id("props_parent_picker_button")
@@ -11274,7 +11436,7 @@ impl Render for PropertiesPanel {
 
                         let switches_card = prop_section(
                             "switches",
-                            "Switches & Compositing".to_string(),
+                            "Layer Options".to_string(),
                             IconName::Eye,
                             self.switches_expanded,
                             move |cx| {
@@ -11291,7 +11453,7 @@ impl Render for PropertiesPanel {
                         let p_effects = panel_entity.clone();
                         let effects_card = prop_section(
                             "effects",
-                            format!("Applied Effects ({})", layer.effects.len()),
+                            format!("Effects ({})", layer.effects.len()),
                             IconName::SlidersHorizontal,
                             self.effects_expanded,
                             move |cx| {
@@ -11353,14 +11515,30 @@ impl Render for PropertiesPanel {
                                 .justify_center()
                                 .gap_2()
                                 .text_center()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(icon_box(IconName::Layers))
-                                .child("No layer selected")
+                                .text_color(ae::dim())
                                 .child(
                                     div()
-                                        .text_xs()
-                                        .text_color(cx.theme().muted_foreground.opacity(0.7))
+                                        .w(px(36.))
+                                        .h(px(36.))
+                                        .rounded_lg()
+                                        .bg(ae::tint())
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .text_color(ae::dim())
+                                        .child(icon_box(IconName::Layers)),
+                                )
+                                .child(
+                                    div()
+                                        .font_semibold()
+                                        .text_size(px(13.))
+                                        .text_color(ae::text())
+                                        .child("No layer selected"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(ae::dim())
                                         .child("Select a layer from the timeline or project panel to inspect its properties.")
                                 )
                                 .into_any_element(),

@@ -3429,3 +3429,68 @@ fn test_alt_pivot_drag_moves_anchor_once_and_keeps_pixels_fixed(cx: &mut TestApp
         "pan-behind must keep rendered pixels fixed: {corner_before:?} -> {corner_after:?}"
     );
 }
+
+#[gpui_kit::test]
+fn test_transform_3d_rows_fold_behind_disclosure(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+
+    cx.update(gpui_kit::init);
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(900.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    app_view.update(cx, |view, cx| {
+        view.state().update(cx, |s, cx| {
+            let rid = s
+                .add_rectangle_shape_layer(200.0, 100.0, None)
+                .expect("rect");
+            s.select_layer(Some(rid));
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        for _ in 0..12 {
+            window.scroll(
+                "properties_inspector",
+                gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-300.))),
+                cx,
+            );
+            window.render_frame(cx);
+            if window
+                .try_find("transform_3d_toggle")
+                .map(|e| e.visible())
+                .unwrap_or(false)
+            {
+                break;
+            }
+        }
+        assert!(window.find("transform_3d_toggle").visible());
+        assert!(window.try_find("prop_pos_z").is_none());
+        window.click("transform_3d_toggle", cx);
+        window.render_frame(cx);
+        for _ in 0..12 {
+            if window
+                .try_find("prop_rotation_y")
+                .map(|e| e.visible())
+                .unwrap_or(false)
+            {
+                break;
+            }
+            window.scroll(
+                "properties_inspector",
+                gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-200.))),
+                cx,
+            );
+            window.render_frame(cx);
+        }
+        assert!(window.find("prop_pos_z").visible());
+        assert!(window.find("prop_rotation_x").visible());
+        assert!(window.find("prop_rotation_y").visible());
+    })
+    .expect("update_window failed");
+}
