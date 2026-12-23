@@ -3471,153 +3471,139 @@ fn render_timeline_layer_row(
     let kf_dedup_tol = 0.5 / fps.max(1.0);
     layer_kf_times.dedup_by(|a, b| (*a - *b).abs() <= kf_dedup_tol);
 
-    let mut track_col =
-        div()
-            .flex_1()
-            .h(px(26.))
-            .relative()
-            .overflow_hidden()
-            .child(
-                // Layer span bar
-                h_flex()
-                    .id(SharedString::from(format!("track_span_{}", layer.id)))
-                    .test_support()
-                    .absolute()
-                    .top(px(3.))
-                    .bottom(px(3.))
-                    .left(relative(span_left / 100.0))
-                    .w(relative(span_w / 100.0))
-                    .rounded_sm()
-                    .bg(Rgba {
-                        r: label_color.r,
-                        g: label_color.g,
-                        b: label_color.b,
-                        a: if is_selected { 0.88 } else { 0.72 },
-                    })
-                    .border_1()
-                    .border_color(Rgba {
-                        r: label_color.r,
-                        g: label_color.g,
-                        b: label_color.b,
-                        a: 1.0,
-                    })
-                    .opacity(if layer.visible { 1.0 } else { 0.35 })
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        // Left Trim Handle (In-point) — drag to trim
-                        div()
-                            .id(SharedString::from(format!("track_trim_in_{}", layer.id)))
-                            .test_support()
-                            .w(px(6.))
-                            .h_full()
-                            .cursor_col_resize()
-                            .bg(ae::trim_handle())
-                            .hover(|s| s.bg(ae::trim_handle_hover()))
-                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                let mx = event.position.x / px(1.0);
-                                p_drag_tin.update(cx, |this, cx| {
-                                    this.drag_action = Some(TimelineDragAction::TrimIn {
-                                        layer_id: lid_drag_tin.clone(),
-                                        initial_mouse_x: mx,
-                                        initial_in_frame: layer_in_frame,
-                                        initial_out_frame: layer_out_frame,
-                                    });
-                                    this.drag_last_x = mx;
-                                    cx.notify();
+    let mut track_col = div()
+        .flex_1()
+        .h(px(26.))
+        .relative()
+        .overflow_hidden()
+        .child(
+            // Layer span bar
+            h_flex()
+                .id(SharedString::from(format!("track_span_{}", layer.id)))
+                .test_support()
+                .absolute()
+                .top(px(3.))
+                .bottom(px(3.))
+                .left(relative(span_left / 100.0))
+                .w(relative(span_w / 100.0))
+                .rounded_md()
+                .bg(Rgba {
+                    r: label_color.r,
+                    g: label_color.g,
+                    b: label_color.b,
+                    a: if is_selected { 0.88 } else { 0.72 },
+                })
+                .border_1()
+                .border_color(Rgba {
+                    r: label_color.r,
+                    g: label_color.g,
+                    b: label_color.b,
+                    a: 1.0,
+                })
+                .opacity(if layer.visible { 1.0 } else { 0.35 })
+                .items_center()
+                .justify_between()
+                .child(
+                    // Left Trim Handle (In-point) — drag to trim
+                    div()
+                        .id(SharedString::from(format!("track_trim_in_{}", layer.id)))
+                        .test_support()
+                        .w(px(6.))
+                        .h_full()
+                        .cursor_col_resize()
+                        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                            let mx = event.position.x / px(1.0);
+                            p_drag_tin.update(cx, |this, cx| {
+                                this.drag_action = Some(TimelineDragAction::TrimIn {
+                                    layer_id: lid_drag_tin.clone(),
+                                    initial_mouse_x: mx,
+                                    initial_in_frame: layer_in_frame,
+                                    initial_out_frame: layer_out_frame,
                                 });
-                                // Trim gesture start: one undo step.
-                                s_drag_tin.update(cx, |s, cx| {
-                                    s.checkpoint();
-                                    s.preview_fast = true;
-                                    cx.notify();
+                                this.drag_last_x = mx;
+                                cx.notify();
+                            });
+                            // Trim gesture start: one undo step.
+                            s_drag_tin.update(cx, |s, cx| {
+                                s.checkpoint();
+                                s.preview_fast = true;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    // Center Body — drag to slip/move the layer strip
+                    h_flex()
+                        .id(SharedString::from(format!("track_slip_{}", layer.id)))
+                        .test_support()
+                        .flex_1()
+                        .h_full()
+                        .cursor_grab()
+                        .overflow_hidden()
+                        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                            let mx = event.position.x / px(1.0);
+                            // Select the layer and start dragging
+                            span_state.update(cx, |s, cx| {
+                                s.select_layer(Some(lid_span.clone()));
+                                cx.notify();
+                            });
+                            p_drag_slip.update(cx, |this, cx| {
+                                this.drag_action = Some(TimelineDragAction::SlipLayer {
+                                    layer_id: lid_drag_slip.clone(),
+                                    initial_mouse_x: mx,
+                                    initial_in_frame: layer_in_frame,
+                                    initial_out_frame: layer_out_frame,
                                 });
-                            }),
-                    )
-                    .child(
-                        // Center Body — drag to slip/move the layer strip
-                        h_flex()
-                            .id(SharedString::from(format!("track_slip_{}", layer.id)))
-                            .test_support()
-                            .flex_1()
-                            .h_full()
-                            .px_1()
-                            .items_center()
-                            .justify_center()
-                            .cursor_grab()
-                            .overflow_hidden()
-                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                let mx = event.position.x / px(1.0);
-                                // Select the layer and start dragging
-                                span_state.update(cx, |s, cx| {
-                                    s.select_layer(Some(lid_span.clone()));
-                                    cx.notify();
+                                this.drag_last_x = mx;
+                                cx.notify();
+                            });
+                            // Slip gesture start: one undo step.
+                            s_drag_slip.update(cx, |s, cx| {
+                                s.checkpoint();
+                                s.preview_fast = true;
+                                cx.notify();
+                            });
+                        })
+                        .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                            let pos = event.position;
+                            p_layer_rclick.update(cx, |this, cx| {
+                                this.open_context_menu(
+                                    ContextMenuTarget::Layer(lid_rclick.clone()),
+                                    pos,
+                                );
+                                cx.notify();
+                            });
+                        }),
+                )
+                .child(
+                    // Right Trim Handle (Out-point) — drag to trim
+                    div()
+                        .id(SharedString::from(format!("track_trim_out_{}", layer.id)))
+                        .test_support()
+                        .w(px(6.))
+                        .h_full()
+                        .cursor_col_resize()
+                        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                            let mx = event.position.x / px(1.0);
+                            p_drag_tout.update(cx, |this, cx| {
+                                this.drag_action = Some(TimelineDragAction::TrimOut {
+                                    layer_id: lid_drag_tout.clone(),
+                                    initial_mouse_x: mx,
+                                    initial_in_frame: layer_in_frame,
+                                    initial_out_frame: layer_out_frame,
                                 });
-                                p_drag_slip.update(cx, |this, cx| {
-                                    this.drag_action = Some(TimelineDragAction::SlipLayer {
-                                        layer_id: lid_drag_slip.clone(),
-                                        initial_mouse_x: mx,
-                                        initial_in_frame: layer_in_frame,
-                                        initial_out_frame: layer_out_frame,
-                                    });
-                                    this.drag_last_x = mx;
-                                    cx.notify();
-                                });
-                                // Slip gesture start: one undo step.
-                                s_drag_slip.update(cx, |s, cx| {
-                                    s.checkpoint();
-                                    s.preview_fast = true;
-                                    cx.notify();
-                                });
-                            })
-                            .on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                                let pos = event.position;
-                                p_layer_rclick.update(cx, |this, cx| {
-                                    this.open_context_menu(
-                                        ContextMenuTarget::Layer(lid_rclick.clone()),
-                                        pos,
-                                    );
-                                    cx.notify();
-                                });
-                            })
-                            .child(div().text_xs().text_color(ae::white()).truncate().child(
-                                format!(
-                                    "{} [{} - {}]",
-                                    layer.name, layer.in_point, layer.out_point
-                                ),
-                            )),
-                    )
-                    .child(
-                        // Right Trim Handle (Out-point) — drag to trim
-                        div()
-                            .id(SharedString::from(format!("track_trim_out_{}", layer.id)))
-                            .test_support()
-                            .w(px(6.))
-                            .h_full()
-                            .cursor_col_resize()
-                            .bg(ae::trim_handle())
-                            .hover(|s| s.bg(ae::trim_handle_hover()))
-                            .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                                let mx = event.position.x / px(1.0);
-                                p_drag_tout.update(cx, |this, cx| {
-                                    this.drag_action = Some(TimelineDragAction::TrimOut {
-                                        layer_id: lid_drag_tout.clone(),
-                                        initial_mouse_x: mx,
-                                        initial_in_frame: layer_in_frame,
-                                        initial_out_frame: layer_out_frame,
-                                    });
-                                    this.drag_last_x = mx;
-                                    cx.notify();
-                                });
-                                // Trim gesture start: one undo step.
-                                s_drag_tout.update(cx, |s, cx| {
-                                    s.checkpoint();
-                                    s.preview_fast = true;
-                                    cx.notify();
-                                });
-                            }),
-                    ),
-            );
+                                this.drag_last_x = mx;
+                                cx.notify();
+                            });
+                            // Trim gesture start: one undo step.
+                            s_drag_tout.update(cx, |s, cx| {
+                                s.checkpoint();
+                                s.preview_fast = true;
+                                cx.notify();
+                            });
+                        }),
+                ),
+        );
     // Keyframe markers on the layer bar: only keyframes inside the layer
     // span, clustered by screen-space closeness (~1.2% of the visible span)
     // so dense animation reads as distinct markers instead of a wall of

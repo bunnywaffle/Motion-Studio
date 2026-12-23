@@ -58,14 +58,6 @@ pub mod ae {
         rgb(if is_light() { light } else { dark })
     }
 
-    fn pick_u32(dark: u32, light: u32) -> u32 {
-        if is_light() {
-            light
-        } else {
-            dark
-        }
-    }
-
     /// Accent (dark, light) pair for a palette index in `state::ACCENT_NAMES`.
     fn accent_pair_for(index: usize) -> (u32, u32) {
         match index {
@@ -132,14 +124,6 @@ pub mod ae {
 
     pub fn scrim() -> Rgba {
         rgba(0x000000a6)
-    }
-
-    pub fn trim_handle() -> Rgba {
-        rgba(0x00000044)
-    }
-
-    pub fn trim_handle_hover() -> Rgba {
-        rgba(0xffffff66)
     }
 
     pub fn glass_soft() -> Rgba {
@@ -340,55 +324,55 @@ pub mod ae {
 
     // --- Modifier graph tokens ---
     pub fn graph_bg() -> Rgba {
-        pick(0x101116, 0xeef0f3)
+        pick(0x0b0d10, 0xedf1f5)
     }
     pub fn graph_panel() -> Rgba {
-        pick(0x15161d, 0xf7f8fa)
+        pick(0x111419, 0xf7f9fb)
     }
     pub fn graph_header() -> Rgba {
-        pick(0x1a1b23, 0xf0f1f4)
+        pick(0x213d49, 0xd8edf2)
+    }
+    pub fn graph_node_bg() -> Rgba {
+        pick(0x181c22, 0xffffff)
+    }
+    pub fn graph_node_title() -> Rgba {
+        pick(0xe7f2f6, 0x163b47)
+    }
+    pub fn graph_dot() -> Rgba {
+        pick(0x232a33, 0xc5cedb)
     }
     pub fn graph_control() -> Rgba {
-        pick(0x232430, 0xe4e7ec)
+        pick(0x12161c, 0xeef2f6)
     }
     pub fn graph_border() -> Rgba {
-        pick(0x2e303e, 0xd4d8df)
+        pick(0x2a3039, 0xd4dce6)
     }
     pub fn graph_border_strong() -> Rgba {
-        pick(0x3a3c4e, 0xb8bcc6)
+        pick(0x3a4450, 0xb9c5d3)
     }
     pub fn graph_selected_bg() -> Rgba {
-        pick(0x1e2230, 0xdfe8fb)
+        pick(0x162833, 0xdcecf5)
     }
     pub fn graph_accent_text() -> Rgba {
-        pick(0x93c5fd, 0x1d4ed8)
+        pick(0x8fd0ea, 0x1f6f99)
     }
     pub fn graph_muted() -> Rgba {
-        pick(0x9ca3af, 0x52525b)
+        pick(0x8ea3b5, 0x5b6b7c)
     }
     pub fn graph_dim() -> Rgba {
-        pick(0x6b7280, 0x8b8f98)
+        pick(0x5a6b7b, 0x8a99a9)
     }
     pub fn graph_blue() -> Rgba {
-        pick(0x38bdf8, 0x0284c7)
+        pick(0x3d9cd8, 0x0b82c4)
     }
     pub fn graph_blue_hover() -> Rgba {
-        pick(0x0ea5e9, 0x0369a1)
+        pick(0x63bdf0, 0x096aa0)
     }
     pub fn graph_on_blue() -> Rgba {
-        pick(0x0b1120, 0xffffff)
-    }
-    pub fn graph_green_active() -> Rgba {
-        pick(0x15803d, 0x16a34a)
-    }
-    pub fn graph_green_hover() -> Rgba {
-        pick(0x16a34a, 0x15803d)
+        pick(0xffffff, 0xffffff)
     }
     pub fn graph_gold() -> Rgba {
         pick(0xfbbf24, 0xb45309)
-    }
-    pub fn graph_purple() -> Rgba {
-        pick(0x8b5cf6, 0x7c3aed)
     }
     pub fn graph_danger_bg() -> Rgba {
         pick(0x2d1515, 0xfee2e2)
@@ -457,48 +441,6 @@ pub mod ae {
     }
     pub fn banner_driver() -> (Rgba, Rgba) {
         (pick(0x7f1d1d, 0xfee2e2), pick(0xfca5a5, 0xb91c1c))
-    }
-    pub fn banner_output() -> (Rgba, Rgba) {
-        (pick(0x78350f, 0xfef3c7), pick(0xfde68a, 0x92400e))
-    }
-
-    // Socket value-type colours (used by graph wires, sockets and readouts).
-    pub fn type_scalar() -> Rgba {
-        pick(0x4ade80, 0x16a34a)
-    }
-    pub fn type_vec2() -> Rgba {
-        pick(0x38bdf8, 0x0284c7)
-    }
-    pub fn type_vec3() -> Rgba {
-        pick(0xa78bfa, 0x7c3aed)
-    }
-    pub fn type_color() -> Rgba {
-        pick(0xfbbf24, 0xb45309)
-    }
-    pub fn type_dynamic() -> Rgba {
-        pick(0x9ca3af, 0x6b7280)
-    }
-
-    pub fn u32_scalar() -> u32 {
-        pick_u32(0x4ade80, 0x16a34a)
-    }
-    pub fn u32_vec2() -> u32 {
-        pick_u32(0x38bdf8, 0x0284c7)
-    }
-    pub fn u32_color() -> u32 {
-        pick_u32(0xfbbf24, 0xb45309)
-    }
-    pub fn u32_warn() -> u32 {
-        pick_u32(0xf87171, 0xdc2626)
-    }
-    pub fn u32_blue() -> u32 {
-        pick_u32(0x60a5fa, 0x2563eb)
-    }
-    pub fn u32_neutral() -> u32 {
-        pick_u32(0xe5e7eb, 0x3f3f46)
-    }
-    pub fn u32_purple() -> u32 {
-        pick_u32(0xc084fc, 0x7c3aed)
     }
 }
 
