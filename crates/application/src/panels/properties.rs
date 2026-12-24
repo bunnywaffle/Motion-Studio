@@ -1028,6 +1028,9 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                 let mg_lid = sel_lid_opt.clone();
                 let mg_path = canonical_path.clone();
                 let mg_state = state.clone();
+                let mg_lid_rm = mg_lid.clone();
+                let mg_path_rm = mg_path.clone();
+                let mg_state_rm = state.clone();
                 val_view
                     .child(
                         h_flex()
@@ -1053,6 +1056,18 @@ pub(crate) fn scrub_field(args: ScrubFieldArgs<'_>) -> Div {
                                             );
                                         }
                                     })
+                                    .on_mouse_down(
+                                        MouseButton::Right,
+                                        move |_event, _window, cx| {
+                                            cx.stop_propagation();
+                                            if let Some(ref lid) = mg_lid_rm {
+                                                mg_state_rm.update(cx, |s, cx| {
+                                                    s.remove_layer_modifier_graph(lid, &mg_path_rm);
+                                                    cx.notify();
+                                                });
+                                            }
+                                        },
+                                    )
                                     .child(gpui_kit::assets::IconName::Workflow),
                             )
                             .child(display_label),
@@ -1295,6 +1310,9 @@ pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
                 let mg_lid = sel_lid_opt.clone();
                 let mg_path = canonical_path.clone();
                 let mg_state = state.clone();
+                let mg_lid_rm = mg_lid.clone();
+                let mg_path_rm = mg_path.clone();
+                let mg_state_rm = state.clone();
                 val_view
                     .child(
                         h_flex()
@@ -1320,6 +1338,18 @@ pub(crate) fn ae_blue_scrub_field(args: AeBlueScrubFieldArgs<'_>) -> Div {
                                             );
                                         }
                                     })
+                                    .on_mouse_down(
+                                        MouseButton::Right,
+                                        move |_event, _window, cx| {
+                                            cx.stop_propagation();
+                                            if let Some(ref lid) = mg_lid_rm {
+                                                mg_state_rm.update(cx, |s, cx| {
+                                                    s.remove_layer_modifier_graph(lid, &mg_path_rm);
+                                                    cx.notify();
+                                                });
+                                            }
+                                        },
+                                    )
                                     .child(gpui_kit::assets::IconName::Workflow),
                             )
                             .child(display_label),
@@ -2424,6 +2454,9 @@ fn property_keyframe_controls(
         let s_mg = editor.clone();
         let lid_mg = layer_id_str.clone();
         let p_mg = prop_path.to_string();
+        let s_mg_rm = editor.clone();
+        let lid_mg_rm = layer_id_str.clone();
+        let p_mg_rm = prop_path.to_string();
         Some(
             div()
                 .id(SharedString::from(format!(
@@ -2443,6 +2476,15 @@ fn property_keyframe_controls(
                         window,
                         cx,
                     );
+                })
+                .on_mouse_down(MouseButton::Right, move |_event, _window, cx| {
+                    if has_modifier {
+                        cx.stop_propagation();
+                        s_mg_rm.update(cx, |s, cx| {
+                            s.remove_layer_modifier_graph(&lid_mg_rm, &p_mg_rm);
+                            cx.notify();
+                        });
+                    }
                 })
                 .child(icon_box(if has_modifier {
                     IconName::Workflow
@@ -2620,6 +2662,9 @@ pub(crate) fn effect_param_keyframe_controls(
         let s_mg = editor.clone();
         let lid_mg = layer_id_str.clone();
         let p_mg = prop_path.clone();
+        let s_mg_rm = editor.clone();
+        let lid_mg_rm = layer_id_str.clone();
+        let p_mg_rm = prop_path.clone();
         Some(
             div()
                 .id(SharedString::from(format!(
@@ -2639,6 +2684,15 @@ pub(crate) fn effect_param_keyframe_controls(
                         window,
                         cx,
                     );
+                })
+                .on_mouse_down(MouseButton::Right, move |_event, _window, cx| {
+                    if has_modifier {
+                        cx.stop_propagation();
+                        s_mg_rm.update(cx, |s, cx| {
+                            s.remove_layer_modifier_graph(&lid_mg_rm, &p_mg_rm);
+                            cx.notify();
+                        });
+                    }
                 })
                 .child(icon_box(if has_modifier {
                     IconName::Workflow
@@ -2767,6 +2821,9 @@ pub(crate) fn fx_color_modify_pill(
     let st_mg = state.clone();
     let lid_mg = layer_id.to_string();
     let mg_path = format!("effect:{eff_id}:{field}");
+    let st_mg_rm = state.clone();
+    let lid_mg_rm = layer_id.to_string();
+    let mg_path_rm = mg_path.clone();
     let has_modifier = state
         .read(cx)
         .get_layer_modifier_graph(layer_id, &mg_path)
@@ -2799,6 +2856,15 @@ pub(crate) fn fx_color_modify_pill(
                     window,
                     cx,
                 );
+            })
+            .on_mouse_down(MouseButton::Right, move |_event, _window, cx| {
+                if has_modifier {
+                    cx.stop_propagation();
+                    st_mg_rm.update(cx, |s, cx| {
+                        s.remove_layer_modifier_graph(&lid_mg_rm, &mg_path_rm);
+                        cx.notify();
+                    });
+                }
             })
             .into_any_element(),
     )

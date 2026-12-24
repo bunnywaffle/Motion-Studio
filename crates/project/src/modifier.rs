@@ -572,7 +572,7 @@ impl NodeKind {
             Self::BreakColor => &["in"],
             Self::Blend { .. } => &["a", "b", "weight"],
             Self::Wgsl { .. } => &["color", "p0", "p1", "p2", "p3"],
-            Self::Transform { .. } => &["x", "y", "scale", "rotation"],
+            Self::Transform { .. } => &["color", "x", "y", "scale", "rotation"],
             Self::Tile { .. } => &["repeat_x", "repeat_y"],
             Self::Glow { .. } => &["color", "radius", "intensity"],
             Self::Bloom { .. } => &["color", "threshold", "radius", "intensity"],
@@ -3039,7 +3039,7 @@ mod tests {
                 rotation: 0.0
             }
             .input_sockets(),
-            vec!["x", "y", "scale", "rotation"]
+            vec!["color", "x", "y", "scale", "rotation"]
         );
         assert_eq!(
             NodeKind::Tile {

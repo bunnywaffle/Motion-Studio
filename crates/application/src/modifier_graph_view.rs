@@ -310,6 +310,8 @@ pub struct ModifierGraphView {
     effects_open: bool,
     /// Node palette search query (filters sections and effect nodes live).
     pub palette_search: String,
+    /// Right-click canvas menu node search query.
+    pub menu_search: String,
     /// Constant node whose color widget channels are expanded.
     expanded_color: Option<String>,
     /// Curve widget drag: `(node_id, zone index, start_y, start_lift)`.
@@ -375,6 +377,7 @@ impl ModifierGraphView {
             palette_open: [false; 5],
             effects_open: false,
             palette_search: String::new(),
+            menu_search: String::new(),
             expanded_color: None,
             curve_scrub: None,
             context_menu: None,
@@ -651,10 +654,21 @@ impl ModifierGraphView {
     /// new node → Output) so adding one changes the image immediately
     /// instead of landing as an unconnected card.
     pub fn add_node(&mut self, kind: NodeKind, cx: &mut Context<Self>) {
+        // Position staggered in canvas view
+        let offset_x = 220.0 + ((self.graph.nodes.len() as f32 % 5.0) * 40.0) - self.pan_offset.0;
+        let offset_y = 120.0 + ((self.graph.nodes.len() as f32 % 5.0) * 35.0) - self.pan_offset.1;
+        self.add_node_at(kind, offset_x, offset_y, cx);
+    }
+
+    /// Add a node at an explicit panned canvas position.
+    pub fn add_node_at(&mut self, kind: NodeKind, pos_x: f32, pos_y: f32, cx: &mut Context<Self>) {
         let splice_in = match kind {
             NodeKind::StockOp { .. } => Some("in"),
             NodeKind::Blend { .. } => Some("a"),
-            NodeKind::Wgsl { .. } | NodeKind::Glow { .. } | NodeKind::Bloom { .. } => Some("color"),
+            NodeKind::Wgsl { .. }
+            | NodeKind::Glow { .. }
+            | NodeKind::Bloom { .. }
+            | NodeKind::Transform { .. } => Some("color"),
             _ => None,
         };
         let base = kind.title().to_lowercase().replace(' ', "_");
@@ -666,11 +680,8 @@ impl ModifierGraphView {
             }
             count += 1;
         };
-        // Position staggered in canvas view
-        let offset_x = 220.0 + ((self.graph.nodes.len() as f32 % 5.0) * 40.0) - self.pan_offset.0;
-        let offset_y = 120.0 + ((self.graph.nodes.len() as f32 % 5.0) * 35.0) - self.pan_offset.1;
 
-        let node = ModifierNode::new(id.clone(), offset_x, offset_y, kind);
+        let node = ModifierNode::new(id.clone(), pos_x, pos_y, kind);
         self.graph.add_node(node);
 
         if let Some(in_socket) = splice_in {
@@ -1034,8 +1045,11 @@ impl Render for ModifierGraphView {
             let has_copied_link = self.editor_state.read(cx).copied_property_link.is_some();
 
             let menu_box = {
-                let row = |id: &'static str,
-                           label: &'static str,
+                let row_fg = cx.theme().foreground;
+                let row_accent = cx.theme().accent;
+                let row_accent_fg = cx.theme().accent_foreground;
+                let row = |id: SharedString,
+                           label: SharedString,
                            entity: Entity<Self>,
                            action: MenuAction| {
                     let ent = entity;
@@ -1047,11 +1061,8 @@ impl Render for ModifierGraphView {
                         .py_1()
                         .rounded_sm()
                         .text_xs()
-                        .text_color(cx.theme().foreground)
-                        .hover(|s| {
-                            s.bg(cx.theme().accent)
-                                .text_color(cx.theme().accent_foreground)
-                        })
+                        .text_color(row_fg)
+                        .hover(|s| s.bg(row_accent).text_color(row_accent_fg))
                         .on_mouse_down(MouseButton::Left, move |_event, _window, cx| {
                             ent.update(cx, |this, cx| {
                                 action(this, cx);
@@ -1074,7 +1085,7 @@ impl Render for ModifierGraphView {
                 let mut box_ = v_flex()
                     .id("graph_ctx_menu")
                     .test_support()
-                    .w(px(190.))
+                    .w(px(232.))
                     .max_h(px((window.bounds().size.height / px(1.0) - 16.0).max(120.0)))
                     .overflow_y_scroll()
                     .p_1()
@@ -1103,8 +1114,8 @@ impl Render for ModifierGraphView {
                     } else {
                         let nid_dup = nid.clone();
                         box_ = box_.child(row(
-                            "graph_ctx_duplicate",
-                            "Duplicate",
+                            "graph_ctx_duplicate".into(),
+                            "Duplicate".into(),
                             entity.clone(),
                             Box::new(move |this, cx| {
                                 this.duplicate_node(&nid_dup, cx);
@@ -1112,8 +1123,8 @@ impl Render for ModifierGraphView {
                         ));
                         let nid_disc = nid.clone();
                         box_ = box_.child(row(
-                            "graph_ctx_disconnect_inputs",
-                            "Disconnect Inputs",
+                            "graph_ctx_disconnect_inputs".into(),
+                            "Disconnect Inputs".into(),
                             entity.clone(),
                             Box::new(move |this, cx| {
                                 this.disconnect_node_inputs(&nid_disc, cx);
@@ -1121,8 +1132,8 @@ impl Render for ModifierGraphView {
                         ));
                         let nid_del = nid.clone();
                         box_ = box_.child(row(
-                            "graph_ctx_delete",
-                            "Delete",
+                            "graph_ctx_delete".into(),
+                            "Delete".into(),
                             entity.clone(),
                             Box::new(move |this, cx| {
                                 this.remove_node(&nid_del, cx);
@@ -1130,10 +1141,129 @@ impl Render for ModifierGraphView {
                         ));
                     }
                 } else {
+                    let ent_search = entity.clone();
+                    let search_input =
+                        window.use_keyed_state("mg_ctx_search_input", cx, move |window, cx| {
+                            let input = cx.new(|cx| {
+                                InputState::new(window, cx).placeholder("Search nodes...")
+                            });
+                            let subscription =
+                                cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {
+                                    if !matches!(event, InputEvent::Change) {
+                                        return;
+                                    }
+                                    let value = input.read(cx).value().to_string();
+                                    ent_search.update(cx, |this, cx| {
+                                        this.menu_search = value;
+                                        cx.notify();
+                                    });
+                                });
+                            (input, subscription)
+                        });
+                    box_ = box_.child(
+                        div().px_1().py_1().child(
+                            div()
+                                .id("graph_ctx_search")
+                                .test_support()
+                                .child(Input::new(&search_input.read(cx).0)),
+                        ),
+                    );
+                    let query = self.menu_search.trim().to_lowercase();
+                    let searching = !query.is_empty();
+                    if searching {
+                        let matches = |label: &str| label.to_lowercase().contains(&query);
+                        let menu_pos = menu.pos;
+                        let mut found = 0usize;
+                        for (cat, btns) in Self::PALETTE_SECTIONS.iter() {
+                            let cat_match = matches(cat);
+                            for (label, ctor) in btns.iter() {
+                                if !cat_match && !matches(label) {
+                                    continue;
+                                }
+                                found += 1;
+                                let ctor = *ctor;
+                                let id = SharedString::from(format!(
+                                    "graph_ctx_add_{}",
+                                    label.to_lowercase().replace(' ', "_")
+                                ));
+                                box_ = box_.child(row(
+                                    id,
+                                    SharedString::from(*label),
+                                    entity.clone(),
+                                    Box::new(move |this, cx| {
+                                        let (rx, ry) = this.cursor_canvas(menu_pos);
+                                        this.add_node_at(
+                                            ctor(),
+                                            rx - this.pan_offset.0,
+                                            ry - this.pan_offset.1,
+                                            cx,
+                                        );
+                                    }),
+                                ));
+                            }
+                        }
+                        if matches("driver") || matches("driver link") {
+                            found += 1;
+                            box_ = box_.child(row(
+                                "graph_ctx_add_driver_link".into(),
+                                "Driver Link".into(),
+                                entity.clone(),
+                                Box::new(|this, cx| this.add_driver_node(cx)),
+                            ));
+                        }
+                        if self.is_effect_graph {
+                            for plugin in StockPlugin::all().iter().filter(|p| p.graph_capable()) {
+                                let Some(desc) = ofx_lookup(plugin.plugin_id()) else {
+                                    continue;
+                                };
+                                if !(matches(desc.label)
+                                    || matches(desc.category.label())
+                                    || matches(plugin.plugin_id()))
+                                {
+                                    continue;
+                                }
+                                found += 1;
+                                let plugin = *plugin;
+                                let params: Vec<f32> =
+                                    desc.params.iter().map(|p| p.default).collect();
+                                let id = SharedString::from(format!(
+                                    "graph_ctx_add_fx_{}",
+                                    plugin.plugin_id().to_lowercase().replace(['.', ' '], "_")
+                                ));
+                                box_ = box_.child(row(
+                                    id,
+                                    SharedString::from(desc.label),
+                                    entity.clone(),
+                                    Box::new(move |this, cx| {
+                                        let (rx, ry) = this.cursor_canvas(menu_pos);
+                                        this.add_node_at(
+                                            NodeKind::StockOp {
+                                                plugin,
+                                                params: params.clone(),
+                                            },
+                                            rx - this.pan_offset.0,
+                                            ry - this.pan_offset.1,
+                                            cx,
+                                        );
+                                    }),
+                                ));
+                            }
+                        }
+                        if found == 0 {
+                            box_ = box_.child(
+                                div()
+                                    .px_2()
+                                    .py_1()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("No matching nodes"),
+                            );
+                        }
+                    }
                     if has_copied_link {
                         box_ = box_.child(row(
-                            "graph_ctx_paste_driver_link",
-                            "Paste Driver Link",
+                            "graph_ctx_paste_driver_link".into(),
+                            "Paste Driver Link".into(),
                             entity.clone(),
                             Box::new(|this, cx| {
                                 this.paste_copied_property_link(cx);
@@ -1141,8 +1271,8 @@ impl Render for ModifierGraphView {
                         ));
                     }
                     box_ = box_.child(row(
-                        "graph_ctx_reset_view",
-                        "Reset View",
+                        "graph_ctx_reset_view".into(),
+                        "Reset View".into(),
                         entity.clone(),
                         Box::new(|this, _cx| {
                             this.pan_offset = (0.0, 0.0);

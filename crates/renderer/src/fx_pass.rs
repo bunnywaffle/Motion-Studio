@@ -852,29 +852,41 @@ impl FxPass {
         struct Gs<'a> {
             graph: &'a project::ModifierGraph,
             bodies: Vec<&'static str>,
-            /// User Wgsl node functions (one per unique code), emitted
-            /// before `fx_graph_eval`.
+            /// User Wgsl node functions plus one helper per reachable
+            /// graph node, emitted before `fx_graph_eval`.
             fns: Vec<String>,
             wgsl_memo: std::collections::HashMap<String, String>,
             wgsl_seq: usize,
             params: Vec<f32>,
-            preamble: String,
+            /// Local declarations collected per node helper (stock `var`s,
+            /// Transform `tuv`).
+            node_decls: std::collections::HashMap<String, String>,
+            /// Node id → helper function name.
             memo: std::collections::HashMap<String, String>,
             visiting: Vec<String>,
+            node_seq: usize,
             stock_seq: usize,
         }
 
         impl<'a> Gs<'a> {
-            /// Expression for one wire into `node_id`'s socket, if wired.
-            fn wire(&mut self, node_id: &str, socket: &str) -> Result<Option<String>, String> {
-                let hit = self
-                    .graph
+            /// Source node/socket wired into `node_id`'s input socket, if any.
+            fn wire_conn(&self, node_id: &str, socket: &str) -> Option<(String, String)> {
+                self.graph
                     .connections
                     .iter()
                     .find(|c| c.to_node == node_id && c.to_socket == socket)
-                    .map(|c| (c.from_node.clone(), c.from_socket.clone()));
-                match hit {
-                    Some((from, from_socket)) => Ok(Some(self.select(&from, &from_socket)?)),
+                    .map(|c| (c.from_node.clone(), c.from_socket.clone()))
+            }
+
+            /// Expression for one wire into `node_id`'s socket, if wired.
+            fn wire(&mut self, node_id: &str, socket: &str) -> Result<Option<String>, String> {
+                match self.wire_conn(node_id, socket) {
+                    Some((from, from_socket)) => Ok(Some(self.select_call(
+                        &from,
+                        &from_socket,
+                        "color",
+                        "uv",
+                    )?)),
                     None => Ok(None),
                 }
             }
@@ -893,10 +905,17 @@ impl FxPass {
                 })
             }
 
-            /// Expression for one node output socket. Clean graphs only
-            /// wire `value`/`result`/channel names: a vec4 bus or a `.c`
+            /// Expression for one node output socket read at
+            /// `(color_expr, uv_expr)`. Clean graphs only wire
+            /// `value`/`result`/channel names: a vec4 bus or a `.c`
             /// component read (which broadcasts through WGSL scalar math).
-            fn select(&mut self, node_id: &str, socket: &str) -> Result<String, String> {
+            fn select_call(
+                &mut self,
+                node_id: &str,
+                socket: &str,
+                color_expr: &str,
+                uv_expr: &str,
+            ) -> Result<String, String> {
                 // GetLayerFactor's outputs are scalars: splat them into the
                 // vec4 bus so `(u.misc.x).a` component reads and bus
                 // consumers stay valid WGSL (a bare scalar accessor fails
@@ -910,7 +929,12 @@ impl FxPass {
                         _ => "vec4<f32>(u.misc.x)".to_string(),
                     });
                 }
-                let bus = self.node(node_id)?;
+                let bus = if self.graph.get_node(node_id).is_none() {
+                    color_expr.to_string()
+                } else {
+                    let name = self.node_fn(node_id)?;
+                    format!("{name}({color_expr}, {uv_expr})")
+                };
                 Ok(match socket {
                     "value" | "result" | "" => bus,
                     "r" | "x" => format!("({bus}).r"),
@@ -920,10 +944,11 @@ impl FxPass {
                 })
             }
 
-            /// One vec4 WGSL expression per node, memoized.
-            fn node(&mut self, node_id: &str) -> Result<String, String> {
-                if let Some(e) = self.memo.get(node_id) {
-                    return Ok(e.clone());
+            /// Emit one helper `fn fx_node_N(color, uv) -> vec4` per
+            /// reachable node (dependencies first) and return its name.
+            fn node_fn(&mut self, node_id: &str) -> Result<String, String> {
+                if let Some(name) = self.memo.get(node_id) {
+                    return Ok(name.clone());
                 }
                 if self.visiting.iter().any(|v| v == node_id) {
                     return Err("cycle in color-clean graph".into());
@@ -933,14 +958,20 @@ impl FxPass {
                     Some(n) => n.kind.clone(),
                     None => {
                         self.visiting.pop();
-                        return Ok("color".to_string());
+                        return Err(format!("missing graph node: {node_id}"));
                     }
                 };
                 let res = self.node_kind(node_id, &node);
                 self.visiting.pop();
                 let expr = res?;
-                self.memo.insert(node_id.to_string(), expr.clone());
-                Ok(expr)
+                let name = format!("fx_node_{}", self.node_seq);
+                self.node_seq += 1;
+                let decls = self.node_decls.remove(node_id).unwrap_or_default();
+                self.fns.push(format!(
+                    "fn {name}(color: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {{\n{decls}    return {expr};\n}}\n"
+                ));
+                self.memo.insert(node_id.to_string(), name.clone());
+                Ok(name)
             }
 
             fn node_kind(
@@ -1024,7 +1055,9 @@ impl FxPass {
                         let input = self
                             .wire(node_id, "in")?
                             .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
-                        self.preamble
+                        self.node_decls
+                            .entry(node_id.to_string())
+                            .or_default()
                             .push_str(&format!("    var {var} = {input};\n"));
                         // Wired parameter sockets override their slot.
                         let mut wired: Vec<Option<String>> = Vec::with_capacity(used);
@@ -1086,9 +1119,22 @@ impl FxPass {
                         let sr = self.scalar_param(node_id, "rotation", *rotation)?;
                         // CPU guards a zero scale to 1.0.
                         let sc = format!("select(({ss}), 1.0, abs(({ss})) < 1e-6)");
-                        format!(
-                            "textureSample(src_tex, src_sampler, (mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc}))) + vec2<f32>(0.5) - vec2<f32>(({sx}), ({sy})))"
-                        )
+                        let tuv = format!(
+                            "(mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc})) + vec2<f32>(0.5) - vec2<f32>(({sx}), ({sy})))"
+                        );
+                        self.node_decls
+                            .entry(node_id.to_string())
+                            .or_default()
+                            .push_str(&format!("    let tuv = {tuv};\n"));
+                        let tcol = "textureSample(src_tex, src_sampler, tuv)";
+                        // A wired input is re-evaluated at the transformed
+                        // UV; unwired keeps the source-image default.
+                        match self.wire_conn(node_id, "color") {
+                            Some((from, from_socket)) => {
+                                self.select_call(&from, &from_socket, tcol, "tuv")?
+                            }
+                            None => tcol.to_string(),
+                        }
                     }
                     NodeKind::Tile { repeat_x, repeat_y } => {
                         let rx = self.scalar_param(node_id, "repeat_x", *repeat_x)?;
@@ -1329,12 +1375,14 @@ impl FxPass {
             wgsl_memo: std::collections::HashMap::new(),
             wgsl_seq: 0,
             params: Vec::new(),
-            preamble: String::new(),
+            node_decls: std::collections::HashMap::new(),
             memo: std::collections::HashMap::new(),
             visiting: Vec::new(),
+            node_seq: 0,
             stock_seq: 0,
         };
-        let expr = gs.select(&out_id, "result")?;
+        // Output's helper pulls in every reachable node helper first.
+        let out_fn = gs.node_fn(&out_id)?;
         // FxUniforms packs 16 float params (4x vec4); anything wider
         // declines to the CPU path.
         if gs.params.len() > 64 {
@@ -1352,8 +1400,7 @@ impl FxPass {
             body.push_str(f);
         }
         body.push_str(&format!(
-            "fn fx_graph_eval(color: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {{\n{}    return {};\n}}\n",
-            gs.preamble, expr
+            "fn fx_graph_eval(color: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {{\n    return {out_fn}(color, uv);\n}}\n"
         ));
         let mut pass = Self::compile(
             gpu,
@@ -2454,6 +2501,79 @@ mod tests {
             FxPass::for_graph(&gpu, &graph, wgpu::TextureFormat::Rgba8Unorm)
                 .unwrap_or_else(|e| panic!("{kind} graph must compile: {e}"));
         }
+    }
+
+    /// Transform must re-evaluate a wired input graph at the transformed
+    /// UV (not just resample src_tex), including a wired offset param.
+    #[test]
+    fn transform_resamples_wired_input_graph() {
+        let _device_guard = crate::lock_device_tests();
+        use crate::device::RenderTarget;
+        use project::modifier::{
+            ConstantMode, ModifierGraph, ModifierNode, NodeConnection, NodeKind,
+        };
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let graph = ModifierGraph {
+            nodes: vec![
+                ModifierNode::new(
+                    "uv",
+                    0.0,
+                    0.0,
+                    NodeKind::Wgsl {
+                        code: "return vec4<f32>(uv.x, uv.y, 0.0, 1.0);".to_string(),
+                    },
+                ),
+                ModifierNode::new(
+                    "k",
+                    0.0,
+                    80.0,
+                    NodeKind::Constant {
+                        mode: ConstantMode::Float,
+                        value: 0.25,
+                        g: 0.0,
+                        b: 0.0,
+                        a: 1.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "xf",
+                    120.0,
+                    0.0,
+                    NodeKind::Transform {
+                        x: 0.0,
+                        y: 0.0,
+                        scale: 1.0,
+                        rotation: 0.0,
+                    },
+                ),
+                ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
+            ],
+            connections: vec![
+                NodeConnection::new("uv", "value", "xf", "color"),
+                NodeConnection::new("k", "value", "xf", "x"),
+                NodeConnection::new("xf", "value", "out", "result"),
+            ],
+        };
+        assert!(graph.is_color_clean());
+        let fmt = wgpu::TextureFormat::Rgba8Unorm;
+        let pass = FxPass::for_graph(&gpu, &graph, fmt).expect("wired Transform compiles");
+        let src = RenderTarget::with_format(&gpu, 16, 16, fmt).expect("src target");
+        let dst = RenderTarget::with_format(&gpu, 16, 16, fmt).expect("dst target");
+        src.write_texture_rgba(&gpu, &[0u8; 16 * 16 * 4]);
+        let uniforms = FxUniforms::pack(&pass.graph_params, &[], 0.0, 16.0, 16.0, 0.0);
+        pass.render(&gpu, src.view(), &dst, uniforms);
+        let px = dst.read_texture_to_cpu(&gpu).expect("readback");
+        let (x, y) = (12usize, 8usize);
+        let i = (y * 16 + x) * 4;
+        let u = (x as f32 + 0.5) / 16.0;
+        let expected_r = ((u - 0.25) * 255.0).round() as i32;
+        let got_r = px[i] as i32;
+        assert!(
+            (got_r - expected_r).abs() <= 2,
+            "Transform must evaluate its wired input at uv.x - 0.25: got {got_r}, expected ~{expected_r}"
+        );
     }
 
     /// Every `for_stock` arm must compile to a real pipeline (arity slips

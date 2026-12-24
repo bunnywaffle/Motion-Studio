@@ -632,141 +632,145 @@ fn timeline_scrub(args: TimelineScrubArgs<'_>) -> Div {
     let editor_opt = edit_state.value_editor.clone();
     let is_editing = !is_linked && edit_state.value_edit_key.as_deref() == Some(edit_key.as_str());
     let edit_id = id;
-    let value_child: AnyElement = match (is_editing, editor_opt) {
-        (true, Some(editor)) => div()
-            .w_full()
-            .on_action({
-                let st = state.clone();
-                move |_: &Escape, _window: &mut Window, cx: &mut App| {
-                    st.update(cx, |s, cx| {
-                        if s.end_value_edit_state() {
-                            cx.notify();
-                        }
-                    });
+    let value_child: AnyElement =
+        match (is_editing, editor_opt) {
+            (true, Some(editor)) => div()
+                .w_full()
+                .on_action({
+                    let st = state.clone();
+                    move |_: &Escape, _window: &mut Window, cx: &mut App| {
+                        st.update(cx, |s, cx| {
+                            if s.end_value_edit_state() {
+                                cx.notify();
+                            }
+                        });
+                    }
+                })
+                .child(Input::new(&editor).id(edit_id.clone()).w_full())
+                .into_any_element(),
+            _ => {
+                let panel_down = panel_entity.clone();
+                let panel_rclick = panel_entity.clone();
+                let state_wheel = state.clone();
+                let state_fast = state.clone();
+                let lid_down = layer_id.clone();
+                let key_down = value_key.clone();
+                let lid_rclick = layer_id.clone();
+                let lid_wheel = layer_id.clone();
+                let key_wheel = value_key.clone();
+
+                let mut val_view = div()
+                    .id(edit_id)
+                    .test_support()
+                    .px_1p5()
+                    .py_0p5()
+                    .rounded_sm()
+                    .border_1()
+                    .text_xs()
+                    .font_medium();
+
+                if is_linked {
+                    val_view = val_view
+                        .bg(ae::gunmetal())
+                        .border_color(ae::danger())
+                        .text_color(ae::danger())
+                        .cursor_not_allowed();
+                } else if has_modifier {
+                    val_view = val_view
+                        .bg(ae::tint())
+                        .border_color(ae::haze())
+                        .text_color(ae::silver())
+                        .cursor_col_resize()
+                        .hover(|s| s.bg(ae::tint_hover()));
+                } else {
+                    val_view = val_view
+                        .bg(cx.theme().secondary)
+                        .border_color(cx.theme().border)
+                        .text_color(cx.theme().foreground)
+                        .cursor_col_resize()
+                        .hover(|s| {
+                            s.bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                        });
                 }
-            })
-            .child(Input::new(&editor).id(edit_id.clone()).w_full())
-            .into_any_element(),
-        _ => {
-            let panel_down = panel_entity.clone();
-            let panel_rclick = panel_entity.clone();
-            let state_wheel = state.clone();
-            let state_fast = state.clone();
-            let lid_down = layer_id.clone();
-            let key_down = value_key.clone();
-            let lid_rclick = layer_id.clone();
-            let lid_wheel = layer_id.clone();
-            let key_wheel = value_key.clone();
 
-            let mut val_view = div()
-                .id(edit_id)
-                .test_support()
-                .px_1p5()
-                .py_0p5()
-                .rounded_sm()
-                .border_1()
-                .text_xs()
-                .font_medium();
-
-            if is_linked {
-                val_view = val_view
-                    .bg(ae::gunmetal())
-                    .border_color(ae::danger())
-                    .text_color(ae::danger())
-                    .cursor_not_allowed();
-            } else if has_modifier {
-                val_view = val_view
-                    .bg(ae::tint())
-                    .border_color(ae::haze())
-                    .text_color(ae::silver())
-                    .cursor_col_resize()
-                    .hover(|s| s.bg(ae::tint_hover()));
-            } else {
-                val_view = val_view
-                    .bg(cx.theme().secondary)
-                    .border_color(cx.theme().border)
-                    .text_color(cx.theme().foreground)
-                    .cursor_col_resize()
-                    .hover(|s| {
-                        s.bg(cx.theme().accent)
-                            .text_color(cx.theme().accent_foreground)
-                    });
-            }
-
-            if !is_linked {
-                val_view = val_view
-                    .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
-                        let curr_x = event.position.x / px(1.0);
-                        panel_down.update(cx, |this, _| {
-                            this.scrub_layer = Some(lid_down.clone());
-                            this.scrub_key = Some(key_down.clone());
-                            this.scrub_last_x = Some(curr_x);
-                            this.scrub_moved = false;
-                            this.scrub_factor = drag_factor;
-                        });
-                        // Scrubbing previews fast; release restores quality.
-                        state_fast.update(cx, |s, cx| {
-                            s.checkpoint();
-                            s.preview_fast = true;
-                            cx.notify();
-                        });
-                    })
-                    .on_scroll_wheel(move |event, _window, cx| {
-                        let dy = match event.delta {
-                            ScrollDelta::Pixels(p) => p.y / px(1.0),
-                            ScrollDelta::Lines(l) => l.y * 5.0,
-                        };
-                        if dy != 0.0 {
-                            let step = if dy > 0.0 { wheel_step } else { -wheel_step };
-                            let lid = lid_wheel.clone();
-                            let key = key_wheel.clone();
-                            state_wheel.update(cx, |s, cx| {
-                                // Discrete wheel step = one undoable nudge.
+                if !is_linked {
+                    val_view = val_view
+                        .on_mouse_down(MouseButton::Left, move |event, _window, cx| {
+                            let curr_x = event.position.x / px(1.0);
+                            panel_down.update(cx, |this, _| {
+                                this.scrub_layer = Some(lid_down.clone());
+                                this.scrub_key = Some(key_down.clone());
+                                this.scrub_last_x = Some(curr_x);
+                                this.scrub_moved = false;
+                                this.scrub_factor = drag_factor;
+                            });
+                            // Scrubbing previews fast; release restores quality.
+                            state_fast.update(cx, |s, cx| {
                                 s.checkpoint();
-                                s.nudge_timeline_value(&lid, &key, step);
+                                s.preview_fast = true;
                                 cx.notify();
                             });
-                        }
+                        })
+                        .on_scroll_wheel(move |event, _window, cx| {
+                            let dy = match event.delta {
+                                ScrollDelta::Pixels(p) => p.y / px(1.0),
+                                ScrollDelta::Lines(l) => l.y * 5.0,
+                            };
+                            if dy != 0.0 {
+                                let step = if dy > 0.0 { wheel_step } else { -wheel_step };
+                                let lid = lid_wheel.clone();
+                                let key = key_wheel.clone();
+                                state_wheel.update(cx, |s, cx| {
+                                    // Discrete wheel step = one undoable nudge.
+                                    s.checkpoint();
+                                    s.nudge_timeline_value(&lid, &key, step);
+                                    cx.notify();
+                                });
+                            }
+                        });
+                }
+
+                val_view = val_view.on_mouse_down(MouseButton::Right, move |event, _window, cx| {
+                    let pos = event.position;
+                    panel_rclick.update(cx, |this, cx| {
+                        this.open_context_menu(
+                            ContextMenuTarget::Property {
+                                layer_id: lid_rclick.clone(),
+                                prop_path: prop_path_static,
+                            },
+                            pos,
+                        );
+                        cx.notify();
                     });
-            }
-
-            val_view = val_view.on_mouse_down(MouseButton::Right, move |event, _window, cx| {
-                let pos = event.position;
-                panel_rclick.update(cx, |this, cx| {
-                    this.open_context_menu(
-                        ContextMenuTarget::Property {
-                            layer_id: lid_rclick.clone(),
-                            prop_path: prop_path_static,
-                        },
-                        pos,
-                    );
-                    cx.notify();
                 });
-            });
 
-            if is_linked {
-                val_view
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .w(px(12.))
-                                    .h(px(12.))
-                                    .items_center()
-                                    .justify_center()
-                                    .text_color(ae::danger())
-                                    .child(gpui_kit::assets::IconName::Link),
-                            )
-                            .child(display_str),
-                    )
-                    .into_any_element()
-            } else if has_modifier {
-                let mg_lid = layer_id.clone();
-                let mg_path = canonical_path.clone();
-                let mg_state = state.clone();
-                val_view
+                if is_linked {
+                    val_view
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .w(px(12.))
+                                        .h(px(12.))
+                                        .items_center()
+                                        .justify_center()
+                                        .text_color(ae::danger())
+                                        .child(gpui_kit::assets::IconName::Link),
+                                )
+                                .child(display_str),
+                        )
+                        .into_any_element()
+                } else if has_modifier {
+                    let mg_lid = layer_id.clone();
+                    let mg_path = canonical_path.clone();
+                    let mg_state = state.clone();
+                    let mg_lid_rm = mg_lid.clone();
+                    let mg_path_rm = mg_path.clone();
+                    let mg_state_rm = state.clone();
+                    val_view
                     .child(
                         h_flex()
                             .items_center()
@@ -789,16 +793,23 @@ fn timeline_scrub(args: TimelineScrubArgs<'_>) -> Div {
                                             cx,
                                         );
                                     })
+                                    .on_mouse_down(MouseButton::Right, move |_event, _window, cx| {
+                                        cx.stop_propagation();
+                                        mg_state_rm.update(cx, |s, cx| {
+                                            s.remove_layer_modifier_graph(&mg_lid_rm, &mg_path_rm);
+                                            cx.notify();
+                                        });
+                                    })
                                     .child(gpui_kit::assets::IconName::Workflow),
                             )
                             .child(display_str),
                     )
                     .into_any_element()
-            } else {
-                val_view.child(display_str).into_any_element()
+                } else {
+                    val_view.child(display_str).into_any_element()
+                }
             }
-        }
-    };
+        };
 
     h_flex()
         .gap_1()

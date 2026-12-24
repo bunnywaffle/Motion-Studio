@@ -1210,6 +1210,107 @@ fn test_transform_keyframe_controls_stay_in_panel(cx: &mut TestAppContext) {
     });
 }
 
+/// Right-clicking the modifier graph icon on a property row removes the
+/// bound graph (left-click still opens the editor).
+#[gpui_kit::test]
+fn test_property_modifier_icon_right_click_removes_graph(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    cx.update(gpui_kit::init);
+    let mut app_view_entity = None;
+    let handle = cx.open_window(size(px(1280.), px(900.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| AppView::new(window, cx));
+        app_view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let app_view = app_view_entity.expect("AppView created");
+    let state = app_view.read_with(cx, |view, _| view.state().clone());
+    state.update(cx, |s, _| {
+        s.set_layer_modifier_graph("layer_accent", "transform.position", const_graph(2.0));
+    });
+    let icon_id = "property_modifier_graph_layer_accent_transform.position";
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find(icon_id).visible());
+        window.right_click(icon_id, cx);
+        window.render_frame(cx);
+    })
+    .expect("update_window failed");
+    assert!(
+        state.read_with(cx, |s, _| s
+            .get_layer_modifier_graph("layer_accent", "transform.position")
+            .is_none()),
+        "right-clicking the workflow icon must remove the bound graph"
+    );
+}
+
+#[gpui_kit::test]
+fn test_node_graph_context_menu_searches_and_adds_node(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    cx.update(gpui_kit::init);
+    let state = cx.new(|_| EditorState::new());
+    let mut mg_view = None;
+    let handle = cx.open_window(size(px(1080.), px(720.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| {
+            crate::modifier_graph_view::ModifierGraphView::new(
+                state.clone(),
+                "layer_accent".to_string(),
+                "transform.position.x".to_string(),
+                window,
+                cx,
+            )
+        });
+        mg_view = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view = mg_view.expect("graph view created");
+    view.update(cx, |this, cx| {
+        this.open_context_menu(None, gpui::point(px(300.), px(200.)), cx);
+        this.menu_search = "transform".to_string();
+        cx.notify();
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("graph_ctx_search").visible());
+        assert!(window.find("graph_ctx_add_transform").visible());
+        assert!(window.try_find("graph_ctx_add_math").is_none());
+        window.click("graph_ctx_add_transform", cx);
+        window.render_frame(cx);
+        assert!(
+            window.try_find("graph_ctx_menu").is_none(),
+            "picking a search result closes the menu"
+        );
+    })
+    .expect("update_window failed");
+    view.read_with(cx, |this, _| {
+        let transform = this
+            .graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, project::modifier::NodeKind::Transform { .. }))
+            .expect("Transform added from the search results");
+        assert!(
+            this.graph.connections.iter().any(|c| {
+                c.from_node == transform.id
+                    && c.from_socket == "value"
+                    && c.to_node == "node_output"
+                    && c.to_socket == "result"
+            }),
+            "Transform must splice into the live chain"
+        );
+        assert!(
+            this.graph.connections.iter().any(|c| {
+                c.to_node == transform.id
+                    && c.to_socket == "color"
+                    && c.from_node == "node_base"
+                    && c.from_socket == "value"
+            }),
+            "Transform's color input must take the previous chain source"
+        );
+    });
+}
+
 #[gpui_kit::test]
 fn test_graph_editor_ae_chrome(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
