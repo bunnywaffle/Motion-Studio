@@ -292,8 +292,11 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
         if !layer.is_rendered() {
             continue;
         }
-        if matches!(&layer.source, LayerSource::Null { .. }) {
-            // Null control layers carry no pixels — transform only.
+        if matches!(
+            &layer.source,
+            LayerSource::Null { .. } | LayerSource::Audio { .. }
+        ) {
+            // Null control and audio layers carry no pixels — transform only.
             continue;
         }
         if matches!(&layer.source, LayerSource::Adjustment) {

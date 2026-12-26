@@ -1,3 +1,4 @@
+pub(crate) mod audio;
 pub(crate) mod color_editor;
 pub(crate) mod modifier_graph_view;
 pub(crate) mod panels;

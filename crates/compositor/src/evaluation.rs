@@ -3078,6 +3078,7 @@ impl LayerStackEvaluator {
             if let Some(eval_layer) = evaluated_layers.iter().find(|l| l.id == node.id) {
                 let should_render = eval_layer.is_visible
                     && eval_layer.is_active
+                    && !matches!(eval_layer.source, LayerSource::Audio { .. })
                     && (!self.consume_matte_sources || !eval_layer.is_matte_source);
 
                 if should_render {

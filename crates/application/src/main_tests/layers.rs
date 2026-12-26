@@ -251,6 +251,132 @@ fn test_media_import_and_layer_creation() {
     let _ = std::fs::remove_file(test_img_path);
 }
 
+fn write_test_wav(path: &std::path::Path, seconds: f32) {
+    let rate = 8000u32;
+    let n = (rate as f32 * seconds) as usize;
+    let data_len = (n * 2) as u32;
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&rate.to_le_bytes());
+    bytes.extend_from_slice(&(rate * 2).to_le_bytes());
+    bytes.extend_from_slice(&2u16.to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..n {
+        let s = ((i as f32 / rate as f32 * 440.0 * std::f32::consts::TAU).sin() * 12000.0) as i16;
+        bytes.extend_from_slice(&s.to_le_bytes());
+    }
+    std::fs::write(path, bytes).expect("write test wav");
+}
+
+#[test]
+fn test_audio_import_creates_audio_layer_and_waveform() {
+    use crate::state::EditorState;
+    use project::LayerSource;
+
+    let wav = std::env::temp_dir().join("motion_studio_test_audio_import.wav");
+    write_test_wav(&wav, 0.5);
+    let mut state = EditorState::new();
+    let layer_id = state
+        .import_media_file(wav.clone())
+        .expect("import audio wav");
+    let comp = state.active_composition().expect("active comp");
+    let layer = comp.get_layer(&layer_id).expect("audio layer");
+    assert!(
+        matches!(&layer.source, LayerSource::Audio { asset_id } if !asset_id.is_empty()),
+        "expected Audio layer, got {:?}",
+        layer.source
+    );
+    assert_eq!(layer.name, "motion_studio_test_audio_import");
+    // Audio layers carry no pixels, so they stay out of the render list.
+    let evaluator = compositor::LayerStackEvaluator::new();
+    let stack = evaluator
+        .evaluate_composition(&state.project, &comp.id, &state.clock.timecode())
+        .expect("evaluate comp");
+    assert!(!stack.render_list.contains(&layer_id));
+    // Missing ffmpeg yields zeroed buckets, never a panic.
+    let peaks = crate::audio::waveform_peaks(&wav, 16);
+    assert_eq!(peaks.len(), 16);
+    assert!(peaks.iter().all(|p| (0.0..=1.0).contains(p)));
+    if export::find_ffmpeg().is_some() {
+        assert!(
+            peaks.iter().any(|p| *p > 0.01),
+            "decoded wave should have signal"
+        );
+        let info = crate::audio::probe_audio(&wav).expect("ffprobe audio info");
+        assert!(
+            (info.duration - 0.5).abs() < 0.1,
+            "duration {}",
+            info.duration
+        );
+        assert_eq!(info.channels, 1);
+        assert_eq!(info.sample_rate, 8000);
+    }
+    let _ = std::fs::remove_file(wav);
+}
+
+#[test]
+fn test_video_with_audio_imports_both_layers() {
+    use crate::state::EditorState;
+    use project::LayerSource;
+    let Some(ffmpeg) = export::find_ffmpeg() else {
+        return;
+    };
+    if crate::video::find_ffprobe().is_none() {
+        return;
+    }
+    let mp4 = std::env::temp_dir().join("motion_studio_test_av_import.mp4");
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-y",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=64x48:d=0.5:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=0.5",
+            "-c:v",
+            "mpeg4",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ])
+        .arg(&mp4)
+        .status();
+    if !status.is_ok_and(|s| s.success()) || !mp4.is_file() {
+        let _ = std::fs::remove_file(&mp4);
+        return;
+    }
+    let mut state = EditorState::new();
+    let video_id = state
+        .import_media_file(mp4.clone())
+        .expect("import video with audio");
+    let comp = state.active_composition().expect("active comp");
+    assert!(matches!(
+        comp.get_layer(&video_id).map(|l| &l.source),
+        Some(LayerSource::Video { .. })
+    ));
+    assert_eq!(state.selected_layer_id.as_deref(), Some(video_id.as_str()));
+    let audio_layer = comp
+        .layers
+        .iter()
+        .find(|l| matches!(&l.source, LayerSource::Audio { .. }))
+        .expect("video's audio stream imported as an Audio layer");
+    assert!(audio_layer.name.contains("Audio"));
+    assert!(audio_layer.out_point.frames() > 0);
+    let _ = std::fs::remove_file(mp4);
+}
+
 #[test]
 fn test_pen_modes_bake_fill_stroke_and_raster_guards() {
     use crate::state::PathDrawMode;

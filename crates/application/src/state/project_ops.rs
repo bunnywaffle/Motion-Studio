@@ -749,6 +749,8 @@ impl EditorState {
 
         let asset = Asset::from_path(&asset_id, &file_stem, &path);
         let is_image = asset.is_image();
+        let is_audio = asset.is_audio();
+        let is_video = asset.is_video();
         self.project_mut().assets.push(asset);
 
         let layer_id = {
@@ -766,27 +768,51 @@ impl EditorState {
 
         let in_pt = TimeCode::zero(frame_rate);
         let out_pt = duration;
+        let audio_out = crate::audio::probe_audio(&path)
+            .map(|a| a.duration)
+            .filter(|d| *d > 0.0)
+            .map(|d| TimeCode::from_seconds(d, frame_rate))
+            .unwrap_or(out_pt);
 
-        let mut layer = if is_image {
-            Layer::image_with_dimensions(
-                &layer_id, &file_stem, &asset_id, width, height, in_pt, out_pt,
-            )
+        let mut layers: Vec<Layer> = Vec::new();
+        if is_audio {
+            layers.push(Layer::audio(
+                &layer_id, &file_stem, &asset_id, in_pt, audio_out,
+            ));
         } else {
-            Layer::video(&layer_id, &file_stem, &asset_id, in_pt, in_pt, out_pt)
-        };
-
-        layer.transform.position.set_value(Vec2::ZERO);
-        layer
-            .transform
-            .anchor_point
-            .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
+            let mut layer = if is_image {
+                Layer::image_with_dimensions(
+                    &layer_id, &file_stem, &asset_id, width, height, in_pt, out_pt,
+                )
+            } else {
+                Layer::video(&layer_id, &file_stem, &asset_id, in_pt, in_pt, out_pt)
+            };
+            layer.transform.position.set_value(Vec2::ZERO);
+            layer
+                .transform
+                .anchor_point
+                .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
+            layers.push(layer);
+            // A video carrying an audio stream brings its audio track in too.
+            if is_video && crate::audio::probe_audio(&path).is_some_and(|a| a.has_stream) {
+                layers.push(Layer::audio(
+                    format!("{layer_id}_audio"),
+                    format!("{file_stem} (Audio)"),
+                    &asset_id,
+                    in_pt,
+                    audio_out,
+                ));
+            }
+        }
 
         let comp_mut = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
-        comp_mut
-            .insert_layer(0, layer)
-            .map_err(|e| format!("Failed to add media layer: {e:?}"))?;
+        for (i, layer) in layers.into_iter().enumerate() {
+            comp_mut
+                .insert_layer(i, layer)
+                .map_err(|e| format!("Failed to add media layer: {e:?}"))?;
+        }
 
         self.selected_layer_id = Some(layer_id.clone());
         Ok(layer_id)
@@ -952,11 +978,14 @@ impl EditorState {
             .ok_or_else(|| format!("Asset {asset_id} not found"))?;
 
         let is_image = asset.is_image();
+        let is_audio = asset.is_audio();
+        let is_video = asset.is_video();
         let name = asset.name.clone();
+        let asset_path = std::path::PathBuf::from(&asset.path);
 
-        let (width, height) = match image::image_dimensions(&asset.path) {
+        let (width, height) = match image::image_dimensions(&asset_path) {
             Ok((w, h)) => (w, h),
-            Err(_) => crate::video::probe_video(std::path::Path::new(&asset.path))
+            Err(_) => crate::video::probe_video(&asset_path)
                 .map(|v| crate::video::scaled_video_dims(&v))
                 .unwrap_or((1920, 1080)),
         };
@@ -976,25 +1005,48 @@ impl EditorState {
 
         let in_pt = TimeCode::zero(frame_rate);
         let out_pt = duration;
+        let audio_out = crate::audio::probe_audio(&asset_path)
+            .map(|a| a.duration)
+            .filter(|d| *d > 0.0)
+            .map(|d| TimeCode::from_seconds(d, frame_rate))
+            .unwrap_or(out_pt);
 
-        let mut layer = if is_image {
-            Layer::image_with_dimensions(&layer_id, &name, asset_id, width, height, in_pt, out_pt)
+        let mut layers: Vec<Layer> = Vec::new();
+        if is_audio {
+            layers.push(Layer::audio(&layer_id, &name, asset_id, in_pt, audio_out));
         } else {
-            Layer::video(&layer_id, &name, asset_id, in_pt, in_pt, out_pt)
-        };
-
-        layer.transform.position.set_value(Vec2::ZERO);
-        layer
-            .transform
-            .anchor_point
-            .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
+            let mut layer = if is_image {
+                Layer::image_with_dimensions(
+                    &layer_id, &name, asset_id, width, height, in_pt, out_pt,
+                )
+            } else {
+                Layer::video(&layer_id, &name, asset_id, in_pt, in_pt, out_pt)
+            };
+            layer.transform.position.set_value(Vec2::ZERO);
+            layer
+                .transform
+                .anchor_point
+                .set_value(Vec2::new((width / 2) as f32, (height / 2) as f32));
+            layers.push(layer);
+            if is_video && crate::audio::probe_audio(&asset_path).is_some_and(|a| a.has_stream) {
+                layers.push(Layer::audio(
+                    format!("{layer_id}_audio"),
+                    format!("{name} (Audio)"),
+                    asset_id,
+                    in_pt,
+                    audio_out,
+                ));
+            }
+        }
 
         let comp_mut = self
             .active_composition_mut()
             .ok_or_else(|| "No active composition".to_string())?;
-        comp_mut
-            .insert_layer(0, layer)
-            .map_err(|e| format!("Failed to add asset layer: {e:?}"))?;
+        for (i, layer) in layers.into_iter().enumerate() {
+            comp_mut
+                .insert_layer(i, layer)
+                .map_err(|e| format!("Failed to add asset layer: {e:?}"))?;
+        }
 
         self.selected_layer_id = Some(layer_id.clone());
         Ok(layer_id)

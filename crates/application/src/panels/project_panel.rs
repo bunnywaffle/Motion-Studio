@@ -1806,16 +1806,40 @@ impl Render for ProjectPanel {
                             Some(format!("{w} × {h} · 32-bit RGBA · (1.00 PAR)")),
                         )
                     }
-                    project::AssetType::Audio => (
-                        "Wave Audio".to_string(),
-                        ae::pearl(),
-                        "WAV".to_string(),
-                        IconName::Music,
-                        ae::pearl(),
-                        "48.0k".to_string(),
-                        None,
-                        Some("48.000 kHz / 16-bit / Stereo".to_string()),
-                    ),
+                    project::AssetType::Audio => {
+                        let info = crate::audio::probe_audio(&asset.path);
+                        let (type_str, badge) = match ext.as_str() {
+                            "wav" => ("Wave Audio", "WAV"),
+                            "mp3" => ("MP3 Audio", "MP3"),
+                            "ogg" => ("Ogg Audio", "OGG"),
+                            "flac" => ("FLAC Audio", "FLAC"),
+                            "aac" => ("AAC Audio", "AAC"),
+                            "m4a" => ("M4A Audio", "M4A"),
+                            "aiff" => ("AIFF Audio", "AIFF"),
+                            _ => ("Audio", "AUDIO"),
+                        };
+                        let rate = info
+                            .map(|i| format!("{:.1}k", i.sample_rate as f64 / 1000.0))
+                            .unwrap_or_else(|| "—".to_string());
+                        let detail = info.map(|i| {
+                            format!(
+                                "{:.2}s · {:.3} kHz / {} ch",
+                                i.duration,
+                                i.sample_rate as f64 / 1000.0,
+                                i.channels
+                            )
+                        });
+                        (
+                            type_str.to_string(),
+                            ae::pearl(),
+                            badge.to_string(),
+                            IconName::Music,
+                            ae::pearl(),
+                            rate,
+                            None,
+                            detail,
+                        )
+                    }
                     project::AssetType::Vector => (
                         "Vector Graphic".to_string(),
                         ae::pearl(),

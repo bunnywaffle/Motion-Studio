@@ -3482,6 +3482,41 @@ fn render_timeline_layer_row(
     let kf_dedup_tol = 0.5 / fps.max(1.0);
     layer_kf_times.dedup_by(|a, b| (*a - *b).abs() <= kf_dedup_tol);
 
+    let audio_waveform: Option<AnyElement> =
+        if let project::LayerSource::Audio { asset_id } = &layer.source {
+            state
+                .project
+                .get_asset(asset_id)
+                .map(|asset| crate::audio::waveform_peaks(&asset.path, 72))
+                .map(|peaks| {
+                    h_flex()
+                        .id(SharedString::from(format!("track_wave_{}", layer.id)))
+                        .test_support()
+                        .flex_1()
+                        .h_full()
+                        .items_center()
+                        .gap(px(1.))
+                        .px_1()
+                        .overflow_hidden()
+                        .children(peaks.into_iter().map(|p| {
+                            div()
+                                .flex_1()
+                                .min_w(px(1.))
+                                .h(relative((p * 0.9).clamp(0.08, 1.0)))
+                                .rounded_sm()
+                                .bg(Rgba {
+                                    r: 1.0,
+                                    g: 1.0,
+                                    b: 1.0,
+                                    a: 0.55,
+                                })
+                        }))
+                        .into_any_element()
+                })
+        } else {
+            None
+        };
+
     let mut track_col = div()
         .flex_1()
         .h(px(26.))
@@ -3584,7 +3619,8 @@ fn render_timeline_layer_row(
                                 );
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .children(audio_waveform),
                 )
                 .child(
                     // Right Trim Handle (Out-point) — drag to trim

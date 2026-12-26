@@ -523,6 +523,11 @@ pub enum LayerSource {
         asset_id: String,
         media_start: TimeCode,
     },
+    /// Audio-only track (an imported audio file or a video's audio stream).
+    /// Renders no pixels; the timeline draws its waveform.
+    Audio {
+        asset_id: String,
+    },
     Text {
         text: Property<String>,
         font_family: String,
@@ -709,6 +714,7 @@ impl LayerSource {
             Self::Solid { .. } => "Solid",
             Self::Image { .. } => "Image",
             Self::Video { .. } => "Video",
+            Self::Audio { .. } => "Audio",
             Self::Text { .. } => "Text",
             Self::Shape { .. } => "Shape",
             Self::NestedComposition { .. } => "NestedComposition",
@@ -956,6 +962,25 @@ impl Layer {
             LayerSource::Video {
                 asset_id: asset_id.into(),
                 media_start,
+            },
+            in_point,
+            out_point,
+        )
+    }
+
+    /// Factory for creating an Audio layer referencing an asset.
+    pub fn audio(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        asset_id: impl Into<String>,
+        in_point: TimeCode,
+        out_point: TimeCode,
+    ) -> Self {
+        Self::new(
+            id,
+            name,
+            LayerSource::Audio {
+                asset_id: asset_id.into(),
             },
             in_point,
             out_point,
@@ -1337,6 +1362,7 @@ impl Layer {
             LayerSource::Solid { color, .. } => color.value,
             LayerSource::Image { .. } => Color::rgb(0.93, 0.45, 0.65), // Pink / Lavender
             LayerSource::Video { .. } => Color::rgb(0.24, 0.51, 0.96), // AE Royal Blue
+            LayerSource::Audio { .. } => Color::rgb(0.24, 0.66, 0.42), // AE Audio Green
             LayerSource::Text { .. } => Color::rgb(0.96, 0.58, 0.19),  // AE Orange
             LayerSource::Shape { .. } => Color::rgb(0.13, 0.77, 0.55), // AE Teal / Green
             LayerSource::NestedComposition { .. } => Color::rgb(0.68, 0.42, 0.88), // AE Purple

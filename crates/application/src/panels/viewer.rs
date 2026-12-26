@@ -263,6 +263,9 @@ struct ViewerLayerArgs<'a> {
 
 /// One viewport layer: pixmap raster + hit shell + gizmo overlays.
 fn render_viewer_layer(panel: &mut CompositionViewerPanel, args: ViewerLayerArgs<'_>, cx: &App) {
+    if matches!(args.layer.source, LayerSource::Audio { .. }) {
+        return;
+    }
     let ViewerLayerArgs {
         layer,
         state,
@@ -4027,7 +4030,7 @@ impl Render for CompositionViewerPanel {
                     .map(|c| c.layers.iter().filter(|l| matches!(&l.source, LayerSource::Solid { .. })).count())
                     .unwrap_or(0);
                 let audio_count = comp_opt
-                    .map(|c| c.layers.iter().filter(|l| matches!(&l.source, LayerSource::Video { .. })).count())
+                    .map(|c| c.layers.iter().filter(|l| matches!(&l.source, LayerSource::Audio { .. })).count())
                     .unwrap_or(0);
                 let quality = state.preview_quality.label();
                 let sel_name = state

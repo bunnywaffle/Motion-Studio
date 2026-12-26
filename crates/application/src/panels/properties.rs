@@ -10527,6 +10527,7 @@ impl Render for PropertiesPanel {
                     LayerSource::Solid { .. } => "Solid Layer",
                     LayerSource::Image { .. } => "Image Layer",
                     LayerSource::Video { .. } => "Video Layer",
+                    LayerSource::Audio { .. } => "Audio Layer",
                     LayerSource::Text { .. } => "Text Layer",
                     LayerSource::Shape { .. } => "Shape Layer",
                     LayerSource::NestedComposition { .. } => "Pre-comp Layer",
@@ -10969,6 +10970,41 @@ impl Render for PropertiesPanel {
                                     "media_source",
                                     format!("Video: {asset_name}"),
                                     IconName::Film,
+                                    self.source_expanded,
+                                    move |cx| {
+                                        p_src.update(cx, |this, cx| {
+                                            this.source_expanded = !this.source_expanded;
+                                            cx.notify();
+                                        });
+                                    },
+                                    cx,
+                                    Some(media_body.into_any_element()),
+                                );
+                                props_items.push(media_section);
+                            }
+                            LayerSource::Audio { asset_id } => {
+                                let asset = state.project.get_asset(asset_id);
+                                let asset_name = asset.map(|a| a.name.clone()).unwrap_or_else(|| asset_id.clone());
+                                let path_str = asset.map(|a| a.path.to_string_lossy().to_string()).unwrap_or_default();
+                                let info = asset.and_then(|a| crate::audio::probe_audio(&a.path));
+                                let detail = match info {
+                                    Some(i) => format!(
+                                        "{:.2}s • {} Hz • {} ch • File: {}",
+                                        i.duration, i.sample_rate, i.channels, path_str
+                                    ),
+                                    None => format!("File: {path_str}"),
+                                };
+                                let media_body = v_flex()
+                                    .id("audio_properties_section")
+                                    .test_support()
+                                    .gap_1p5()
+                                    .child(div().text_xs().text_color(cx.theme().muted_foreground).child(detail));
+
+                                let p_src = panel_entity.clone();
+                                let media_section = prop_section(
+                                    "media_source",
+                                    format!("Audio: {asset_name}"),
+                                    IconName::Music,
                                     self.source_expanded,
                                     move |cx| {
                                         p_src.update(cx, |this, cx| {
