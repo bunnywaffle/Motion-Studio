@@ -2672,6 +2672,11 @@ pub fn layer_effect_padding(layer: &EvaluatedLayer, base_w: f32, base_h: f32) ->
                     _ => {}
                 }
             }
+            EvaluatedEffectType::NodeGraph {} => {
+                if let Some(graph) = &eff.graph {
+                    pad = pad.max(project::modifier::graph_padding(graph, base_w, base_h));
+                }
+            }
             _ => {}
         }
     }
@@ -4341,6 +4346,58 @@ mod tests {
             glow_pixel.a > 0.01,
             "glow must expand beyond content boundary: {glow_pixel:?}"
         );
+    }
+
+    #[test]
+    fn test_node_graph_padding_covers_spatial_transform() {
+        use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
+        let mut project = Project::new("p", "P");
+        let mut comp = Composition::hd_1080p_30fps("c", "C", 5.0);
+        let tc = TimeCode::from_frames(0, 30.0);
+        let out = TimeCode::from_frames(150, 30.0);
+        let mut layer = project::Layer::solid("l1", "L", Color::WHITE, 200, 200, tc, out);
+        layer.effects.push(project::Effect::new(
+            "fx_graph",
+            "Node Graph",
+            project::EffectType::NodeGraph {
+                graph: Some(ModifierGraph::default_passthrough()),
+            },
+        ));
+        comp.add_layer(layer).unwrap();
+        project.add_composition(comp).unwrap();
+        let mut eval_l = eval_first(&project, "c");
+        eval_l.effects.push(compositor::EvaluatedEffect {
+            id: "fx_graph".to_string(),
+            name: "Node Graph".to_string(),
+            enabled: true,
+            effect_type: compositor::EvaluatedEffectType::NodeGraph {},
+            graph: Some(ModifierGraph {
+                nodes: vec![
+                    ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
+                    ModifierNode::new(
+                        "xf",
+                        120.0,
+                        0.0,
+                        NodeKind::Transform {
+                            x: 0.1,
+                            y: 0.0,
+                            scale: 1.0,
+                            rotation: 0.0,
+                        },
+                    ),
+                    ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
+                ],
+                connections: vec![
+                    NodeConnection::new("in", "value", "xf", "color"),
+                    NodeConnection::new("xf", "value", "out", "result"),
+                ],
+            }),
+        });
+        let pad = layer_effect_padding(&eval_l, 200.0, 200.0);
+        assert!(pad >= 20.0, "Transform node needs padding, got {pad}");
+        let render_box = layer_render_box(&eval_l, 200.0, 200.0);
+        assert_eq!(render_box.min, Vec2::new(-pad, -pad));
+        assert_eq!(render_box.max, Vec2::new(200.0 + pad, 200.0 + pad));
     }
 
     #[test]

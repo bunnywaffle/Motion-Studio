@@ -940,13 +940,20 @@ impl GpuEffectEngine {
                             .map(|p| p.graph_params.clone())
                             .unwrap_or_default();
                         if let Some(pass) = self.graph_pass_cache.get(&key) {
+                            // Recover the graph's work-buffer padding so
+                            // its UV-space offsets stay in content units.
+                            let pad = project::modifier::graph_padding_from_padded(
+                                graph,
+                                width as f32,
+                                height as f32,
+                            );
                             let uniforms = FxUniforms::pack(
                                 &packed,
                                 &[],
                                 time_s,
                                 width as f32,
                                 height as f32,
-                                0.0,
+                                pad,
                             );
                             pass.record_into(
                                 &self.gpu,

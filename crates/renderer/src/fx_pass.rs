@@ -1162,8 +1162,16 @@ impl FxPass {
                         let sr = self.scalar_param(node_id, "rotation", *rotation)?;
                         // CPU guards a zero scale to 1.0.
                         let sc = format!("select(({ss}), 1.0, abs(({ss})) < 1e-6)");
+                        // Padded work buffer: offsets/radii are UVs of the
+                        // original content, so rescale from buffer UV space.
+                        self.node_decls
+                            .entry(node_id.to_string())
+                            .or_default()
+                            .push_str(
+                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
+                            );
                         let tuv = format!(
-                            "(mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc})) + vec2<f32>(0.5) - vec2<f32>(({sx}), ({sy})))"
+                            "(mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc})) + vec2<f32>(0.5) - vec2<f32>(({sx}) / pcs.x, ({sy}) / pcs.y))"
                         );
                         self.node_decls
                             .entry(node_id.to_string())
@@ -1195,7 +1203,15 @@ impl FxPass {
                             .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
                         let r = self.scalar_param(node_id, "radius", *radius)?;
                         let i = self.scalar_param(node_id, "intensity", *intensity)?;
-                        format!("(({c}) + fx_ring(uv, {r}) * {i})")
+                        // Padded work buffer: offsets/radii are UVs of the
+                        // original content, so rescale from buffer UV space.
+                        self.node_decls
+                            .entry(node_id.to_string())
+                            .or_default()
+                            .push_str(
+                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
+                            );
+                        format!("(({c}) + fx_ring(uv, ({r}) / min(pcs.x, pcs.y)) * {i})")
                     }
                     NodeKind::Bloom {
                         threshold,
@@ -1211,7 +1227,17 @@ impl FxPass {
                         let th = self.scalar_param(node_id, "threshold", *threshold)?;
                         let r = self.scalar_param(node_id, "radius", *radius)?;
                         let i = self.scalar_param(node_id, "intensity", *intensity)?;
-                        format!("(({c}) + fx_bright_ring(uv, {r}, {th}) * {i})")
+                        // Padded work buffer: offsets/radii are UVs of the
+                        // original content, so rescale from buffer UV space.
+                        self.node_decls
+                            .entry(node_id.to_string())
+                            .or_default()
+                            .push_str(
+                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
+                            );
+                        format!(
+                            "(({c}) + fx_bright_ring(uv, ({r}) / min(pcs.x, pcs.y), {th}) * {i})"
+                        )
                     }
                     NodeKind::Math { op, default_b } => {
                         let a = self
@@ -2850,6 +2876,84 @@ mod tests {
             &[255u8; 16],
             "row 3 must survive, got {:?}",
             &px[48..64]
+        );
+    }
+
+    /// A Transform node in an effect graph can move content outside its
+    /// original layer box into the padded work buffer without being
+    /// clipped, and its UV offsets stay in content-size units.
+    #[test]
+    fn graph_transform_uses_padded_buffer_offsets() {
+        let _device_guard = crate::lock_device_tests();
+        use crate::device::RenderTarget;
+        use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        let graph = ModifierGraph {
+            nodes: vec![
+                ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
+                ModifierNode::new(
+                    "xf",
+                    120.0,
+                    0.0,
+                    NodeKind::Transform {
+                        x: 0.6,
+                        y: 0.0,
+                        scale: 1.0,
+                        rotation: 0.0,
+                    },
+                ),
+                ModifierNode::new("out", 240.0, 0.0, NodeKind::Output),
+            ],
+            connections: vec![
+                NodeConnection::new("in", "value", "xf", "color"),
+                NodeConnection::new("xf", "value", "out", "result"),
+            ],
+        };
+        let fmt = wgpu::TextureFormat::Rgba8Unorm;
+        let pass = FxPass::for_graph(&gpu, &graph, fmt).expect("Transform graph compiles");
+        let content = 40u32;
+        let pad = (project::modifier::graph_padding(&graph, content as f32, content as f32).ceil())
+            as u32;
+        let w = content + 2 * pad;
+        assert!(pad >= 24, "padding must cover the 0.6 offset, got {pad}");
+        let mut src = vec![0u8; (w * w * 4) as usize];
+        for y in (pad + 15)..(pad + 25) {
+            for x in (pad + 15)..(pad + 25) {
+                let i = ((y * w + x) * 4) as usize;
+                src[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+        let src_t = RenderTarget::with_format(&gpu, w, w, fmt).expect("src target");
+        let dst = RenderTarget::with_format(&gpu, w, w, fmt).expect("dst target");
+        src_t.write_texture_rgba(&gpu, &src);
+        let uniforms =
+            FxUniforms::pack(&pass.graph_params, &[], 0.0, w as f32, w as f32, pad as f32);
+        pass.render(&gpu, src_t.view(), &dst, uniforms);
+        let px = dst.read_texture_to_cpu(&gpu).expect("readback");
+        // Content occupied [pad, pad+content); the moved square must be
+        // visible outside the original right edge (x >= pad + content).
+        let moved_x = (pad + 20) as usize + (0.6 * content as f32).round() as usize;
+        let left_edge = px[(((pad + 20) as usize * w as usize + moved_x) * 4 + 3) as usize];
+        assert!(
+            left_edge > 128,
+            "transformed content clipped at layer edge: {left_edge}"
+        );
+        let mut sum_x = 0.0f32;
+        let mut weight = 0.0f32;
+        for y in 0..w {
+            for x in 0..w {
+                let a = px[((y * w + x) * 4 + 3) as usize] as f32;
+                sum_x += x as f32 * a;
+                weight += a;
+            }
+        }
+        let cx = sum_x / weight.max(1.0);
+        // Center moved right by 0.6 * content = 24px from (pad + 20).
+        assert!(
+            (cx - ((pad + 20) as f32 + 0.6 * content as f32)).abs() <= 2.0,
+            "Transform offset drifted on padded buffer: centroid {cx}"
         );
     }
 }

@@ -420,6 +420,54 @@ pub fn eval_float_curve(points: &[[f32; 2]], x: f32) -> f32 {
     }
     points[points.len() - 1][1].clamp(0.0, 1.0)
 }
+
+/// Extra pixels a modifier graph's spatial nodes need outside the layer's
+/// content box so transformed / glowing pixels are not clipped by the
+/// fixed-size work buffer. Mirrors `layer_effect_padding`'s TransformFx
+/// and Glow math (x/y are UV offsets, scale a multiplier, rotation radians).
+pub fn graph_padding(graph: &ModifierGraph, base_w: f32, base_h: f32) -> f32 {
+    let mut pad = 0.0f32;
+    for node in &graph.nodes {
+        match &node.kind {
+            NodeKind::Transform {
+                x,
+                y,
+                scale,
+                rotation,
+            } => {
+                let s = scale.abs().max(1e-6);
+                let (sn, cs) = (rotation.sin().abs(), rotation.cos().abs());
+                let hw = (base_w * cs + base_h * sn) / (2.0 * s);
+                let hh = (base_w * sn + base_h * cs) / (2.0 * s);
+                pad = pad
+                    .max(x.abs() * base_w)
+                    .max(y.abs() * base_h)
+                    .max(hw - base_w / 2.0)
+                    .max(hh - base_h / 2.0);
+            }
+            NodeKind::Glow { radius, .. } | NodeKind::Bloom { radius, .. } => {
+                pad = pad.max(radius.abs() * base_w.max(base_h));
+            }
+            _ => {}
+        }
+    }
+    pad.max(0.0)
+}
+
+/// Solve `graph_padding` when only the already-padded buffer size is known
+/// (the GPU pass runs on the padded work buffer).
+pub fn graph_padding_from_padded(graph: &ModifierGraph, width: f32, height: f32) -> f32 {
+    let mut pad = 0.0f32;
+    for _ in 0..10 {
+        pad = graph_padding(
+            graph,
+            (width - 2.0 * pad).max(1.0),
+            (height - 2.0 * pad).max(1.0),
+        );
+    }
+    pad
+}
+
 fn half() -> f32 {
     0.05
 }
@@ -1782,6 +1830,40 @@ fn hash11(x: i64) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn graph_padding_covers_transform_and_halo_nodes() {
+        let graph = ModifierGraph {
+            nodes: vec![
+                ModifierNode::new(
+                    "xf",
+                    0.0,
+                    0.0,
+                    NodeKind::Transform {
+                        x: 0.1,
+                        y: 0.0,
+                        scale: 1.0,
+                        rotation: 0.0,
+                    },
+                ),
+                ModifierNode::new(
+                    "glow",
+                    0.0,
+                    0.0,
+                    NodeKind::Glow {
+                        radius: 0.05,
+                        intensity: 1.0,
+                    },
+                ),
+                ModifierNode::new("out", 100.0, 0.0, NodeKind::Output),
+            ],
+            connections: vec![],
+        };
+        assert!((graph_padding(&graph, 200.0, 100.0) - 20.0).abs() < 1e-5);
+        let padded_pad = graph_padding_from_padded(&graph, 240.0, 140.0);
+        assert!((padded_pad - 20.0).abs() < 0.01, "inverse got {padded_pad}");
+        assert!(graph_padding(&ModifierGraph::default_passthrough(), 200.0, 100.0) == 0.0);
+    }
 
     #[test]
     fn test_default_passthrough_evaluates_base_value() {
