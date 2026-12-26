@@ -1,6 +1,7 @@
-//! Reference-styled color editor: SV field, hue/alpha/RGB sliders, numeric
-//! fields, hex entry, NEW/ORIG swatches. No preset swatches anywhere — every
-//! control reads and commits the live model color.
+//! Reference-styled compact color editor: HSV wheel + vertical value bar,
+//! hue/alpha/RGB sliders, numeric fields, hex entry, NEW/ORIG swatches. No
+//! preset swatches anywhere — every control reads and commits the live model
+//! color.
 //!
 //! One [`InspectorColorPicker`] entity per color usage owns its tab, input
 //! states, drag bounds, and ORIG snapshot; the caller supplies `current` and
@@ -10,6 +11,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::panels::PropertiesPanel;
 use crate::state::EditorState;
@@ -37,6 +39,7 @@ pub(crate) enum ColorEditorTab {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum DragCtl {
     Sv,
+    Val,
     Hue,
     Alpha,
     R,
@@ -306,6 +309,65 @@ fn stop(r: f32, g: f32, b: f32, a: f32, at: f32) -> LinearColorStop {
     linear_color_stop(hsla, at)
 }
 
+/// Cached HSV color wheel bitmap: hue = polar angle, saturation = radius,
+/// value = 1 (the vertical value bar sets brightness).
+fn wheel_image() -> Arc<gpui_kit::RenderImage> {
+    std::thread_local! {
+        static WHEEL: RefCell<Option<Arc<gpui_kit::RenderImage>>> = const { RefCell::new(None) };
+    }
+    WHEEL.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if let Some(img) = slot.as_ref() {
+            return img.clone();
+        }
+        const N: u32 = 128;
+        let half = N as f32 / 2.0;
+        let mut img = image::RgbaImage::new(N, N);
+        for y in 0..N {
+            for x in 0..N {
+                let dx = (x as f32 + 0.5 - half) / half;
+                let dy = (y as f32 + 0.5 - half) / half;
+                let r = (dx * dx + dy * dy).sqrt();
+                if r > 1.0 {
+                    img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
+                    continue;
+                }
+                let h = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+                let (rr, gg, bb) = hsv_to_rgb(h, r, 1.0);
+                // GPUI's platform image atlas consumes BGRA bytes (see viewer.rs).
+                img.put_pixel(
+                    x,
+                    y,
+                    image::Rgba([
+                        (bb * 255.0).round() as u8,
+                        (gg * 255.0).round() as u8,
+                        (rr * 255.0).round() as u8,
+                        255,
+                    ]),
+                );
+            }
+        }
+        let image = Arc::new(gpui_kit::RenderImage::new(vec![image::Frame::new(img)]));
+        *slot = Some(image.clone());
+        image
+    })
+}
+
+/// Normalized wheel space (0..1 on both axes) to HSV hue/saturation.
+fn xy_to_hs(x: f32, y: f32) -> (f32, f32) {
+    let dx = (x - 0.5) * 2.0;
+    let dy = (y - 0.5) * 2.0;
+    let s = (dx * dx + dy * dy).sqrt().min(1.0);
+    let h = dy.atan2(dx).to_degrees().rem_euclid(360.0);
+    (h, s)
+}
+
+/// HSV hue/saturation to normalized wheel space.
+fn hs_to_xy(h: f32, s: f32) -> (f32, f32) {
+    let theta = h.to_radians();
+    (0.5 + theta.cos() * s * 0.5, 0.5 + theta.sin() * s * 0.5)
+}
+
 /// Render the reference-styled editor inline. `id` prefixes test ids.
 /// `current` is the live model color; everything commits through the
 /// entity's closure. Takes `&App` only: all mutation happens in event
@@ -327,11 +389,16 @@ pub(crate) fn render_color_editor(
     };
     let (r8, g8, b8) = u8_tuple(current);
     let (h, s, v) = rgb_to_hsv(current.r, current.g, current.b);
-    let (hr, hg, hb) = hsv_to_rgb(h, 1.0, 1.0);
-    let hue_full = Color::rgba(hr, hg, hb, 1.0);
+    let (vr, vg, vb) = hsv_to_rgb(h, s, 1.0);
 
-    // --- format tabs (RGB | HEX | HSV): all switch real sections ---
-    let mut tabs = h_flex().gap_1().items_center().text_xs();
+    // --- compact segmented format tabs (RGB | HEX | HSV) ---
+    let mut tabs = h_flex()
+        .w_full()
+        .gap_0p5()
+        .p(px(2.))
+        .rounded_md()
+        .bg(cx.theme().muted)
+        .text_xs();
     for (t, label, tid) in [
         (ColorEditorTab::Rgb, "RGB", "tab_rgb"),
         (ColorEditorTab::Hex, "HEX", "tab_hex"),
@@ -343,6 +410,9 @@ pub(crate) fn render_color_editor(
             div()
                 .id(SharedString::from(format!("{id}_{tid}")))
                 .test_support()
+                .flex_1()
+                .flex()
+                .justify_center()
                 .px_2()
                 .py_0p5()
                 .rounded_sm()
@@ -368,46 +438,59 @@ pub(crate) fn render_color_editor(
         );
     }
 
-    // --- NEW / ORIG swatches + readouts (ORIG click reverts) ---
+    // --- compact NEW / ORIG swatches + live readouts (ORIG click reverts) ---
     let ed_orig = editor.clone();
     let orig_color = orig.unwrap_or(current);
-    let new_orig = h_flex()
-        .gap_2()
-        .items_center()
+    let new_orig = v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_1p5()
         .child(
-            v_flex()
-                .w(px(40.))
-                .overflow_hidden()
-                .rounded_sm()
-                .border_1()
-                .border_color(cx.theme().border)
+            h_flex()
+                .gap_1p5()
+                .items_center()
                 .child(
                     div()
-                        .h(px(20.))
+                        .w(px(26.))
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("NEW"),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(16.))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(cx.theme().border)
                         .bg(Rgba {
                             r: current.r,
                             g: current.g,
                             b: current.b,
                             a: 1.0,
-                        })
-                        .child(
-                            div()
-                                .px_1()
-                                .text_xs()
-                                .text_color(Rgba {
-                                    r: 1.0,
-                                    g: 1.0,
-                                    b: 1.0,
-                                    a: 0.9,
-                                })
-                                .child("NEW"),
-                        ),
+                        }),
+                ),
+        )
+        .child(
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .child(
+                    div()
+                        .w(px(26.))
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("ORIG"),
                 )
                 .child(
                     div()
                         .id(SharedString::from(format!("{id}_orig_swatch")))
                         .test_support()
-                        .h(px(20.))
+                        .flex_1()
+                        .h(px(16.))
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(cx.theme().border)
                         .bg(Rgba {
                             r: orig_color.r,
                             g: orig_color.g,
@@ -415,18 +498,6 @@ pub(crate) fn render_color_editor(
                             a: 1.0,
                         })
                         .cursor_pointer()
-                        .child(
-                            div()
-                                .px_1()
-                                .text_xs()
-                                .text_color(Rgba {
-                                    r: 1.0,
-                                    g: 1.0,
-                                    b: 1.0,
-                                    a: 0.9,
-                                })
-                                .child("ORIG"),
-                        )
                         .on_mouse_down(MouseButton::Left, move |_e, window, cx| {
                             let back = ed_orig.read(cx).orig;
                             if let Some(oc) = back {
@@ -436,67 +507,34 @@ pub(crate) fn render_color_editor(
                 ),
         )
         .child(
-            v_flex()
-                .gap_1()
-                .flex_1()
-                .child(
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
-                        .text_xs()
-                        .child(div().text_color(cx.theme().muted_foreground).child("RGB"))
-                        .child(
-                            div()
-                                .text_color(cx.theme().foreground)
-                                .child(format!("{r8}, {g8}, {b8}")),
-                        ),
-                )
-                .child(
-                    h_flex()
-                        .gap_1p5()
-                        .items_center()
-                        .text_xs()
-                        .child(div().text_color(cx.theme().muted_foreground).child("HEX"))
-                        .child(
-                            div()
-                                .text_color(cx.theme().foreground)
-                                .child(hex_str(current)),
-                        )
-                        .child(div().text_color(cx.theme().muted_foreground).child("8-bit")),
-                ),
+            div()
+                .text_xs()
+                .text_color(cx.theme().foreground)
+                .child(hex_str(current)),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(format!("{r8}, {g8}, {b8}")),
         );
 
-    // --- SV field: hue base + white overlay + black overlay + crosshair ---
+    // --- hue/saturation wheel (drag picks hue angle + saturation radius) ---
     let ed_sv = editor.clone();
     let ed_sv_move = editor.clone();
     let ed_sv_up = editor.clone();
     let ed_sv_out = editor.clone();
     let p_sv = panel.clone();
     let mut sv = div()
+        .id(SharedString::from(format!("{id}_sv_field")))
+        .test_support()
         .relative()
-        .w_full()
-        .h(px(160.))
-        .rounded_md()
+        .flex_none()
+        .w(px(116.))
+        .h(px(116.))
+        .rounded_full()
         .overflow_hidden()
-        .border_1()
-        .border_color(cx.theme().border)
         .cursor_pointer()
-        .bg(Rgba {
-            r: hue_full.r,
-            g: hue_full.g,
-            b: hue_full.b,
-            a: 1.0,
-        })
-        .child(div().absolute().inset_0().bg(linear_gradient(
-            90.0,
-            stop(1.0, 1.0, 1.0, 1.0, 0.0),
-            stop(1.0, 1.0, 1.0, 0.0, 1.0),
-        )))
-        .child(div().absolute().inset_0().bg(linear_gradient(
-            180.0,
-            stop(0.0, 0.0, 0.0, 0.0, 0.0),
-            stop(0.0, 0.0, 0.0, 1.0, 1.0),
-        )))
         .on_prepaint({
             let ed = editor.clone();
             move |bounds, _, cx| {
@@ -524,19 +562,17 @@ pub(crate) fn render_color_editor(
         .on_mouse_up_out(MouseButton::Left, move |_e, _w, cx| {
             InspectorColorPicker::end_drag(&ed_sv_out, cx);
         })
-        .id(SharedString::from(format!("{id}_sv_field")))
-        .test_support();
-    // Crosshair ring from last measured bounds (exact px, like gizmo dots).
+        .child(gpui_kit::img(wheel_image()).absolute().size_full());
     if let Some(b) = sv_bounds {
-        let px_x = s * f32::from(b.size.width);
-        let px_y = (1.0 - v) * f32::from(b.size.height);
+        let (bw, bh) = (f32::from(b.size.width), f32::from(b.size.height));
+        let (kx, ky) = hs_to_xy(h, s);
         sv = sv.child(
             div()
                 .absolute()
-                .left(px(px_x - 6.0))
-                .top(px(px_y - 6.0))
-                .w(px(12.))
-                .h(px(12.))
+                .left(px(kx * bw - 5.0))
+                .top(px(ky * bh - 5.0))
+                .w(px(10.))
+                .h(px(10.))
                 .rounded_full()
                 .border_2()
                 .border_color(Rgba {
@@ -548,7 +584,92 @@ pub(crate) fn render_color_editor(
         );
     }
 
-    // --- sliders: H + A always visible; RGB bars live in the RGB tab ---
+    // --- vertical value bar beside the wheel ---
+    let ed_val = editor.clone();
+    let ed_val_move = editor.clone();
+    let ed_val_up = editor.clone();
+    let ed_val_out = editor.clone();
+    let p_val = panel.clone();
+    let val_h = editor
+        .read(cx)
+        .bar_bounds
+        .get(&DragCtl::Val)
+        .map(|b| f32::from(b.size.height))
+        .unwrap_or(116.0);
+    let value_bar = div()
+        .id(SharedString::from(format!("{id}_value_bar")))
+        .test_support()
+        .relative()
+        .flex_none()
+        .w(px(14.))
+        .h(px(116.))
+        .rounded_full()
+        .overflow_hidden()
+        .cursor_pointer()
+        .bg(linear_gradient(
+            180.0,
+            stop(vr, vg, vb, 1.0, 0.0),
+            stop(0.0, 0.0, 0.0, 1.0, 1.0),
+        ))
+        .on_prepaint({
+            let ed = editor.clone();
+            move |bounds, _, cx| {
+                ed.update(cx, |this, _| {
+                    this.bar_bounds.insert(DragCtl::Val, bounds);
+                });
+            }
+        })
+        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            InspectorColorPicker::begin_drag(&ed_val, DragCtl::Val, event.position, window, cx);
+            let ed = ed_val.clone();
+            p_val.update(cx, |this, cx| {
+                this.color_drag = Some(ed);
+                cx.notify();
+            });
+        })
+        .on_mouse_move(move |event, window, cx| {
+            if ed_val_move.read(cx).dragging == Some(DragCtl::Val) {
+                InspectorColorPicker::drag_to(
+                    &ed_val_move,
+                    DragCtl::Val,
+                    event.position,
+                    window,
+                    cx,
+                );
+            }
+        })
+        .on_mouse_up(MouseButton::Left, move |_e, _w, cx| {
+            InspectorColorPicker::end_drag(&ed_val_up, cx);
+        })
+        .on_mouse_up_out(MouseButton::Left, move |_e, _w, cx| {
+            InspectorColorPicker::end_drag(&ed_val_out, cx);
+        })
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .right(px(0.))
+                .top(px(
+                    ((1.0 - v) * val_h - 3.0).clamp(0.0, (val_h - 6.0).max(0.0))
+                ))
+                .h(px(6.))
+                .rounded_full()
+                .bg(Rgba {
+                    r: 1.0,
+                    g: 1.0,
+                    b: 1.0,
+                    a: 1.0,
+                })
+                .border_1()
+                .border_color(Rgba {
+                    r: 0.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 0.45,
+                }),
+        );
+
+    // --- slim hue + alpha fallback sliders (always available) ---
     let hue_bar = slider_row(SliderRowArgs {
         editor,
         id,
@@ -599,7 +720,7 @@ pub(crate) fn render_color_editor(
     // --- numeric section per format tab ---
     let numeric: AnyElement = match tab {
         ColorEditorTab::Rgb => {
-            let mut rows = v_flex().gap_1p5();
+            let mut rows = v_flex().gap_1();
             for (ctl, label, val, field, fid) in [
                 (DragCtl::R, "R", r8, Field::R, "num_r"),
                 (DragCtl::G, "G", g8, Field::G, "num_g"),
@@ -617,6 +738,15 @@ pub(crate) fn render_color_editor(
                     b: if ctl == DragCtl::B { 1.0 } else { current.b },
                     a: 1.0,
                 };
+                let bar = slider_bar(
+                    editor,
+                    id,
+                    ctl,
+                    gradient_track(from, to, 90.0),
+                    val as f32 / 255.0,
+                    panel,
+                    cx,
+                );
                 rows = rows.child(
                     h_flex()
                         .gap_2()
@@ -628,18 +758,10 @@ pub(crate) fn render_color_editor(
                                 .text_color(cx.theme().muted_foreground)
                                 .child(label),
                         )
-                        .child(div().flex_1().child(slider_bar(
-                            editor,
-                            id,
-                            ctl,
-                            gradient_track(from, to, 90.0),
-                            val as f32 / 255.0,
-                            panel,
-                            cx,
-                        )))
+                        .child(div().flex_1().child(bar))
                         .child(
                             div()
-                                .w(px(52.))
+                                .w(px(50.))
                                 .id(SharedString::from(format!("{id}_{fid}")))
                                 .test_support()
                                 .child(Input::new(&editor.read(cx).input_entity(field)).small()),
@@ -649,13 +771,14 @@ pub(crate) fn render_color_editor(
             rows.into_any_element()
         }
         ColorEditorTab::Hex => v_flex()
-            .gap_1p5()
+            .gap_1()
             .child(
                 h_flex()
                     .gap_2()
                     .items_center()
                     .child(
                         div()
+                            .w(px(26.))
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
                             .child("HEX"),
@@ -665,7 +788,7 @@ pub(crate) fn render_color_editor(
                             .flex_1()
                             .id(SharedString::from(format!("{id}_hex_input")))
                             .test_support()
-                            .child(Input::new(&editor.read(cx).input_entity(Field::Hex))),
+                            .child(Input::new(&editor.read(cx).input_entity(Field::Hex)).small()),
                     ),
             )
             .child(
@@ -676,11 +799,11 @@ pub(crate) fn render_color_editor(
             )
             .into_any_element(),
         ColorEditorTab::Hsv => {
-            let mut rows = v_flex().gap_1p5();
-            for (label, field, fid, max) in [
-                ("H", Field::H, "num_h", "0–360°"),
-                ("S", Field::S, "num_s", "0–100%"),
-                ("V", Field::V, "num_v", "0–100%"),
+            let mut rows = v_flex().gap_1();
+            for (label, field, fid, unit) in [
+                ("H", Field::H, "num_h", "°"),
+                ("S", Field::S, "num_s", "%"),
+                ("V", Field::V, "num_v", "%"),
             ] {
                 rows = rows.child(
                     h_flex()
@@ -698,15 +821,15 @@ pub(crate) fn render_color_editor(
                                 .flex_1()
                                 .id(SharedString::from(format!("{id}_{fid}")))
                                 .test_support()
-                                .child(Input::new(&editor.read(cx).input_entity(field))),
+                                .child(Input::new(&editor.read(cx).input_entity(field)).small()),
                         )
                         .child(
                             div()
-                                .w(px(52.))
+                                .w(px(14.))
                                 .text_xs()
                                 .text_right()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(max),
+                                .child(unit),
                         ),
                 );
             }
@@ -715,13 +838,21 @@ pub(crate) fn render_color_editor(
     };
 
     v_flex()
+        .w_full()
         .gap_2()
+        .child(
+            h_flex()
+                .w_full()
+                .gap_2()
+                .items_start()
+                .child(sv)
+                .child(value_bar)
+                .child(new_orig),
+        )
         .child(tabs)
-        .child(new_orig)
-        .child(sv)
+        .child(numeric)
         .child(hue_bar)
         .child(alpha_bar)
-        .child(numeric)
         .into_any_element()
 }
 
@@ -736,7 +867,7 @@ fn hue_track() -> AnyElement {
     row.into_any_element()
 }
 
-/// One slider row: label + draggable gradient bar with knob + readout.
+/// One compact slider row: label + thin track + readout.
 struct SliderRowArgs<'a> {
     editor: &'a Entity<InspectorColorPicker>,
     id: &'a str,
@@ -778,7 +909,7 @@ fn slider_row(args: SliderRowArgs<'_>) -> AnyElement {
         )
         .child(
             div()
-                .w(px(44.))
+                .w(px(38.))
                 .text_xs()
                 .text_right()
                 .text_color(cx.theme().foreground)
@@ -787,8 +918,7 @@ fn slider_row(args: SliderRowArgs<'_>) -> AnyElement {
         .into_any_element()
 }
 
-/// Draggable bar: track element + knob from last measured bounds + full
-/// drag handling. Knob skips the first frame (no bounds yet).
+/// Draggable slim bar: 4px rounded track + white pill knob + full drag handling.
 fn slider_bar(
     editor: &Entity<InspectorColorPicker>,
     id: &str,
@@ -806,6 +936,7 @@ fn slider_bar(
     let p_down = panel.clone();
     let ctl_name = match ctl {
         DragCtl::Hue => "hue",
+        DragCtl::Val => "val",
         DragCtl::Alpha => "alpha",
         DragCtl::R => "r",
         DragCtl::G => "g",
@@ -815,16 +946,16 @@ fn slider_bar(
     let mut bar = div()
         .relative()
         .w_full()
-        .h(px(20.))
+        .h(px(16.))
         .cursor_pointer()
         .child(
             div()
                 .absolute()
                 .left(px(0.))
                 .right(px(0.))
-                .top(px(8.))
+                .top(px(6.))
                 .h(px(4.))
-                .rounded_sm()
+                .rounded_full()
                 .overflow_hidden()
                 .child(track),
         )
@@ -860,10 +991,10 @@ fn slider_bar(
             div()
                 .absolute()
                 .left(px((t * w - 5.0).clamp(0.0, (w - 10.0).max(0.0))))
-                .top(px(1.))
+                .top(px(2.))
                 .w(px(10.))
-                .h(px(18.))
-                .rounded_sm()
+                .h(px(12.))
+                .rounded_full()
                 .bg(Rgba {
                     r: 1.0,
                     g: 1.0,
@@ -1020,7 +1151,12 @@ impl InspectorColorPicker {
         let (h, s, v) = rgb_to_hsv(r, g, bl);
         let next = match ctl {
             DragCtl::Sv => {
-                let (nr, ng, nb) = hsv_to_rgb(h, tx, 1.0 - ty);
+                let (nh, ns) = xy_to_hs(tx, ty);
+                let (nr, ng, nb) = hsv_to_rgb(nh, ns, v);
+                Color::rgba(nr, ng, nb, current.a)
+            }
+            DragCtl::Val => {
+                let (nr, ng, nb) = hsv_to_rgb(h, s, 1.0 - ty);
                 Color::rgba(nr, ng, nb, current.a)
             }
             DragCtl::Hue => {

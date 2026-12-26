@@ -398,15 +398,15 @@ pub(crate) fn gradient_editor(
         angle: 0.0,
         gradient_type: project::GradientType::Linear,
     };
-    let mut bar = h_flex()
-        .flex_1()
-        .h(px(22.))
-        .rounded_sm()
+    let mut track = h_flex()
+        .w_full()
+        .h(px(18.))
+        .rounded_md()
         .overflow_hidden()
         .cursor_pointer();
     for i in 0..64 {
         let c = probe.sample(i as f32 / 63.0);
-        bar = bar.child(div().flex_1().h_full().bg(to_rgba(c)));
+        track = track.child(div().flex_1().h_full().bg(to_rgba(c)));
     }
     {
         let p_prep = panel.clone();
@@ -416,7 +416,7 @@ pub(crate) fn gradient_editor(
         let prefix_down = prefix.clone();
         let target_add = target.clone();
         let stops_add = stops.clone();
-        bar = bar
+        track = track
             .on_prepaint(move |bounds, _window, cx| {
                 let ox = bounds.origin.x / px(1.0);
                 let w = bounds.size.width / px(1.0);
@@ -479,7 +479,16 @@ pub(crate) fn gradient_editor(
         .id(SharedString::from(format!("gradient_bar_{prefix}")))
         .test_support()
         .relative()
-        .child(bar);
+        .w_full()
+        .h(px(26.))
+        .child(
+            div()
+                .absolute()
+                .left(px(0.))
+                .right(px(0.))
+                .top(px(4.))
+                .child(track),
+        );
     let mut wrap = div().relative().child(bar);
     // Movable stop diamonds, centered on their offsets.
     for (i, stop) in stops.iter().enumerate() {
@@ -502,13 +511,19 @@ pub(crate) fn gradient_editor(
                 .test_support()
                 .absolute()
                 .left(relative(stop.offset.clamp(0.0, 1.0)))
-                .top(px(-4.))
+                .top(px(if i == sel { 5.0 } else { 6.0 }))
                 .ml(px(if i == sel { -8.0 } else { -7.0 }))
                 .cursor_grab()
                 .w(px(if i == sel { 16.0 } else { 14.0 }))
                 .h(px(if i == sel { 16.0 } else { 14.0 }))
-                .rounded_sm()
+                .rounded_full()
                 .bg(panels::ae::bg())
+                .border_1()
+                .border_color(if i == sel {
+                    cx.theme().accent
+                } else {
+                    panels::ae::white().into()
+                })
                 .flex()
                 .items_center()
                 .justify_center()
@@ -518,7 +533,7 @@ pub(crate) fn gradient_editor(
                         .test_support()
                         .w(px(if i == sel { 12.0 } else { 10.0 }))
                         .h(px(if i == sel { 12.0 } else { 10.0 }))
-                        .rounded_sm()
+                        .rounded_full()
                         .bg(to_rgba(stop.color))
                         .border_1()
                         .border_color(panels::ae::white()),
@@ -577,8 +592,13 @@ pub(crate) fn gradient_editor(
             .map(|g| g.gradient_type)
             .unwrap_or_default(),
     };
-    let mut type_row = h_flex().gap_1().items_center().text_xs().mb_1();
-    type_row = type_row.child(div().text_color(cx.theme().muted_foreground).child("Type:"));
+    let mut type_row = h_flex()
+        .gap_0p5()
+        .items_center()
+        .p(px(2.))
+        .rounded_md()
+        .bg(cx.theme().muted)
+        .text_xs();
     for g_type in GradientType::ALL {
         let is_active = g_type == cur_type;
         let s_typ = state.clone();
@@ -595,12 +615,12 @@ pub(crate) fn gradient_editor(
                 .bg(if is_active {
                     cx.theme().accent
                 } else {
-                    cx.theme().muted
+                    cx.theme().transparent
                 })
                 .text_color(if is_active {
                     cx.theme().accent_foreground
                 } else {
-                    cx.theme().foreground
+                    cx.theme().muted_foreground
                 })
                 .hover(|s| {
                     s.bg(cx.theme().accent)
@@ -622,28 +642,27 @@ pub(crate) fn gradient_editor(
                 }),
         );
     }
-    let mut col = v_flex().gap_1().child(type_row).child(wrap);
-    // Selected stop: the caller-built editor already shows swatch + hex.
+    let mut col = v_flex().w_full().gap_1p5().child(type_row).child(wrap);
+    // Selected stop: compact label, then the caller-built editor full width.
     col = col.child(
-        h_flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
+        v_flex()
+            .w_full()
+            .gap_1()
             .child(
-                div()
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(panels::ae::dim())
-                    .child(format!("Stop {}", sel + 1)),
+                h_flex()
+                    .items_center()
+                    .gap_1p5()
+                    .text_xs()
+                    .child(
+                        div()
+                            .text_color(panels::ae::dim())
+                            .child(format!("Stop {}", sel + 1)),
+                    )
+                    .child(div().w(px(9.)).h(px(9.)).rounded_full().bg(to_rgba(
+                        stops.get(sel).map(|s| s.color).unwrap_or(Color::WHITE),
+                    ))),
             )
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .flex()
-                    .justify_end()
-                    .child(stop_color_editor),
-            ),
+            .child(div().w_full().min_w_0().child(stop_color_editor)),
     );
     // Reverse + presets (single-undo whole-gradient commits).
     {
@@ -665,7 +684,7 @@ pub(crate) fn gradient_editor(
                 Color::from_hex("#FB7185").unwrap(),
             ),
         ];
-        let mut row = h_flex().gap_1().items_center().text_xs();
+        let mut row = h_flex().flex_wrap().gap_1().items_center().text_xs();
         {
             let s_rev = state.clone();
             let target_rev = target.clone();
