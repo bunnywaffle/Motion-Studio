@@ -172,6 +172,7 @@ pub const STOCK_GRAPH_CAPABLE: &[StockPlugin] = &[
     StockPlugin::Posterize,
     StockPlugin::Threshold,
     StockPlugin::FilmGrain,
+    StockPlugin::Flicker,
     StockPlugin::Scanlines,
     StockPlugin::Crop,
     StockPlugin::TemperatureTint,
@@ -209,6 +210,19 @@ pub const STOCK_GRAPH_CAPABLE: &[StockPlugin] = &[
     StockPlugin::RadialBlur,
     StockPlugin::ZoomBlur,
     StockPlugin::Bilateral,
+    StockPlugin::FractalNoise,
+    StockPlugin::Dust,
+    StockPlugin::Scratches,
+    StockPlugin::MeshWarp,
+    StockPlugin::PlasmaGen,
+    StockPlugin::Particles,
+    StockPlugin::Solid,
+    StockPlugin::GridGen,
+    StockPlugin::Shapes,
+    StockPlugin::Saber,
+    StockPlugin::LightRays,
+    StockPlugin::GodRays,
+    StockPlugin::LensFlare,
 ];
 
 /// Stock plug-ins whose native pass reproduces the CPU kernel within u8

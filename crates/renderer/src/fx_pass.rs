@@ -317,6 +317,31 @@ impl FxPass {
                 "fx_stock_film_grain(uv, color, u.params[0].x, u.misc.x, u.params[0].y)",
                 false,
             ),
+            StockPlugin::Flicker => (
+                ef::stock_flicker().wgsl,
+                "fx_stock_flicker(uv, color, u.params[0].x, u.params[0].y, u.misc.x)",
+                false,
+            ),
+            StockPlugin::FractalNoise => (
+                ef::stock_fractal_noise().wgsl,
+                "fx_stock_fractal_noise(uv, color, u.params[0].x, u.params[0].z)",
+                false,
+            ),
+            StockPlugin::Dust => (
+                ef::stock_dust().wgsl,
+                "fx_stock_dust(uv, color, u.params[0].x, u.params[0].y, u.misc.x)",
+                false,
+            ),
+            StockPlugin::Scratches => (
+                ef::stock_scratches().wgsl,
+                "fx_stock_scratches(uv, color, u.params[0].x, u.misc.x)",
+                false,
+            ),
+            StockPlugin::MeshWarp => (
+                ef::stock_mesh_warp_resample().wgsl,
+                "fx_stock_mesh_warp_c(uv, color, u.params[0].x, u.params[0].y, u.params[0].z, RES)",
+                true,
+            ),
             StockPlugin::Scanlines => (
                 ef::stock_scanlines().wgsl,
                 "fx_stock_scanlines(uv, color, u.params[0].x, u.params[0].y, u.misc.z)",
@@ -471,6 +496,16 @@ impl FxPass {
                 ef::stock_lens_flare().wgsl,
                 "fx_stock_lens_flare(uv, color, u.params[0], u.params[1], u.params[2], u.colors[0].rgb, RES)",
                 true,
+            ),
+            StockPlugin::PlasmaGen => (
+                ef::stock_plasma().wgsl,
+                "fx_stock_plasma(uv, color, u.colors[0].rgb, u.colors[1].rgb, u.params[0].x, u.misc.x, u.params[0].z)",
+                false,
+            ),
+            StockPlugin::Particles => (
+                ef::stock_particles().wgsl,
+                "fx_stock_particles(uv, color, u.colors[0].rgb, u.params[0].x / 50.0, u.misc.x)",
+                false,
             ),
             StockPlugin::Curves => (
                 ef::stock_curves().wgsl,
@@ -708,15 +743,23 @@ impl FxPass {
 
     /// Twin for one StockOp node in a Node Graph: (kernel body, call
     /// template, floats consumed, needs resample prelude). Every stock
-    /// plug-in with a single-pass fragment twin qualifies except the
-    /// generators/keyers whose kernel reads `u.colors` (StockOp nodes carry
-    /// float params only).
-    fn graph_stock_twin(plugin: StockPlugin) -> Option<(&'static str, &'static str, usize, bool)> {
+    /// plug-in with a single-pass fragment twin qualifies. Colour slots on
+    /// generators/light effects bake in the panel defaults (StockOp nodes
+    /// carry float params only).
+    fn graph_stock_twin(plugin: StockPlugin) -> Option<(&'static str, String, usize, bool)> {
         let (body, call, resample) = Self::stock_twin(plugin)?;
-        if call.contains("u.colors") {
-            return None;
+        // shortcut: graph colour slots are fixed to panel defaults; expose
+        // editable colour sockets when graphs gain colour-slot params.
+        let mut call = call.to_string();
+        for (i, slot) in project::stock::stock_color_slots(plugin).iter().enumerate() {
+            let c = project::stock::stock_default_color(plugin, slot);
+            call = call.replace(
+                &format!("u.colors[{i}].rgb"),
+                &format!("vec3<f32>({:.6}, {:.6}, {:.6})", c.r, c.g, c.b),
+            );
         }
-        Some((body, call, Self::params_used(call), resample))
+        let used = Self::params_used(&call);
+        Some((body, call, used, resample))
     }
 
     /// Floats consumed by a call template: highest `u.params[i]` index plus
@@ -1064,7 +1107,7 @@ impl FxPass {
                         for i in 0..used {
                             wired.push(self.wire(node_id, &format!("p{i}"))?);
                         }
-                        let shifted = FxPass::param_shift(call, slot);
+                        let shifted = FxPass::param_shift(&call, slot);
                         FxPass::subst_param_wires(&shifted, slot, &wired)
                             .replace("(uv, color,", &format!("(uv, {var},"))
                             .replace("RES", "vec2<f32>(u.misc.y, u.misc.z)")
@@ -1276,6 +1319,44 @@ impl FxPass {
                             "clamp((({v}) - ({e0})) / max(abs(({e1}) - ({e0})), vec4<f32>(1e-6)), vec4<f32>(0.0), vec4<f32>(1.0))"
                         );
                         format!("(({t}) * ({t}) * (3.0 - 2.0 * ({t})))")
+                    }
+                    NodeKind::FloatCurve {
+                        points,
+                        factor,
+                        value,
+                    } => {
+                        // PCHIP per channel; tangents are baked in Rust so the
+                        // WGSL twin matches `project::modifier::eval_float_curve`.
+                        let v = self
+                            .wire(node_id, "value")?
+                            .unwrap_or_else(|| format!("vec4<f32>({:.9})", value));
+                        let f = self
+                            .wire(node_id, "factor")?
+                            .unwrap_or_else(|| format!("vec4<f32>({:.9})", factor));
+                        let n = points.len();
+                        if n < 2 {
+                            if n == 1 {
+                                let y = format!("vec4<f32>({:.9})", points[0][1].clamp(0.0, 1.0));
+                                return Ok(format!("(({v}) + (({y}) - ({v})) * ({f}))"));
+                            }
+                            return Ok(format!("({v})"));
+                        }
+                        let tangents = project::modifier::float_curve_tangents(points);
+                        let nums = |vals: &[f32]| {
+                            vals.iter()
+                                .map(|x| format!("{x:.9}"))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        };
+                        let xs: Vec<f32> = points.iter().map(|p| p[0]).collect();
+                        let ys: Vec<f32> = points.iter().map(|p| p[1]).collect();
+                        let id = self.stock_seq;
+                        self.stock_seq += 1;
+                        self.fns.push(format!(
+                            "fn fx_fc_{id}_s(x: f32) -> f32 {{\n    let xs = array<f32, {n}>({});\n    let ys = array<f32, {n}>({});\n    let ms = array<f32, {n}>({});\n    let xc = clamp(x, 0.0, 1.0);\n    var y = ys[0u];\n    for (var i: u32 = 0u; i < {}u; i = i + 1u) {{\n        if (xc >= xs[i] && xc <= xs[i + 1u]) {{\n            let h = max(xs[i + 1u] - xs[i], 1e-5);\n            let t = clamp((xc - xs[i]) / h, 0.0, 1.0);\n            let t2 = t * t;\n            let t3 = t2 * t;\n            y = (2.0 * t3 - 3.0 * t2 + 1.0) * ys[i]\n                + (t3 - 2.0 * t2 + t) * h * ms[i]\n                + (-2.0 * t3 + 3.0 * t2) * ys[i + 1u]\n                + (t3 - t2) * h * ms[i + 1u];\n        }}\n    }}\n    return clamp(y, 0.0, 1.0);\n}}\nfn fx_fc_{id}(x: vec4<f32>) -> vec4<f32> {{\n    return vec4<f32>(fx_fc_{id}_s(x.x), fx_fc_{id}_s(x.y), fx_fc_{id}_s(x.z), fx_fc_{id}_s(x.w));\n}}\n",
+                            nums(&xs), nums(&ys), nums(&tangents), n - 1
+                        ));
+                        format!("(({v}) + (fx_fc_{id}({v}) - ({v})) * ({f}))")
                     }
                     NodeKind::Noise {
                         frequency,
@@ -2071,9 +2152,48 @@ mod tests {
                 plugin
             );
             if let Some((_, call, used, _)) = twin {
-                assert!(!call.contains("u.colors"), "{plugin:?} reads colour slots");
+                assert!(
+                    !call.contains("u.colors"),
+                    "{plugin:?} has unsubstituted colour slots"
+                );
                 assert!(used > 0, "no floats detected in call for {plugin:?}");
             }
+        }
+    }
+
+    /// Every graph-capable stock plug-in must compile as a StockOp inside
+    /// an inline effect graph (catches WGSL arg arity and colour-slot
+    /// substitution slips). Skips where no wgpu device exists.
+    #[test]
+    fn every_graph_stock_twin_compiles() {
+        let _device_guard = crate::lock_device_tests();
+        use project::modifier::{ModifierGraph, ModifierNode, NodeConnection, NodeKind};
+        let Ok(gpu) = GpuContext::new_headless() else {
+            return;
+        };
+        for plugin in project::stock::STOCK_GRAPH_CAPABLE {
+            let desc = plugin.descriptor();
+            let graph = ModifierGraph {
+                nodes: vec![
+                    ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
+                    ModifierNode::new(
+                        "fx",
+                        120.0,
+                        0.0,
+                        NodeKind::StockOp {
+                            plugin: *plugin,
+                            params: desc.params.iter().map(|p| p.default).collect(),
+                        },
+                    ),
+                    ModifierNode::new("out", 300.0, 0.0, NodeKind::Output),
+                ],
+                connections: vec![
+                    NodeConnection::new("in", "value", "fx", "in"),
+                    NodeConnection::new("fx", "value", "out", "result"),
+                ],
+            };
+            FxPass::for_graph(&gpu, &graph, wgpu::TextureFormat::Rgba8Unorm)
+                .unwrap_or_else(|e| panic!("graph twin {plugin:?} failed: {e}"));
         }
     }
 

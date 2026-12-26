@@ -3473,3 +3473,173 @@ fn test_node_palette_search_filters_nodes(cx: &mut TestAppContext) {
     })
     .expect("update_window failed");
 }
+
+/// Float Curve is in the Value palette: adding it exposes Factor/Value
+/// sockets, the grid plot toolbar and the X/Y readout; its params edit
+/// in place and the CPU curve evaluates through the PCHIP control points.
+#[gpui_kit::test]
+fn test_modifier_graph_float_curve_node(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    use project::modifier::{eval_float_curve, NodeKind};
+
+    cx.update(gpui_kit::init);
+    let state = cx.new(|_| EditorState::new());
+    let mut mg_view = None;
+    let handle = cx.open_window(size(px(1080.), px(720.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| {
+            crate::modifier_graph_view::ModifierGraphView::new(
+                state.clone(),
+                "layer_accent".to_string(),
+                "opacity".to_string(),
+                window,
+                cx,
+            )
+        });
+        mg_view = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view = mg_view.expect("graph view created");
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("mg_pal_0_hdr", cx);
+        window.render_frame(cx);
+        window.click("mg_add_float_curve", cx);
+        window.render_frame(cx);
+    })
+    .expect("update_window failed");
+    cx.run_until_parked();
+
+    let nid = view.update(cx, |v, cx| {
+        let n = v
+            .graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::FloatCurve { .. }))
+            .expect("Float Curve node added");
+        let nid = n.id.clone();
+        assert!(matches!(
+            &n.kind,
+            NodeKind::FloatCurve { points, factor, value }
+                if points.len() == 3 && *factor == 1.0 && *value == 1.0
+        ));
+        v.apply_param_value(&nid, "factor", 0.5, cx);
+        v.apply_param_value(&nid, "value", 0.5, cx);
+        nid
+    });
+    view.read_with(cx, |v, _| {
+        let n = v.graph.get_node(&nid).unwrap();
+        if let NodeKind::FloatCurve {
+            points,
+            factor,
+            value,
+        } = &n.kind
+        {
+            assert!((*factor - 0.5).abs() < 1e-6);
+            assert!((*value - 0.5).abs() < 1e-6);
+            assert!((eval_float_curve(points, 0.5) - 0.25).abs() < 1e-5);
+        }
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        for id in [
+            "mg_fc_zoom_in",
+            "mg_fc_zoom_out",
+            "mg_fc_fit",
+            "mg_fc_remove",
+            "mg_float_curve_readout",
+        ] {
+            assert!(
+                window
+                    .try_find(SharedString::from(format!("{id}_{nid}")))
+                    .is_some(),
+                "Float Curve widget element {id} present"
+            );
+        }
+        for i in 0..3 {
+            assert!(
+                window
+                    .try_find(SharedString::from(format!("mg_fc_pt_{nid}_{i}")))
+                    .is_some(),
+                "Float Curve handle {i} present"
+            );
+        }
+        assert!(window
+            .find(SharedString::from(format!("mg_param_{nid}_factor")))
+            .visible());
+        assert!(window
+            .find(SharedString::from(format!("mg_param_{nid}_value")))
+            .visible());
+    })
+    .expect("update_window failed");
+}
+
+/// Spatial node pills mirror the effect panels: display units (px, %, °)
+/// and descriptors ranges, while the stored graph params keep WGSL
+/// semantics (UV offsets, scale multiplier, radians).
+#[gpui_kit::test]
+fn test_modifier_graph_spatial_params_show_effect_units(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+    use project::modifier::NodeKind;
+
+    cx.update(gpui_kit::init);
+    let state = cx.new(|_| EditorState::new());
+    let mut mg_view = None;
+    let handle = cx.open_window(size(px(1080.), px(720.)), |window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx| {
+            crate::modifier_graph_view::ModifierGraphView::new(
+                state.clone(),
+                "layer_accent".to_string(),
+                "transform.position.x".to_string(),
+                window,
+                cx,
+            )
+        });
+        mg_view = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view = mg_view.expect("graph view created");
+    let nid = view.update(cx, |v, cx| {
+        v.add_node(
+            NodeKind::Transform {
+                x: 0.0,
+                y: 0.0,
+                scale: 1.0,
+                rotation: 0.0,
+            },
+            cx,
+        );
+        let nid = v
+            .graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Transform { .. }))
+            .unwrap()
+            .id
+            .clone();
+        v.apply_param_value(&nid, "x", 125.0, cx);
+        v.apply_param_value(&nid, "scale", 150.0, cx);
+        v.apply_param_value(&nid, "rotation", 90.0, cx);
+        nid
+    });
+    view.read_with(cx, |v, _| {
+        let n = v.graph.get_node(&nid).unwrap();
+        if let NodeKind::Transform {
+            x, scale, rotation, ..
+        } = &n.kind
+        {
+            assert!((*x - 1.25).abs() < 1e-6);
+            assert!((*scale - 1.5).abs() < 1e-6);
+            assert!((rotation.to_degrees() - 90.0).abs() < 1e-4);
+        }
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        for p in ["x", "scale", "rotation"] {
+            let pill = window.find(SharedString::from(format!("mg_param_{nid}_{p}")));
+            assert!(pill.visible(), "{p} pill visible");
+        }
+    })
+    .expect("update_window failed");
+}

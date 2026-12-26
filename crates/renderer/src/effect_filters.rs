@@ -1325,6 +1325,27 @@ pub fn stock_mesh_warp() -> UvFilter {
     )
 }
 
+/// Bilinear-exact CPU-style resample of the mesh warp UV field.
+pub fn stock_mesh_warp_resample() -> ColorFilter {
+    ColorFilter {
+        id: "stock_mesh_warp_resample",
+        wgsl: concat!(
+            r#"fn fx_uv_stock_mesh_warp(uv: vec2<f32>, warp: f32, ripple: f32) -> vec2<f32> {
+    let jx = (fract(sin(dot(floor(uv * 4.0), vec2<f32>(12.9898, 78.233))) * 43758.5453) - 0.5) * warp * 0.02;
+    let jy = (fract(sin(dot(floor(uv * 4.0), vec2<f32>(39.346, 11.135))) * 24634.6345) - 0.5) * warp * 0.02;
+    let rx = sin(uv.x * 6.2831853 * 2.5) * cos(uv.y * 6.2831853 * 2.5) * ripple * 0.02;
+    let ry = sin(uv.y * 6.2831853 * 2.5) * cos(uv.x * 6.2831853 * 2.5) * ripple * 0.02;
+    return uv - vec2<f32>(jx + rx, jy + ry);
+}"#,
+            r#"
+fn fx_stock_mesh_warp_c(uv: vec2<f32>, color: vec4<f32>, density: f32, warp: f32, ripple: f32, res: vec2<f32>) -> vec4<f32> {
+    _ = density;
+    return fx_sample_cpu(fx_uv_stock_mesh_warp(uv, warp, ripple), res);
+}"#,
+        ),
+    }
+}
+
 /// Zoom-about-center reframe with offset.
 pub fn stock_reframe() -> UvFilter {
     uv_filter!(

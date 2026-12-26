@@ -231,6 +231,18 @@ pub enum NodeKind {
     /// Smoothstep ease-in / ease-out S-curve.
     Smoothstep { edge0: f32, edge1: f32 },
 
+    /// Blender-style Float Curve: maps the Value input through a 0..1
+    /// control-point curve and mixes with the raw value by Factor
+    /// (output = value + (curve(value) - value) * factor).
+    FloatCurve {
+        #[serde(default = "default_float_curve_points")]
+        points: Vec<[f32; 2]>,
+        #[serde(default = "one")]
+        factor: f32,
+        #[serde(default = "one")]
+        value: f32,
+    },
+
     /// Procedural 1D gradient/value noise driven by Factor.
     Noise { frequency: f32, amplitude: f32 },
 
@@ -346,6 +358,68 @@ pub enum NodeKind {
 fn one() -> f32 {
     1.0
 }
+
+/// Default control points of a fresh Float Curve node.
+pub fn default_float_curve_points() -> Vec<[f32; 2]> {
+    vec![[0.0, 0.0], [0.5, 0.25], [1.0, 1.0]]
+}
+
+/// Monotone cubic Hermite (PCHIP) tangents for x-sorted curve points.
+pub fn float_curve_tangents(points: &[[f32; 2]]) -> Vec<f32> {
+    let n = points.len();
+    if n < 2 {
+        return vec![0.0; n];
+    }
+    let mut h = vec![0.0f32; n - 1];
+    let mut d = vec![0.0f32; n - 1];
+    for i in 0..n - 1 {
+        h[i] = (points[i + 1][0] - points[i][0]).max(1e-5);
+        d[i] = (points[i + 1][1] - points[i][1]) / h[i];
+    }
+    let mut m = vec![0.0f32; n];
+    m[0] = d[0];
+    m[n - 1] = d[n - 2];
+    for i in 1..n - 1 {
+        m[i] = if d[i - 1] * d[i] <= 0.0 {
+            0.0
+        } else {
+            let w1 = 2.0 * h[i] + h[i - 1];
+            let w2 = h[i] + 2.0 * h[i - 1];
+            (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+        };
+    }
+    m
+}
+
+/// Evaluate a Float Curve through x-sorted control points at `x`
+/// (input and output clamped to 0..1, matching Blender's curve table).
+pub fn eval_float_curve(points: &[[f32; 2]], x: f32) -> f32 {
+    if points.is_empty() {
+        return x.clamp(0.0, 1.0);
+    }
+    if points.len() == 1 {
+        return points[0][1].clamp(0.0, 1.0);
+    }
+    let xc = x.clamp(0.0, 1.0);
+    let m = float_curve_tangents(points);
+    let last = points.len() - 2;
+    for i in 0..=last {
+        let (x0, y0) = (points[i][0], points[i][1]);
+        let (x1, y1) = (points[i + 1][0], points[i + 1][1]);
+        if xc <= x1 || i == last {
+            let h = (x1 - x0).max(1e-5);
+            let t = ((xc - x0) / h).clamp(0.0, 1.0);
+            let t2 = t * t;
+            let t3 = t2 * t;
+            let y = (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+                + (t3 - 2.0 * t2 + t) * h * m[i]
+                + (-2.0 * t3 + 3.0 * t2) * y1
+                + (t3 - t2) * h * m[i + 1];
+            return y.clamp(0.0, 1.0);
+        }
+    }
+    points[points.len() - 1][1].clamp(0.0, 1.0)
+}
 fn half() -> f32 {
     0.05
 }
@@ -409,6 +483,19 @@ impl std::hash::Hash for NodeKind {
             Self::Smoothstep { edge0, edge1 } => {
                 f(state, *edge0);
                 f(state, *edge1);
+            }
+            Self::FloatCurve {
+                points,
+                factor,
+                value,
+            } => {
+                points.len().hash(state);
+                for p in points {
+                    f(state, p[0]);
+                    f(state, p[1]);
+                }
+                f(state, *factor);
+                f(state, *value);
             }
             Self::Noise {
                 frequency,
@@ -508,6 +595,7 @@ impl NodeKind {
             Self::Clamp { .. } => "Clamp",
             Self::Remap { .. } => "Remap",
             Self::Smoothstep { .. } => "Smoothstep",
+            Self::FloatCurve { .. } => "Float Curve",
             Self::Noise { .. } => "Noise",
             Self::Wave { .. } => "Wave / Sine",
             Self::Stepped { .. } => "Stepped",
@@ -562,6 +650,7 @@ impl NodeKind {
             Self::Clamp { .. } => &["val", "min", "max"],
             Self::Remap { .. } => &["val", "in_min", "in_max", "out_min", "out_max"],
             Self::Smoothstep { .. } => &["val", "edge0", "edge1"],
+            Self::FloatCurve { .. } => &["factor", "value"],
             Self::Noise { .. } => &["factor", "freq", "amp"],
             Self::Wave { .. } => &["factor", "freq", "amp"],
             Self::Stepped { .. } => &["val", "steps"],
@@ -593,7 +682,7 @@ impl NodeKind {
             | Self::Noise { .. }
             | Self::Wave { .. }
             | Self::Stepped { .. } => &["result"],
-            Self::BaseValueIn => &["value"],
+            Self::BaseValueIn | Self::FloatCurve { .. } => &["value"],
             Self::MakeVector { .. } | Self::MakeColor => &["value"],
             Self::BreakVector { dims: 3 } => &["x", "y", "z"],
             Self::BreakVector { .. } => &["x", "y"],
@@ -1050,6 +1139,7 @@ impl ModifierGraph {
                 | NodeKind::Clamp { .. }
                 | NodeKind::Remap { .. }
                 | NodeKind::Smoothstep { .. }
+                | NodeKind::FloatCurve { .. }
                 | NodeKind::Noise { .. }
                 | NodeKind::Wave { .. }
                 | NodeKind::Stepped { .. }
@@ -1430,6 +1520,20 @@ impl ModifierGraph {
                 let span = (e1 - e0).abs().max(1e-6);
                 let t = ((val - e0) / span).clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
+            }
+            NodeKind::FloatCurve {
+                points,
+                factor: default_factor,
+                value: default_value,
+            } => {
+                let v = self
+                    .resolve_input(node_id, "value", ctx, memo, call_stack)
+                    .unwrap_or(*default_value);
+                let f = self
+                    .resolve_input(node_id, "factor", ctx, memo, call_stack)
+                    .unwrap_or(*default_factor);
+                let mapped = eval_float_curve(points, v);
+                v + (mapped - v) * f
             }
             NodeKind::Noise {
                 frequency,

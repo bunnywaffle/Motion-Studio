@@ -10,7 +10,8 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::*;
 use project::modifier::{
-    ConstantMode, GraphBlendMode, MathOp, ModifierGraph, ModifierNode, NodeKind, WaveType,
+    eval_float_curve, ConstantMode, GraphBlendMode, MathOp, ModifierGraph, ModifierNode, NodeKind,
+    WaveType,
 };
 use project::ofx::{ofx_lookup, OfxCategory};
 use project::StockPlugin;
@@ -90,6 +91,16 @@ fn socket_display_label(kind: Option<&NodeKind>, socket: &str) -> String {
             .and_then(|i| i.parse::<usize>().ok())
             .and_then(|i| plugin.descriptor().params.get(i))
             .map_or_else(|| titleize_socket(socket), |p| p.label.to_string()),
+        Some(NodeKind::Transform { .. }) => match socket {
+            "x" => "Position X".to_string(),
+            "y" => "Position Y".to_string(),
+            _ => titleize_socket(socket),
+        },
+        Some(NodeKind::Tile { .. }) => match socket {
+            "repeat_x" => "Tiles X".to_string(),
+            "repeat_y" => "Tiles Y".to_string(),
+            _ => titleize_socket(socket),
+        },
         _ => titleize_socket(socket),
     }
 }
@@ -316,6 +327,13 @@ pub struct ModifierGraphView {
     expanded_color: Option<String>,
     /// Curve widget drag: `(node_id, zone index, start_y, start_lift)`.
     curve_scrub: Option<(String, usize, f32, f32)>,
+    /// Float Curve point drag: (node_id, point index, start mouse x/y,
+    /// start point coordinates).
+    float_curve_drag: Option<(String, usize, f32, f32, [f32; 2])>,
+    /// Float Curve readout/remove selection, per node id.
+    float_curve_selected: HashMap<String, usize>,
+    /// Float Curve plot zoom per node id (1.0 = full 0..1 range).
+    float_curve_zoom: HashMap<String, f32>,
     /// Right-click context menu (a node card, or the empty canvas).
     context_menu: Option<GraphNodeMenu>,
 }
@@ -380,6 +398,9 @@ impl ModifierGraphView {
             menu_search: String::new(),
             expanded_color: None,
             curve_scrub: None,
+            float_curve_drag: None,
+            float_curve_selected: HashMap::new(),
+            float_curve_zoom: HashMap::new(),
             context_menu: None,
         }
     }
@@ -407,6 +428,9 @@ impl ModifierGraphView {
         self.scrubbing_param = None;
         self.expanded_color = None;
         self.curve_scrub = None;
+        self.float_curve_drag = None;
+        self.float_curve_selected.clear();
+        self.float_curve_zoom.clear();
         self.context_menu = None;
         cx.notify();
     }
@@ -1567,6 +1591,11 @@ impl ModifierGraphView {
                     offset: 0.0,
                 }),
                 ("Stepped", || NodeKind::Stepped { steps: 5.0 }),
+                ("Float Curve", || NodeKind::FloatCurve {
+                    points: project::modifier::default_float_curve_points(),
+                    factor: 1.0,
+                    value: 1.0,
+                }),
             ],
         ),
         (
@@ -1741,10 +1770,10 @@ impl ModifierGraphView {
         // Dynamic "Effects" section: effect graphs only. A modifier graph
         // modulates one property's value; stock pixel effects belong to the
         // inline effect graph on an effect (where the Content socket is the
-        // layer image). Every stock plug-in the graph can evaluate on the GPU
-        // (single-pass WGSL twin, float params only) is one add-node button,
-        // grouped by its OFX panel category. Multi-pass kernels (box
-        // blur/defocus, procedural generators, cleanup) stay in the layer
+        // layer image). Every stock plug-in with a single-pass GPU twin is
+        // one add-node button, grouped by its OFX panel category (colour
+        // slots use panel defaults). Multi-pass / neighbour-dependent CPU
+        // kernels (box blur/defocus, cleanup, denoise) stay in the layer
         // effect stack — as graph nodes they would be silent no-ops.
         if self.is_effect_graph {
             let eff_plugins: Vec<&StockPlugin> = StockPlugin::all()
@@ -2366,9 +2395,10 @@ impl ModifierGraphView {
         // One calm teal-slate header for every node; a small family dot
         // keeps the category cue without loud banner blocks.
         let accent = match node.kind {
-            NodeKind::GetLayerFactor | NodeKind::BaseValueIn | NodeKind::Constant { .. } => {
-                ae::banner_blue().1
-            }
+            NodeKind::GetLayerFactor
+            | NodeKind::BaseValueIn
+            | NodeKind::Constant { .. }
+            | NodeKind::FloatCurve { .. } => ae::banner_blue().1,
             NodeKind::MakeVector { .. }
             | NodeKind::MakeColor
             | NodeKind::BreakVector { .. }
@@ -3120,6 +3150,10 @@ impl ModifierGraphView {
                     )
             }
 
+            NodeKind::FloatCurve { points, .. } => {
+                self.render_float_curve_widget(&nid, points, entity)
+            }
+
             NodeKind::StockOp {
                 plugin: StockPlugin::Curves,
                 params,
@@ -3299,6 +3333,300 @@ impl ModifierGraphView {
             .child(plot)
     }
 
+    /// Blender-style Float Curve widget: grid plot of the PCHIP control
+    /// points with draggable handles, a zoom/fit/remove toolbar and an
+    /// X/Y readout of the selected point. Factor/Value stay on the
+    /// socket rows above (their stored params).
+    fn render_float_curve_widget(
+        &self,
+        node_id: &str,
+        points: &[[f32; 2]],
+        entity: &Entity<Self>,
+    ) -> Div {
+        const PLOT_H: f32 = 104.0;
+        const PLOT_W: f32 = 182.0;
+        let zoom = self
+            .float_curve_zoom
+            .get(node_id)
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(1.0, 8.0);
+        let span = 1.0 / zoom;
+        let lo = 0.5 - span / 2.0;
+        let sel = if points.is_empty() {
+            0
+        } else {
+            self.float_curve_selected
+                .get(node_id)
+                .copied()
+                .unwrap_or(points.len() - 1)
+                .min(points.len() - 1)
+        };
+        let sel_pt = points.get(sel).copied().unwrap_or([0.0, 0.0]);
+        let samples: Vec<(f32, f32)> = (0..=32)
+            .map(|i| {
+                let x = lo + span * (i as f32 / 32.0);
+                (x, eval_float_curve(points, x))
+            })
+            .collect();
+
+        let ent_move = entity.clone();
+        let ent_up = entity.clone();
+        let nid_move = node_id.to_string();
+        let mut plot = div()
+            .id(SharedString::from(format!("mg_float_curve_{node_id}")))
+            .test_support()
+            .relative()
+            .w_full()
+            .h(px(PLOT_H))
+            .rounded_sm()
+            .overflow_hidden()
+            .bg(ae::graph_panel())
+            .border_1()
+            .border_color(ae::graph_border())
+            .cursor_grab()
+            .on_mouse_move(move |event, _w, cx| {
+                let mx = event.position.x / px(1.0);
+                let my = event.position.y / px(1.0);
+                let nid = nid_move.clone();
+                ent_move.update(cx, |this, cx| {
+                    let Some((id, idx, sx, sy, start)) = this.float_curve_drag.clone() else {
+                        return;
+                    };
+                    if id != nid {
+                        return;
+                    }
+                    let z = this
+                        .float_curve_zoom
+                        .get(&id)
+                        .copied()
+                        .unwrap_or(1.0)
+                        .clamp(1.0, 8.0);
+                    let sp = 1.0 / z;
+                    let mut pt = [
+                        (start[0] + (mx - sx) / PLOT_W * sp).clamp(0.0, 1.0),
+                        (start[1] - (my - sy) / PLOT_H * sp).clamp(0.0, 1.0),
+                    ];
+                    if let Some(n) = this.graph.get_node_mut(&id) {
+                        if let NodeKind::FloatCurve { points, .. } = &mut n.kind {
+                            if idx == 0 || idx + 1 == points.len() {
+                                pt[0] = points[idx][0];
+                            } else if idx > 0 && idx + 1 < points.len() {
+                                let lo_x = (points[idx - 1][0] + 0.01).min(1.0);
+                                let hi_x = (points[idx + 1][0] - 0.01).max(lo_x);
+                                pt[0] = pt[0].clamp(lo_x, hi_x);
+                            }
+                            if idx < points.len() {
+                                points[idx] = pt;
+                            }
+                        }
+                    }
+                    this.float_curve_selected.insert(id.clone(), idx);
+                    this.sync_to_state_inner(cx, false);
+                    cx.notify();
+                });
+            })
+            .on_mouse_up(MouseButton::Left, move |_e, _w, cx| {
+                cx.stop_propagation();
+                ent_up.update(cx, |this, cx| {
+                    this.float_curve_drag = None;
+                    cx.notify();
+                });
+            });
+        let grid: Vec<f32> = (0..=4).map(|i| lo + span * (i as f32 / 4.0)).collect();
+        plot = plot.child(
+            gpui::canvas(
+                move |bounds: gpui::Bounds<gpui::Pixels>, _window, _cx| bounds,
+                move |_bounds, b: gpui::Bounds<gpui::Pixels>, window, _cx| {
+                    let w = (b.size.width / gpui::px(1.0)).max(1.0);
+                    let h = (b.size.height / gpui::px(1.0)).max(1.0);
+                    let ox = b.origin.x / gpui::px(1.0);
+                    let oy = b.origin.y / gpui::px(1.0);
+                    let frac = |v: f32| ((v - lo) / span).clamp(-0.5, 1.5);
+                    let to_px = |u: f32, v: f32| {
+                        gpui::point(
+                            gpui::px(ox + frac(u) * w),
+                            gpui::px(oy + (1.0 - frac(v)) * h),
+                        )
+                    };
+                    let grid_color = gpui::Rgba {
+                        r: 0.45,
+                        g: 0.5,
+                        b: 0.55,
+                        a: 0.35,
+                    };
+                    for g in &grid {
+                        let mut pv = gpui::Path::new(to_px(*g, lo));
+                        crate::panels::draw_line_segment(
+                            &mut pv,
+                            to_px(*g, lo),
+                            to_px(*g, lo + span),
+                            1.0,
+                        );
+                        window.paint_path(pv, grid_color);
+                        let mut ph = gpui::Path::new(to_px(lo, *g));
+                        crate::panels::draw_line_segment(
+                            &mut ph,
+                            to_px(lo, *g),
+                            to_px(lo + span, *g),
+                            1.0,
+                        );
+                        window.paint_path(ph, grid_color);
+                    }
+                    let mut path = gpui::Path::new(to_px(samples[0].0, samples[0].1));
+                    for seg in samples.windows(2) {
+                        crate::panels::draw_line_segment(
+                            &mut path,
+                            to_px(seg[0].0, seg[0].1),
+                            to_px(seg[1].0, seg[1].1),
+                            2.0,
+                        );
+                    }
+                    window.paint_path(
+                        path,
+                        gpui::Rgba {
+                            r: 0.38,
+                            g: 0.74,
+                            b: 0.98,
+                            a: 0.95,
+                        },
+                    );
+                },
+            )
+            .absolute()
+            .size_full(),
+        );
+        for (i, pt) in points.iter().enumerate() {
+            let ent_h = entity.clone();
+            let nid_h = node_id.to_string();
+            let fx = ((pt[0] - lo) / span).clamp(0.0, 1.0);
+            let fy = ((pt[1] - lo) / span).clamp(0.0, 1.0);
+            let start_pt = *pt;
+            let is_sel = i == sel;
+            plot = plot.child(
+                div()
+                    .id(SharedString::from(format!("mg_fc_pt_{node_id}_{i}")))
+                    .test_support()
+                    .absolute()
+                    .left(relative(fx))
+                    .top(px((1.0 - fy) * PLOT_H - 5.0))
+                    .ml(px(-5.))
+                    .mt(px(-5.))
+                    .w(px(10.))
+                    .h(px(10.))
+                    .rounded_full()
+                    .bg(if is_sel {
+                        ae::on_accent()
+                    } else {
+                        ae::graph_blue()
+                    })
+                    .border_1()
+                    .border_color(ae::graph_blue())
+                    .cursor_pointer()
+                    .on_mouse_down(MouseButton::Left, move |event, _w, cx| {
+                        cx.stop_propagation();
+                        let sx = event.position.x / px(1.0);
+                        let sy = event.position.y / px(1.0);
+                        ent_h.update(cx, |this, cx| {
+                            this.commit_open_param_edit(cx);
+                            this.float_curve_selected.insert(nid_h.clone(), i);
+                            this.float_curve_drag = Some((nid_h.clone(), i, sx, sy, start_pt));
+                            cx.notify();
+                        });
+                    }),
+            );
+        }
+
+        let tool = |what: &'static str, icon: IconName, entity: &Entity<Self>| {
+            let ent = entity.clone();
+            let nid_t = node_id.to_string();
+            let what = what.to_string();
+            div()
+                .id(SharedString::from(format!("mg_fc_{what}_{node_id}")))
+                .test_support()
+                .w(px(22.))
+                .h(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_sm()
+                .bg(ae::graph_bg())
+                .border_1()
+                .border_color(ae::graph_border())
+                .cursor_pointer()
+                .text_color(ae::graph_muted())
+                .hover(|s| s.bg(ae::graph_selected_bg()).text_color(ae::graph_blue()))
+                .on_mouse_down(MouseButton::Left, move |_e, _w, cx| {
+                    cx.stop_propagation();
+                    ent.update(cx, |this, cx| {
+                        match what.as_str() {
+                            "zoom_in" => {
+                                let z = this.float_curve_zoom.get(&nid_t).copied().unwrap_or(1.0);
+                                this.float_curve_zoom
+                                    .insert(nid_t.clone(), (z * 1.5).clamp(1.0, 8.0));
+                            }
+                            "zoom_out" => {
+                                let z = this.float_curve_zoom.get(&nid_t).copied().unwrap_or(1.0);
+                                this.float_curve_zoom
+                                    .insert(nid_t.clone(), (z / 1.5).clamp(1.0, 8.0));
+                            }
+                            "fit" => {
+                                this.float_curve_zoom.insert(nid_t.clone(), 1.0);
+                            }
+                            "remove" => {
+                                if let Some(n) = this.graph.get_node_mut(&nid_t) {
+                                    if let NodeKind::FloatCurve { points, .. } = &mut n.kind {
+                                        let s = this
+                                            .float_curve_selected
+                                            .get(&nid_t)
+                                            .copied()
+                                            .unwrap_or(points.len().saturating_sub(1));
+                                        if points.len() > 2 && s > 0 && s + 1 < points.len() {
+                                            points.remove(s);
+                                            this.float_curve_selected.insert(nid_t.clone(), s - 1);
+                                        }
+                                    }
+                                }
+                                this.sync_to_state(cx);
+                            }
+                            _ => {}
+                        }
+                        cx.notify();
+                    });
+                })
+                .child(icon)
+        };
+
+        v_flex()
+            .w_full()
+            .px_2()
+            .py_1p5()
+            .gap_1()
+            .border_t_1()
+            .border_color(ae::graph_border())
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_1()
+                    .items_center()
+                    .child(tool("zoom_in", IconName::Plus, entity))
+                    .child(tool("zoom_out", IconName::Minus, entity))
+                    .child(tool("fit", IconName::Maximize2, entity))
+                    .child(tool("remove", IconName::Trash, entity)),
+            )
+            .child(plot)
+            .child(
+                div()
+                    .id(SharedString::from(format!(
+                        "mg_float_curve_readout_{node_id}"
+                    )))
+                    .test_support()
+                    .text_size(px(10.))
+                    .text_color(ae::graph_muted())
+                    .child(format!("X {:.5}  Y {:.5}", sel_pt[0], sel_pt[1])),
+            )
+    }
+
     /// Shared scrub-row stack for the spatial nodes (Transform/Tile/Glow/
     /// Bloom): label + param pill per row.
     /// Inline value editor for an input socket: (stored param key, value,
@@ -3336,17 +3664,122 @@ impl ModifierGraphView {
                     range: Some(ParamRange::ofx(p)),
                 }
             }
-            (NodeKind::Transform { x, .. }, "x") => plain("x", *x),
-            (NodeKind::Transform { y, .. }, "y") => plain("y", *y),
-            (NodeKind::Transform { scale, .. }, "scale") => plain("scale", *scale),
-            (NodeKind::Transform { rotation, .. }, "rotation") => plain("rotation", *rotation),
-            (NodeKind::Tile { repeat_x, .. }, "repeat_x") => plain("repeat_x", *repeat_x),
-            (NodeKind::Tile { repeat_y, .. }, "repeat_y") => plain("repeat_y", *repeat_y),
-            (NodeKind::Glow { radius, .. }, "radius") => plain("radius", *radius),
-            (NodeKind::Glow { intensity, .. }, "intensity") => plain("intensity", *intensity),
-            (NodeKind::Bloom { threshold, .. }, "threshold") => plain("threshold", *threshold),
-            (NodeKind::Bloom { radius, .. }, "radius") => plain("radius", *radius),
-            (NodeKind::Bloom { intensity, .. }, "intensity") => plain("intensity", *intensity),
+            // Spatial nodes keep stored WGSL semantics (UV offsets,
+            // multiplier scale, radian rotation, 0..1-ish glow/bloom); pills
+            // show effect-panel units (%, degrees, Tiles) via round-trip
+            // display conversions in apply_param_value/scrub.
+            (NodeKind::FloatCurve { factor, .. }, "factor") => plain("factor", *factor),
+            (NodeKind::FloatCurve { value, .. }, "value") => plain("value", *value),
+            (NodeKind::Transform { x, .. }, "x") => SocketParam {
+                key: "x",
+                value: x * 100.0,
+                range: Some(ParamRange {
+                    min: -500.0,
+                    max: 500.0,
+                    unit: "",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Transform { y, .. }, "y") => SocketParam {
+                key: "y",
+                value: y * 100.0,
+                range: Some(ParamRange {
+                    min: -500.0,
+                    max: 500.0,
+                    unit: "",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Transform { scale, .. }, "scale") => SocketParam {
+                key: "scale",
+                value: scale * 100.0,
+                range: Some(ParamRange {
+                    min: 1.0,
+                    max: 400.0,
+                    unit: "%",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Transform { rotation, .. }, "rotation") => SocketParam {
+                key: "rotation",
+                value: rotation.to_degrees(),
+                range: Some(ParamRange {
+                    min: -360.0,
+                    max: 360.0,
+                    unit: "°",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Tile { repeat_x, .. }, "repeat_x") => SocketParam {
+                key: "repeat_x",
+                value: *repeat_x,
+                range: Some(ParamRange {
+                    min: 1.0,
+                    max: 32.0,
+                    unit: "",
+                    decimals: 2,
+                }),
+            },
+            (NodeKind::Tile { repeat_y, .. }, "repeat_y") => SocketParam {
+                key: "repeat_y",
+                value: *repeat_y,
+                range: Some(ParamRange {
+                    min: 1.0,
+                    max: 32.0,
+                    unit: "",
+                    decimals: 2,
+                }),
+            },
+            (NodeKind::Glow { radius, .. }, "radius") => SocketParam {
+                key: "radius",
+                value: radius * 240.0,
+                range: Some(ParamRange {
+                    min: 0.0,
+                    max: 60.0,
+                    unit: "",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Glow { intensity, .. }, "intensity") => SocketParam {
+                key: "intensity",
+                value: intensity * 50.0,
+                range: Some(ParamRange {
+                    min: 0.0,
+                    max: 100.0,
+                    unit: "%",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Bloom { threshold, .. }, "threshold") => SocketParam {
+                key: "threshold",
+                value: threshold * 100.0,
+                range: Some(ParamRange {
+                    min: 0.0,
+                    max: 100.0,
+                    unit: "%",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Bloom { radius, .. }, "radius") => SocketParam {
+                key: "radius",
+                value: radius * 200.0,
+                range: Some(ParamRange {
+                    min: 0.0,
+                    max: 100.0,
+                    unit: "",
+                    decimals: 0,
+                }),
+            },
+            (NodeKind::Bloom { intensity, .. }, "intensity") => SocketParam {
+                key: "intensity",
+                value: intensity * 40.0,
+                range: Some(ParamRange {
+                    min: 0.0,
+                    max: 100.0,
+                    unit: "%",
+                    decimals: 0,
+                }),
+            },
             _ => return None,
         })
     }
@@ -3733,6 +4166,19 @@ impl ModifierGraphView {
                 (NodeKind::Wave { amplitude, .. }, "amplitude") => *amplitude,
                 (NodeKind::Blend { default_b, .. }, "default_b") => *default_b,
                 (NodeKind::Stepped { steps }, "steps") => *steps,
+                (NodeKind::FloatCurve { factor, .. }, "factor") => *factor,
+                (NodeKind::FloatCurve { value, .. }, "value") => *value,
+                (NodeKind::Transform { x, .. }, "x") => x * 100.0,
+                (NodeKind::Transform { y, .. }, "y") => y * 100.0,
+                (NodeKind::Transform { scale, .. }, "scale") => scale * 100.0,
+                (NodeKind::Transform { rotation, .. }, "rotation") => rotation.to_degrees(),
+                (NodeKind::Tile { repeat_x, .. }, "repeat_x") => *repeat_x,
+                (NodeKind::Tile { repeat_y, .. }, "repeat_y") => *repeat_y,
+                (NodeKind::Glow { radius, .. }, "radius") => radius * 240.0,
+                (NodeKind::Glow { intensity, .. }, "intensity") => intensity * 50.0,
+                (NodeKind::Bloom { threshold, .. }, "threshold") => threshold * 100.0,
+                (NodeKind::Bloom { radius, .. }, "radius") => radius * 200.0,
+                (NodeKind::Bloom { intensity, .. }, "intensity") => intensity * 40.0,
                 (NodeKind::StockOp { plugin, params }, name) => {
                     let desc = plugin.descriptor();
                     desc.params
@@ -3895,19 +4341,33 @@ impl ModifierGraphView {
                 (NodeKind::Stepped { steps }, "steps") => {
                     *steps = value.round().max(1.0);
                 }
-                (NodeKind::Transform { x, .. }, "x") => *x = value,
-                (NodeKind::Transform { y, .. }, "y") => *y = value,
-                (NodeKind::Transform { scale, .. }, "scale") => *scale = value.max(0.01),
-                (NodeKind::Transform { rotation, .. }, "rotation") => *rotation = value,
-                (NodeKind::Tile { repeat_x, .. }, "repeat_x") => *repeat_x = value.max(0.1),
-                (NodeKind::Tile { repeat_y, .. }, "repeat_y") => *repeat_y = value.max(0.1),
-                (NodeKind::Glow { radius, .. }, "radius") => *radius = value.max(0.0),
-                (NodeKind::Glow { intensity, .. }, "intensity") => *intensity = value.max(0.0),
-                (NodeKind::Bloom { threshold, .. }, "threshold") => {
-                    *threshold = value.clamp(0.0, 1.0)
+                (NodeKind::FloatCurve { factor, .. }, "factor") => *factor = value,
+                (NodeKind::FloatCurve { value: v, .. }, "value") => *v = value,
+                (NodeKind::Transform { x, .. }, "x") => *x = (value / 100.0).clamp(-5.0, 5.0),
+                (NodeKind::Transform { y, .. }, "y") => *y = (value / 100.0).clamp(-5.0, 5.0),
+                (NodeKind::Transform { scale, .. }, "scale") => {
+                    *scale = (value.clamp(1.0, 400.0) / 100.0).max(0.01)
                 }
-                (NodeKind::Bloom { radius, .. }, "radius") => *radius = value.max(0.0),
-                (NodeKind::Bloom { intensity, .. }, "intensity") => *intensity = value.max(0.0),
+                (NodeKind::Transform { rotation, .. }, "rotation") => {
+                    *rotation = value.clamp(-360.0, 360.0).to_radians()
+                }
+                (NodeKind::Tile { repeat_x, .. }, "repeat_x") => *repeat_x = value.clamp(0.1, 32.0),
+                (NodeKind::Tile { repeat_y, .. }, "repeat_y") => *repeat_y = value.clamp(0.1, 32.0),
+                (NodeKind::Glow { radius, .. }, "radius") => {
+                    *radius = (value.clamp(0.0, 60.0) / 240.0).max(0.0)
+                }
+                (NodeKind::Glow { intensity, .. }, "intensity") => {
+                    *intensity = (value.clamp(0.0, 100.0) / 50.0).max(0.0)
+                }
+                (NodeKind::Bloom { threshold, .. }, "threshold") => {
+                    *threshold = (value.clamp(0.0, 100.0) / 100.0).clamp(0.0, 1.0)
+                }
+                (NodeKind::Bloom { radius, .. }, "radius") => {
+                    *radius = (value.clamp(0.0, 100.0) / 200.0).max(0.0)
+                }
+                (NodeKind::Bloom { intensity, .. }, "intensity") => {
+                    *intensity = (value.clamp(0.0, 100.0) / 40.0).max(0.0)
+                }
                 (NodeKind::StockOp { plugin, params }, name) => {
                     let desc = plugin.descriptor();
                     let Some(idx) = desc.params.iter().position(|p| p.name == name) else {
@@ -3971,32 +4431,37 @@ impl ModifierGraphView {
                 (NodeKind::Stepped { steps }, "steps") => {
                     *steps = (*steps + delta * 0.2).round().max(1.0);
                 }
-                (NodeKind::Transform { x, .. }, "x") => *x += delta,
-                (NodeKind::Transform { y, .. }, "y") => *y += delta,
+                (NodeKind::FloatCurve { factor, .. }, "factor") => *factor += delta * 0.01,
+                (NodeKind::FloatCurve { value, .. }, "value") => *value += delta * 0.01,
+                (NodeKind::Transform { x, .. }, "x") => *x = (*x + delta * 0.05).clamp(-5.0, 5.0),
+                (NodeKind::Transform { y, .. }, "y") => *y = (*y + delta * 0.05).clamp(-5.0, 5.0),
                 (NodeKind::Transform { scale, .. }, "scale") => {
-                    *scale = (*scale + delta * 0.05).max(0.01);
+                    *scale = (*scale + delta * 0.02).clamp(0.01, 4.0)
                 }
-                (NodeKind::Transform { rotation, .. }, "rotation") => *rotation += delta,
+                (NodeKind::Transform { rotation, .. }, "rotation") => {
+                    *rotation = (*rotation + (delta * 2.0).to_radians())
+                        .clamp((-360.0f32).to_radians(), (360.0f32).to_radians())
+                }
                 (NodeKind::Tile { repeat_x, .. }, "repeat_x") => {
-                    *repeat_x = (*repeat_x + delta * 0.05).max(0.1);
+                    *repeat_x = (*repeat_x + delta * 0.05).clamp(0.1, 32.0)
                 }
                 (NodeKind::Tile { repeat_y, .. }, "repeat_y") => {
-                    *repeat_y = (*repeat_y + delta * 0.05).max(0.1);
+                    *repeat_y = (*repeat_y + delta * 0.05).clamp(0.1, 32.0)
                 }
                 (NodeKind::Glow { radius, .. }, "radius") => {
-                    *radius = (*radius + delta * 0.002).max(0.0);
+                    *radius = (*radius + delta * 0.00125).clamp(0.0, 0.25)
                 }
                 (NodeKind::Glow { intensity, .. }, "intensity") => {
-                    *intensity = (*intensity + delta * 0.02).max(0.0);
+                    *intensity = (*intensity + delta * 0.01).clamp(0.0, 2.0)
                 }
                 (NodeKind::Bloom { threshold, .. }, "threshold") => {
-                    *threshold = (*threshold + delta * 0.01).clamp(0.0, 1.0);
+                    *threshold = (*threshold + delta * 0.005).clamp(0.0, 1.0)
                 }
                 (NodeKind::Bloom { radius, .. }, "radius") => {
-                    *radius = (*radius + delta * 0.002).max(0.0);
+                    *radius = (*radius + delta * 0.0025).clamp(0.0, 0.5)
                 }
                 (NodeKind::Bloom { intensity, .. }, "intensity") => {
-                    *intensity = (*intensity + delta * 0.02).max(0.0);
+                    *intensity = (*intensity + delta * 0.0125).clamp(0.0, 2.5)
                 }
                 (NodeKind::StockOp { plugin, params }, name) => {
                     let desc = plugin.descriptor();
@@ -4019,7 +4484,10 @@ impl ModifierGraphView {
 
 #[cfg(test)]
 mod tests {
-    use super::{socket_value_type, ConstantMode, NodeKind, ParamRange, SocketValueType};
+    use super::{
+        socket_display_label, socket_value_type, ConstantMode, NodeKind, ParamRange,
+        SocketValueType,
+    };
     use project::ofx::OfxParamDescriptor;
 
     fn pd(name: &'static str, min: f32, max: f32) -> OfxParamDescriptor {
@@ -4093,5 +4561,32 @@ mod tests {
         let fine = ParamRange::ofx(&pd("mix", 0.0, 1.0));
         assert_eq!((fine.unit, fine.decimals), ("", 2));
         assert_eq!(fine.text(0.5), "0.50");
+    }
+
+    #[test]
+    fn spatial_socket_labels_match_ofx_panels() {
+        let xf = NodeKind::Transform {
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            rotation: 0.0,
+        };
+        assert_eq!(socket_display_label(Some(&xf), "x"), "Position X");
+        assert_eq!(socket_display_label(Some(&xf), "y"), "Position Y");
+        assert_eq!(socket_display_label(Some(&xf), "scale"), "Scale");
+        assert_eq!(socket_display_label(Some(&xf), "rotation"), "Rotation");
+        let tile = NodeKind::Tile {
+            repeat_x: 2.0,
+            repeat_y: 2.0,
+        };
+        assert_eq!(socket_display_label(Some(&tile), "repeat_x"), "Tiles X");
+        assert_eq!(socket_display_label(Some(&tile), "repeat_y"), "Tiles Y");
+        let fc = NodeKind::FloatCurve {
+            points: project::modifier::default_float_curve_points(),
+            factor: 1.0,
+            value: 1.0,
+        };
+        assert_eq!(socket_display_label(Some(&fc), "factor"), "Factor");
+        assert_eq!(socket_display_label(Some(&fc), "value"), "Value");
     }
 }
