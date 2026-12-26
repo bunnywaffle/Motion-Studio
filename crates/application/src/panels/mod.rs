@@ -365,6 +365,22 @@ pub mod ae {
     pub fn graph_blue() -> Rgba {
         pick(0x3d9cd8, 0x0b82c4)
     }
+    /// Socket / wire value-type colours (float, 2D, 3D, colour, transform).
+    pub fn graph_socket_float() -> Rgba {
+        pick(0xa9b7c6, 0x5b6b7b)
+    }
+    pub fn graph_socket_vec2() -> Rgba {
+        pick(0x34d399, 0x059669)
+    }
+    pub fn graph_socket_vec3() -> Rgba {
+        pick(0xa78bfa, 0x7c3aed)
+    }
+    pub fn graph_socket_color() -> Rgba {
+        graph_blue()
+    }
+    pub fn graph_socket_transform() -> Rgba {
+        pick(0xf59e0b, 0xd97706)
+    }
     pub fn graph_blue_hover() -> Rgba {
         pick(0x63bdf0, 0x096aa0)
     }

@@ -129,12 +129,21 @@ enum SocketValueType {
     Vec2,
     Vec3,
     Color,
+    /// Spatial transform bus (Transform / Tile / Glow / Bloom).
+    Transform,
     Dynamic,
 }
 
 impl SocketValueType {
     fn color(self) -> Rgba {
-        ae::graph_blue()
+        match self {
+            Self::Scalar => ae::graph_socket_float(),
+            Self::Vec2 => ae::graph_socket_vec2(),
+            Self::Vec3 => ae::graph_socket_vec3(),
+            Self::Color => ae::graph_socket_color(),
+            Self::Transform => ae::graph_socket_transform(),
+            Self::Dynamic => ae::graph_muted(),
+        }
     }
 }
 
@@ -152,13 +161,13 @@ fn socket_value_type(kind: Option<&NodeKind>, _socket: &str) -> SocketValueType 
         Some(NodeKind::MakeColor) => SocketValueType::Color,
         // Break outputs are per-channel scalars (x/y/z, r/g/b/a).
         Some(NodeKind::BreakVector { .. }) | Some(NodeKind::BreakColor) => SocketValueType::Scalar,
-        // Image buses: effects, shader nodes and spatial nodes move colour.
-        Some(NodeKind::StockOp { .. })
-        | Some(NodeKind::Wgsl { .. })
-        | Some(NodeKind::Transform { .. })
+        // Colour bus: per-pixel effects and shader nodes.
+        Some(NodeKind::StockOp { .. }) | Some(NodeKind::Wgsl { .. }) => SocketValueType::Color,
+        // Spatial nodes get their own transform-bus colour.
+        Some(NodeKind::Transform { .. })
         | Some(NodeKind::Tile { .. })
         | Some(NodeKind::Glow { .. })
-        | Some(NodeKind::Bloom { .. }) => SocketValueType::Color,
+        | Some(NodeKind::Bloom { .. }) => SocketValueType::Transform,
         // Base content and blends inherit whatever the binding asks for.
         Some(NodeKind::BaseValueIn)
         | Some(NodeKind::Blend { .. })
@@ -168,11 +177,62 @@ fn socket_value_type(kind: Option<&NodeKind>, _socket: &str) -> SocketValueType 
     }
 }
 
-/// Type an unconnected input expects: Make's channel sockets take scalars,
-/// everything else depends on the binding.
-fn input_socket_type(kind: Option<&NodeKind>) -> SocketValueType {
+/// Type an unconnected input expects (drives the socket ring colour).
+fn input_socket_type(kind: Option<&NodeKind>, socket: &str) -> SocketValueType {
     match kind {
-        Some(NodeKind::MakeVector { .. }) | Some(NodeKind::MakeColor) => SocketValueType::Scalar,
+        // Parameter sockets on scalar nodes take floats.
+        Some(
+            NodeKind::Math { .. }
+            | NodeKind::Lerp { .. }
+            | NodeKind::Clamp { .. }
+            | NodeKind::Remap { .. }
+            | NodeKind::Smoothstep { .. }
+            | NodeKind::FloatCurve { .. }
+            | NodeKind::Noise { .. }
+            | NodeKind::Wave { .. }
+            | NodeKind::Stepped { .. }
+            | NodeKind::MakeVector { .. }
+            | NodeKind::MakeColor,
+        ) => SocketValueType::Scalar,
+        Some(NodeKind::BreakVector { dims: 3 }) => SocketValueType::Vec3,
+        Some(NodeKind::BreakVector { .. }) => SocketValueType::Vec2,
+        Some(NodeKind::BreakColor) => SocketValueType::Color,
+        Some(NodeKind::StockOp { .. }) => {
+            if socket == "in" {
+                SocketValueType::Color
+            } else {
+                SocketValueType::Scalar
+            }
+        }
+        Some(NodeKind::Wgsl { .. }) => {
+            if socket == "color" {
+                SocketValueType::Color
+            } else {
+                SocketValueType::Scalar
+            }
+        }
+        Some(NodeKind::Transform { .. }) => {
+            if socket == "color" {
+                SocketValueType::Transform
+            } else {
+                SocketValueType::Scalar
+            }
+        }
+        Some(NodeKind::Tile { .. }) => SocketValueType::Scalar,
+        Some(NodeKind::Glow { .. } | NodeKind::Bloom { .. }) => {
+            if socket == "color" {
+                SocketValueType::Transform
+            } else {
+                SocketValueType::Scalar
+            }
+        }
+        Some(NodeKind::Blend { .. }) => {
+            if socket == "weight" {
+                SocketValueType::Scalar
+            } else {
+                SocketValueType::Dynamic
+            }
+        }
         _ => SocketValueType::Dynamic,
     }
 }
@@ -2212,6 +2272,20 @@ impl ModifierGraphView {
 
         // 4. Render Active Dragging Wire (from socket to cursor)
         if let Some(wire) = &self.connecting_wire {
+            let drag_type = if wire.is_from_input {
+                self.graph
+                    .get_node(&wire.node_id)
+                    .map_or(SocketValueType::Dynamic, |n| {
+                        input_socket_type(Some(&n.kind), &wire.socket_name)
+                    })
+            } else {
+                self.graph
+                    .get_node(&wire.node_id)
+                    .map_or(SocketValueType::Dynamic, |n| {
+                        socket_value_type(Some(&n.kind), &wire.socket_name)
+                    })
+            };
+            let drag_color = drag_type.color();
             if !wire.is_from_input {
                 // From output socket to cursor
                 if let Some(&(x1, y1)) =
@@ -2220,7 +2294,7 @@ impl ModifierGraphView {
                     let wire_els = self.build_bezier_wire(
                         (x1, y1),
                         (wire.cur_x, wire.cur_y),
-                        ae::graph_blue_hover(),
+                        drag_color,
                         None,
                         entity,
                     );
@@ -2234,7 +2308,7 @@ impl ModifierGraphView {
                     let wire_els = self.build_bezier_wire(
                         (wire.cur_x, wire.cur_y),
                         (x2, y2),
-                        ae::graph_blue_hover(),
+                        drag_color,
                         None,
                         entity,
                     );
@@ -2631,7 +2705,7 @@ impl ModifierGraphView {
                 .map_or(SocketValueType::Dynamic, |n| {
                     socket_value_type(Some(&n.kind), &conn.from_socket)
                 }),
-            None => input_socket_type(self.graph.get_node(node_id).map(|n| &n.kind)),
+            None => input_socket_type(self.graph.get_node(node_id).map(|n| &n.kind), socket_name),
         };
         let type_color = type_hint.color();
         let is_connected = self
@@ -2729,7 +2803,7 @@ impl ModifierGraphView {
                     .bg(if is_target_hover {
                         ae::graph_blue_hover()
                     } else if is_connected {
-                        ae::graph_blue()
+                        type_color
                     } else {
                         ae::graph_bg()
                     })
@@ -2750,7 +2824,7 @@ impl ModifierGraphView {
                     .text_color(if is_target_hover {
                         ae::graph_blue_hover()
                     } else {
-                        ae::graph_blue()
+                        type_color
                     })
                     .child(label),
             )
@@ -2835,7 +2909,7 @@ impl ModifierGraphView {
                     .text_color(if is_target_hover {
                         ae::graph_blue_hover()
                     } else {
-                        ae::graph_blue()
+                        type_color
                     })
                     .child(out_label),
             )
@@ -4485,8 +4559,8 @@ impl ModifierGraphView {
 #[cfg(test)]
 mod tests {
     use super::{
-        socket_display_label, socket_value_type, ConstantMode, NodeKind, ParamRange,
-        SocketValueType,
+        input_socket_type, socket_display_label, socket_value_type, ConstantMode, NodeKind,
+        ParamRange, SocketValueType,
     };
     use project::ofx::OfxParamDescriptor;
 
@@ -4543,6 +4617,84 @@ mod tests {
         };
         assert_eq!(
             socket_value_type(Some(&color), "value"),
+            SocketValueType::Color
+        );
+        assert_eq!(
+            socket_value_type(
+                Some(&NodeKind::Transform {
+                    x: 0.0,
+                    y: 0.0,
+                    scale: 1.0,
+                    rotation: 0.0,
+                }),
+                "value"
+            ),
+            SocketValueType::Transform
+        );
+    }
+
+    #[test]
+    fn socket_value_types_have_distinct_colours_and_inputs() {
+        let types = [
+            SocketValueType::Scalar,
+            SocketValueType::Vec2,
+            SocketValueType::Vec3,
+            SocketValueType::Color,
+            SocketValueType::Transform,
+            SocketValueType::Dynamic,
+        ];
+        let rgb = |c: gpui_kit::Rgba| (c.r.to_bits(), c.g.to_bits(), c.b.to_bits());
+        for (i, a) in types.iter().enumerate() {
+            for b in &types[i + 1..] {
+                assert_ne!(
+                    rgb(a.color()),
+                    rgb(b.color()),
+                    "{a:?} and {b:?} share a colour"
+                );
+            }
+        }
+        let mk2 = NodeKind::MakeVector { dims: 2 };
+        let mk3 = NodeKind::MakeVector { dims: 3 };
+        let mk_col = NodeKind::MakeColor;
+        assert_eq!(input_socket_type(Some(&mk2), "x"), SocketValueType::Scalar);
+        assert_eq!(input_socket_type(Some(&mk3), "z"), SocketValueType::Scalar);
+        assert_eq!(
+            input_socket_type(Some(&mk_col), "r"),
+            SocketValueType::Scalar
+        );
+        assert_eq!(
+            input_socket_type(Some(&NodeKind::BreakVector { dims: 2 }), "in"),
+            SocketValueType::Vec2
+        );
+        assert_eq!(
+            input_socket_type(Some(&NodeKind::BreakVector { dims: 3 }), "in"),
+            SocketValueType::Vec3
+        );
+        assert_eq!(
+            input_socket_type(Some(&NodeKind::BreakColor), "in"),
+            SocketValueType::Color
+        );
+        let xf = NodeKind::Transform {
+            x: 0.0,
+            y: 0.0,
+            scale: 1.0,
+            rotation: 0.0,
+        };
+        assert_eq!(
+            input_socket_type(Some(&xf), "color"),
+            SocketValueType::Transform
+        );
+        assert_eq!(input_socket_type(Some(&xf), "x"), SocketValueType::Scalar);
+        assert_eq!(
+            socket_value_type(Some(&mk2), "value"),
+            SocketValueType::Vec2
+        );
+        assert_eq!(
+            socket_value_type(Some(&mk3), "value"),
+            SocketValueType::Vec3
+        );
+        assert_eq!(
+            socket_value_type(Some(&mk_col), "value"),
             SocketValueType::Color
         );
     }
