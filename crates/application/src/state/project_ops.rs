@@ -772,7 +772,13 @@ impl EditorState {
             .map(|a| a.duration)
             .filter(|d| *d > 0.0)
             .map(|d| TimeCode::from_seconds(d, frame_rate))
-            .unwrap_or(out_pt);
+            .map_or(out_pt, |t| {
+                if t.frames() > out_pt.frames() {
+                    out_pt
+                } else {
+                    t
+                }
+            });
 
         let mut layers: Vec<Layer> = Vec::new();
         if is_audio {
@@ -1009,7 +1015,13 @@ impl EditorState {
             .map(|a| a.duration)
             .filter(|d| *d > 0.0)
             .map(|d| TimeCode::from_seconds(d, frame_rate))
-            .unwrap_or(out_pt);
+            .map_or(out_pt, |t| {
+                if t.frames() > out_pt.frames() {
+                    out_pt
+                } else {
+                    t
+                }
+            });
 
         let mut layers: Vec<Layer> = Vec::new();
         if is_audio {

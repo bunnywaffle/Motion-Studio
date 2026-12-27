@@ -2708,11 +2708,6 @@ impl ModifierGraphView {
             None => input_socket_type(self.graph.get_node(node_id).map(|n| &n.kind), socket_name),
         };
         let type_color = type_hint.color();
-        let is_connected = self
-            .graph
-            .connections
-            .iter()
-            .any(|c| c.to_node == nid && c.to_socket == sname);
 
         let is_target_hover = self
             .connecting_wire
@@ -2802,10 +2797,8 @@ impl ModifierGraphView {
                     .rounded_full()
                     .bg(if is_target_hover {
                         ae::graph_blue_hover()
-                    } else if is_connected {
-                        type_color
                     } else {
-                        ae::graph_bg()
+                        type_color
                     })
                     .border_2()
                     .border_color(if is_target_hover {
@@ -4696,6 +4689,64 @@ mod tests {
         assert_eq!(
             socket_value_type(Some(&mk_col), "value"),
             SocketValueType::Color
+        );
+        // Spatial nodes wear the transform-bus colour on their colour input
+        // and scalar on their numeric params.
+        let glow = NodeKind::Glow {
+            radius: 0.5,
+            intensity: 1.0,
+        };
+        let bloom = NodeKind::Bloom {
+            threshold: 0.7,
+            radius: 0.5,
+            intensity: 1.0,
+        };
+        assert_eq!(
+            input_socket_type(Some(&glow), "color"),
+            SocketValueType::Transform
+        );
+        assert_eq!(
+            input_socket_type(Some(&glow), "radius"),
+            SocketValueType::Scalar
+        );
+        assert_eq!(
+            input_socket_type(Some(&bloom), "color"),
+            SocketValueType::Transform
+        );
+        assert_eq!(
+            input_socket_type(Some(&bloom), "threshold"),
+            SocketValueType::Scalar
+        );
+        let stock = NodeKind::StockOp {
+            plugin: project::stock::StockPlugin::Solid,
+            params: Vec::new(),
+        };
+        let wgsl = NodeKind::Wgsl {
+            code: String::new(),
+        };
+        let tile = NodeKind::Tile {
+            repeat_x: 2.0,
+            repeat_y: 2.0,
+        };
+        assert_eq!(
+            input_socket_type(Some(&stock), "in"),
+            SocketValueType::Color
+        );
+        assert_eq!(
+            input_socket_type(Some(&stock), "p0"),
+            SocketValueType::Scalar
+        );
+        assert_eq!(
+            input_socket_type(Some(&wgsl), "color"),
+            SocketValueType::Color
+        );
+        assert_eq!(
+            input_socket_type(Some(&wgsl), "p0"),
+            SocketValueType::Scalar
+        );
+        assert_eq!(
+            input_socket_type(Some(&tile), "repeat_x"),
+            SocketValueType::Scalar
         );
     }
 

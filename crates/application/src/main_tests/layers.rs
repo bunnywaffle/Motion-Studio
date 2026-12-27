@@ -367,6 +367,7 @@ fn test_video_with_audio_imports_both_layers() {
         Some(LayerSource::Video { .. })
     ));
     assert_eq!(state.selected_layer_id.as_deref(), Some(video_id.as_str()));
+    let video_out = comp.get_layer(&video_id).expect("video layer").out_point;
     let audio_layer = comp
         .layers
         .iter()
@@ -374,7 +375,42 @@ fn test_video_with_audio_imports_both_layers() {
         .expect("video's audio stream imported as an Audio layer");
     assert!(audio_layer.name.contains("Audio"));
     assert!(audio_layer.out_point.frames() > 0);
+    assert!(
+        audio_layer.out_point.frames() <= comp.duration.frames(),
+        "audio out {} exceeds comp duration {}",
+        audio_layer.out_point.frames(),
+        comp.duration.frames()
+    );
+    assert!(
+        audio_layer.out_point.frames() <= video_out.frames(),
+        "audio out {} exceeds video out {}",
+        audio_layer.out_point.frames(),
+        video_out.frames()
+    );
     let _ = std::fs::remove_file(mp4);
+}
+
+#[test]
+fn test_long_audio_import_clamps_to_comp_duration() {
+    let wav = std::env::temp_dir().join("motion_studio_test_long_audio.wav");
+    let mut state = EditorState::new();
+    let comp_dur = state
+        .active_composition()
+        .expect("active comp")
+        .duration
+        .seconds();
+    write_test_wav(&wav, comp_dur as f32 + 2.0);
+    let layer_id = state
+        .import_media_file(wav.clone())
+        .expect("import long audio wav");
+    let comp = state.active_composition().expect("active comp");
+    let layer = comp.get_layer(&layer_id).expect("audio layer");
+    assert_eq!(
+        layer.out_point.frames(),
+        comp.duration.frames(),
+        "audio longer than the comp should clamp to comp duration"
+    );
+    let _ = std::fs::remove_file(wav);
 }
 
 #[test]
