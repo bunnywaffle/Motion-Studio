@@ -14,7 +14,9 @@ use project::StockPlugin;
 
 /// Uniform block shared by every stock WGSL twin: 16 param floats, 4 RGBA
 /// color slots (stock `colors`, descriptor defaults when the project
-/// predates the slot), then `(time_s, width_px, height_px, seed)`.
+/// predates the slot), then `(time_s, width_px, height_px, pad_px)` where
+/// the dims are the raw storage size including padding and `pad_px` is the
+/// transparent border on each side.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Debug)]
 pub struct FxUniforms {
@@ -128,6 +130,39 @@ pub const FX_BRIGHT_RING_WGSL: &str = r#"fn fx_bright_ring(uv: vec2<f32>, r: f32
 }
 "#;
 
+/// Content-UV prelude: pass inputs carry a transparent padding border for
+/// spatial effects. Effect math runs in content coordinates (0..1 across
+/// the content rect, res = content dims) and maps back to raw storage.
+pub const FX_PAD_WGSL: &str = r#"fn fx_raw_res() -> vec2<f32> {
+    return max(vec2<f32>(u.misc.y, u.misc.z), vec2<f32>(1.0));
+}
+fn fx_pad_px() -> f32 {
+    return max(u.misc.w, 0.0);
+}
+fn fx_content_res() -> vec2<f32> {
+    return max(fx_raw_res() - vec2<f32>(2.0 * fx_pad_px()), vec2<f32>(1.0));
+}
+fn fx_c2b(uv: vec2<f32>) -> vec2<f32> {
+    return (uv * fx_content_res() + vec2<f32>(fx_pad_px())) / fx_raw_res();
+}
+fn fx_b2c(uv: vec2<f32>) -> vec2<f32> {
+    return (uv * fx_raw_res() - vec2<f32>(fx_pad_px())) / fx_content_res();
+}
+fn fx_sample(uv: vec2<f32>) -> vec4<f32> {
+    return textureSample(src_tex, src_sampler, fx_c2b(uv));
+}
+fn fx_sample_raw(uv: vec2<f32>) -> vec4<f32> {
+    return textureSample(src_tex, src_sampler, uv);
+}
+fn fx_load(px: vec2<i32>, level: i32) -> vec4<f32> {
+    let p = vec2<i32>(i32(round(fx_pad_px())), i32(round(fx_pad_px())));
+    return textureLoad(src_tex, px + p, level);
+}
+fn fx_in_content(uv: vec2<f32>) -> bool {
+    return uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0;
+}
+"#;
+
 /// Vectorized value noise for the Noise graph node (per-lane hash +
 /// smoothstep interpolation, mirroring the CPU `hash11` shape). `ponytail:`
 /// the GPU hash is a 32-bit variant — the CPU's 64-bit trick has no f64
@@ -154,24 +189,54 @@ fn fx_noise(p: vec4<f32>, freq: vec4<f32>, amp: vec4<f32>) -> vec4<f32> {
 }
 "#;
 
+fn fx_rewrite_buf_space(src: &str) -> String {
+    // Every twin samples in content UV / content pixel space; route through
+    // the padded-storage helpers. Prefix replacement keeps the call's own
+    // closing paren.
+    src.replace("textureSample(src_tex, src_sampler, ", "fx_sample(")
+        .replace("textureLoad(src_tex, ", "fx_load(")
+}
+
 pub fn fx_fragment_src(effect_body: &str, uv_calls: &[&str], main_call: &str) -> String {
+    fx_fragment_src_mode(effect_body, uv_calls, main_call, false)
+}
+
+/// Like fx_fragment_src, with content_only: operations whose CPU
+/// kernel runs on the unpadded content rect only must leave the padding
+/// texels untouched (preserving raw input there).
+pub fn fx_fragment_src_mode(
+    effect_body: &str,
+    uv_calls: &[&str],
+    main_call: &str,
+    content_only: bool,
+) -> String {
+    let body = fx_rewrite_buf_space(effect_body);
+    let main_call = fx_rewrite_buf_space(main_call);
     let mut src = String::from(FX_BINDINGS_WGSL);
-    src.push_str(effect_body);
+    src.push_str(FX_PAD_WGSL);
+    src.push_str(&body);
     src.push_str(
         r#"
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    var uv = in.uv;
+    let cuv = fx_b2c(in.uv);
+    var uv = cuv;
 "#,
     );
     for call in uv_calls {
         src.push_str("    uv = ");
-        src.push_str(call);
+        src.push_str(&fx_rewrite_buf_space(call));
         src.push_str(";\n");
     }
-    src.push_str("    var color = textureSample(src_tex, src_sampler, uv);\n    color = ");
-    src.push_str(main_call);
-    src.push_str(";\n    return color;\n}\n");
+    src.push_str("    var color = fx_sample(uv);\n    color = ");
+    src.push_str(&main_call);
+    src.push_str(";\n");
+    if content_only {
+        src.push_str(
+            "    if (!fx_in_content(cuv)) {\n        color = fx_sample_raw(in.uv);\n    }\n",
+        );
+    }
+    src.push_str("    return color;\n}\n");
     src
 }
 
@@ -583,7 +648,7 @@ impl FxPass {
         plugin: StockPlugin,
         target_format: wgpu::TextureFormat,
     ) -> Result<Self, String> {
-        let res = "vec2<f32>(u.misc.y, u.misc.z)";
+        let res = "fx_content_res()";
         let Some((body, call, resample)) = Self::stock_twin(plugin) else {
             return Err(format!(
                 "No native WGSL pass implemented for stock plugin {:?}",
@@ -592,7 +657,47 @@ impl FxPass {
         };
         let label = format!("FxPass_{:?}", plugin);
         let call = call.replace("RES", res);
-        Self::compile_resample(gpu, &label, target_format, body, &call, resample)
+        Self::compile_resample_mode(
+            gpu,
+            &label,
+            target_format,
+            body,
+            &call,
+            resample,
+            Self::stock_content_only(plugin),
+        )
+    }
+
+    /// CPU kernels for these run on the unpadded content rect only, so the
+    /// GPU twin keeps raw padding untouched.
+    fn stock_content_only(plugin: StockPlugin) -> bool {
+        use StockPlugin as S;
+        matches!(
+            plugin,
+            S::FilmGrain
+                | S::Flicker
+                | S::FractalNoise
+                | S::Dust
+                | S::Scratches
+                | S::Scanlines
+                | S::Crop
+                | S::Mirror
+                | S::Repeat
+                | S::Offset
+                | S::Pixelate
+                | S::Mosaic
+                | S::RgbSplit
+                | S::Emboss
+                | S::EdgeDetect
+                | S::Cartoon
+                | S::Halftone
+                | S::Reframe
+                | S::PlasmaGen
+                | S::Particles
+                | S::Solid
+                | S::GridGen
+                | S::Shapes
+        )
     }
 
     /// Compile a pass for a built-in (non-stock) evaluated effect by its
@@ -731,13 +836,27 @@ impl FxPass {
                 return Err(format!("No native WGSL pass implemented for built-in effect {id}"));
             }
         };
-        Self::compile_resample(
+        let call = call.replace("vec2<f32>(u.misc.y, u.misc.z)", "fx_content_res()");
+        let content_only = matches!(
+            id,
+            "checkerboard"
+                | "gradient_ramp"
+                | "vignette"
+                | "cel_shading"
+                | "oil_paint"
+                | "inner_glow"
+                | "inner_shadow"
+                | "dither"
+                | "rim_light"
+        );
+        Self::compile_resample_mode(
             gpu,
             &format!("FxPass_builtin_{id}"),
             target_format,
             body,
-            call,
+            &call,
             resample,
+            content_only,
         )
     }
 
@@ -1110,7 +1229,7 @@ impl FxPass {
                         let shifted = FxPass::param_shift(&call, slot);
                         FxPass::subst_param_wires(&shifted, slot, &wired)
                             .replace("(uv, color,", &format!("(uv, {var},"))
-                            .replace("RES", "vec2<f32>(u.misc.y, u.misc.z)")
+                            .replace("RES", "fx_content_res()")
                     }
                     NodeKind::Output => self
                         .wire(node_id, "result")?
@@ -1162,16 +1281,8 @@ impl FxPass {
                         let sr = self.scalar_param(node_id, "rotation", *rotation)?;
                         // CPU guards a zero scale to 1.0.
                         let sc = format!("select(({ss}), 1.0, abs(({ss})) < 1e-6)");
-                        // Padded work buffer: offsets/radii are UVs of the
-                        // original content, so rescale from buffer UV space.
-                        self.node_decls
-                            .entry(node_id.to_string())
-                            .or_default()
-                            .push_str(
-                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
-                            );
                         let tuv = format!(
-                            "(mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc})) + vec2<f32>(0.5) - vec2<f32>(({sx}) / pcs.x, ({sy}) / pcs.y))"
+                            "(mat2x2<f32>(cos(({sr})), sin(({sr})), -sin(({sr})), cos(({sr}))) * ((uv - vec2<f32>(0.5)) / vec2<f32>({sc})) + vec2<f32>(0.5) - vec2<f32>(({sx}), ({sy})))"
                         );
                         self.node_decls
                             .entry(node_id.to_string())
@@ -1203,15 +1314,7 @@ impl FxPass {
                             .unwrap_or_else(|| "vec4<f32>(0.0)".to_string());
                         let r = self.scalar_param(node_id, "radius", *radius)?;
                         let i = self.scalar_param(node_id, "intensity", *intensity)?;
-                        // Padded work buffer: offsets/radii are UVs of the
-                        // original content, so rescale from buffer UV space.
-                        self.node_decls
-                            .entry(node_id.to_string())
-                            .or_default()
-                            .push_str(
-                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
-                            );
-                        format!("(({c}) + fx_ring(uv, ({r}) / min(pcs.x, pcs.y)) * {i})")
+                        format!("(({c}) + fx_ring(uv, ({r})) * {i})")
                     }
                     NodeKind::Bloom {
                         threshold,
@@ -1227,17 +1330,7 @@ impl FxPass {
                         let th = self.scalar_param(node_id, "threshold", *threshold)?;
                         let r = self.scalar_param(node_id, "radius", *radius)?;
                         let i = self.scalar_param(node_id, "intensity", *intensity)?;
-                        // Padded work buffer: offsets/radii are UVs of the
-                        // original content, so rescale from buffer UV space.
-                        self.node_decls
-                            .entry(node_id.to_string())
-                            .or_default()
-                            .push_str(
-                                "    let pcs = vec2<f32>(u.misc.y / max(u.misc.y - 2.0 * abs(u.misc.w), 1.0), u.misc.z / max(u.misc.z - 2.0 * abs(u.misc.w), 1.0));\n",
-                            );
-                        format!(
-                            "(({c}) + fx_bright_ring(uv, ({r}) / min(pcs.x, pcs.y), {th}) * {i})"
-                        )
+                        format!("(({c}) + fx_bright_ring(uv, ({r}), {th}) * {i})")
                     }
                     NodeKind::Math { op, default_b } => {
                         let a = self
@@ -1543,11 +1636,28 @@ impl FxPass {
         call: &str,
         resample: bool,
     ) -> Result<Self, String> {
-        if !resample {
-            return Self::compile(gpu, label, target_format, body, call, &[]);
-        }
-        let owned = format!("{}\n{body}", crate::effect_filters::FX_RESAMPLE_WGSL);
-        Self::compile(gpu, label, target_format, &owned, call, &[])
+        Self::compile_resample_mode(gpu, label, target_format, body, call, resample, false)
+    }
+
+    fn compile_resample_mode(
+        gpu: &GpuContext,
+        label: &str,
+        target_format: wgpu::TextureFormat,
+        body: &str,
+        call: &str,
+        resample: bool,
+        content_only: bool,
+    ) -> Result<Self, String> {
+        let owned;
+        let body = if resample {
+            owned = format!("{}\n{body}", crate::effect_filters::FX_RESAMPLE_WGSL);
+            &owned
+        } else {
+            body
+        };
+        let fragment_src = fx_fragment_src_mode(body, &[], call, content_only);
+        let full_src = format!("{FX_VERT}\n{fragment_src}");
+        Self::new(gpu, target_format, label, &full_src)
     }
 
     /// Record the pass into `encoder`: `source_view` -> `target` with packed uniforms.
@@ -1676,7 +1786,7 @@ impl FxPass {
             "FxPass_shadow_march",
             target_format,
             crate::effect_filters::stock_long_shadow_march().wgsl,
-            "fx_stock_long_shadow_march(uv, color, vec2<f32>(u.misc.y, u.misc.z))",
+            "fx_stock_long_shadow_march(uv, color, fx_content_res())",
             true,
         )
     }
@@ -1727,7 +1837,7 @@ impl FxPass {
             "FxPass_shadow_fill",
             target_format,
             BODY,
-            "fx_drop_shadow_fill(uv, color, vec2<f32>(u.misc.y, u.misc.z))",
+            "fx_drop_shadow_fill(uv, color, fx_content_res())",
             true,
         )
     }

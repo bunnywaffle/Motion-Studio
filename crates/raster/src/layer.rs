@@ -1886,6 +1886,7 @@ pub fn rasterize_layer(args: RasterizeLayerArgs<'_>) -> (FloatBuf, Color, bool) 
     let (eff_ox, eff_oy) = if pad > 0.0 {
         let pad_u = pad as u32;
         let mut padded = FloatBuf::clear(work.w + pad_u * 2, work.h + pad_u * 2);
+        padded.pad = pad_u;
         for y in 0..work.h {
             for x in 0..work.w {
                 padded.put(
@@ -2636,41 +2637,9 @@ pub fn layer_effect_padding(layer: &EvaluatedLayer, base_w: f32, base_h: f32) ->
                 pad = pad.max((base_w.max(base_h)) * 0.5 * (scale / 100.0).clamp(0.1, 2.0));
             }
             EvaluatedEffectType::Stock { plugin, params, .. } => {
-                use compositor::fx::stock_p;
-                match *plugin {
-                    StockPlugin::Glow => {
-                        let radius = stock_p(*plugin, params, 1);
-                        pad = pad.max(radius * 2.0);
-                    }
-                    StockPlugin::Glare => {
-                        let len = stock_p(*plugin, params, 1);
-                        pad = pad.max(len * 1.5);
-                    }
-                    StockPlugin::LongShadow => {
-                        pad = pad.max(stock_p(*plugin, params, 1).clamp(0.0, 1024.0));
-                    }
-                    StockPlugin::Saber => {
-                        pad = pad.max(stock_p(*plugin, params, 1).clamp(0.0, 200.0));
-                    }
-                    StockPlugin::LightRays => {
-                        pad = pad.max(stock_p(*plugin, params, 1).clamp(0.0, 200.0));
-                    }
-                    StockPlugin::TransformFx => {
-                        let tx = stock_p(*plugin, params, 0).abs();
-                        let ty = stock_p(*plugin, params, 1).abs();
-                        let s = (stock_p(*plugin, params, 2) / 100.0).max(0.0);
-                        let r = stock_p(*plugin, params, 3).to_radians();
-                        let (sn, cs) = (r.sin().abs(), r.cos().abs());
-                        let hw = (base_w * cs + base_h * sn) / 2.0 * s;
-                        let hh = (base_w * sn + base_h * cs) / 2.0 * s;
-                        pad = pad
-                            .max(tx)
-                            .max(ty)
-                            .max(hw - base_w / 2.0)
-                            .max(hh - base_h / 2.0);
-                    }
-                    _ => {}
-                }
+                pad = pad.max(project::stock::stock_plugin_padding(
+                    *plugin, params, base_w, base_h,
+                ));
             }
             EvaluatedEffectType::NodeGraph {} => {
                 if let Some(graph) = &eff.graph {

@@ -732,9 +732,6 @@ pub fn stock_light_leak() -> ColorFilter {
     color_filter!(
         "stock_light_leak",
         r#"fn fx_stock_light_leak(uv: vec2<f32>, color: vec4<f32>, intensity: f32, hue_shift: f32, position: f32, res: vec2<f32>) -> vec4<f32> {
-    if (color.a <= 0.0) {
-        return color;
-    }
     let k = clamp(intensity / 100.0, 0.0, 1.0);
     if (k <= 0.001) {
         return color;
@@ -748,6 +745,9 @@ pub fn stock_light_leak() -> ColorFilter {
     // Temperature kernel (tint = 0) on orange (1.0, 0.45, 0.15).
     let tt = hue_shift / 100.0;
     let warm = vec3<f32>(1.0 + tt * 0.35, 0.45, 0.15 - tt * 0.35);
+    if (color.a <= 0.0) {
+        return vec4<f32>(clamp(warm, vec3<f32>(0.0), vec3<f32>(1.0)), clamp(m, 0.0, 1.0));
+    }
     let rgb = vec3<f32>(1.0) - (vec3<f32>(1.0) - color.rgb) * (vec3<f32>(1.0) - clamp(warm, vec3<f32>(0.0), vec3<f32>(1.0)) * m);
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), color.a);
 }"#
@@ -2565,7 +2565,7 @@ pub fn stock_halo() -> ColorFilter {
         "stock_halo",
         r#"fn fx_stock_halo(uv: vec2<f32>, color: vec4<f32>, intensity: f32, radius: f32, warmth: f32, res: vec2<f32>) -> vec4<f32> {
     let k = clamp(intensity / 100.0, 0.0, 1.0);
-    if (k <= 0.001 || color.a <= 0.0) {
+    if (k <= 0.001) {
         return color;
     }
     let w = max(res.x, 1.0);
@@ -2576,11 +2576,14 @@ pub fn stock_halo() -> ColorFilter {
     let dc = length(vec2<f32>(X.x - w * 0.5, X.y - h * 0.5));
     let sig = r0 * 0.45 + 1.0;
     let ring = exp(-((dc - r0) * (dc - r0)) / (2.0 * sig * sig));
-    let a = color.a;
-    let m = min(ring * k * a, 1.0);
+    let m = min(ring * k, 1.0);
     let tint = vec3<f32>(0.7 + 0.3 * wt, 0.6, 0.55 - 0.3 * wt);
-    let rgb = min(color.rgb * a + m * tint, vec3<f32>(1.0));
-    return vec4<f32>(rgb / max(a, 0.000001), a);
+    let na = min(color.a + m, 1.0);
+    if (na <= 0.0) {
+        return color;
+    }
+    let rgb = min(color.rgb * color.a + m * tint, vec3<f32>(1.0));
+    return vec4<f32>(rgb / na, na);
 }"#
     )
 }
@@ -2602,7 +2605,7 @@ pub fn stock_streaks() -> ColorFilter {
     return clamp((l - th) / max(1.0 - th, 0.001), 0.0, 1.0);
 }
 fn fx_stock_streaks(uv: vec2<f32>, color: vec4<f32>, intensity: f32, length: f32, angle_deg: f32, res: vec2<f32>) -> vec4<f32> {
-    if (intensity <= 0.01 || color.a <= 0.0) {
+    if (intensity <= 0.01) {
         return color;
     }
     let len = clamp(max(length, 8.0), 0.0, 200.0);
@@ -2626,11 +2629,12 @@ fn fx_stock_streaks(uv: vec2<f32>, color: vec4<f32>, intensity: f32, length: f32
     if (st.a <= 0.0) {
         return color;
     }
-    // color.rgb is already straight (chain convention); the streak
-    // accumulator is premult-style, so only it gets straightened —
-    // mirroring screen_over's (d*r*ia, g*r*ib) inputs exactly.
     let ib = 1.0 / max(st.a, 0.000001);
-    let screened = vec3<f32>(1.0) - (vec3<f32>(1.0) - color.rgb) * (vec3<f32>(1.0) - (st.rgb * ib) * k);
+    let sb = clamp(st.rgb * ib, vec3<f32>(0.0), vec3<f32>(1.0));
+    if (color.a <= 0.0) {
+        return vec4<f32>(sb, clamp(st.a * k, 0.0, 1.0));
+    }
+    let screened = vec3<f32>(1.0) - (vec3<f32>(1.0) - color.rgb) * (vec3<f32>(1.0) - sb * k);
     return vec4<f32>(clamp(screened, vec3<f32>(0.0), vec3<f32>(1.0)), color.a);
 }"#
     )
@@ -2655,7 +2659,7 @@ fn fx_rays_mask(s: vec4<f32>, th: f32, knee: f32) -> f32 {
 fn fx_stock_light_rays(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, tint: vec3<f32>, res: vec2<f32>) -> vec4<f32> {
     let inten = p0.x;
     let len = p0.y;
-    if (inten <= 0.01 || len < 0.5 || color.a <= 0.0) {
+    if (inten <= 0.01 || len < 0.5) {
         return color;
     }
     let th = clamp(p0.w / 100.0, 0.0, 1.0);
@@ -2694,8 +2698,14 @@ fn fx_stock_light_rays(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<
     }
     let oa = color.a;
     let ray = v * tint;
+    if (oa <= 0.0) {
+        let a = clamp(v, 0.0, 1.0);
+        let pm = clamp(ray, vec3<f32>(0.0), vec3<f32>(1.0));
+        return vec4<f32>(pm / max(a, 0.000001), a);
+    }
     if (blend_screen) {
-        let screened = vec3<f32>(1.0) - (vec3<f32>(1.0) - color.rgb) * (vec3<f32>(1.0) - tint);
+        let gstr = ray / max(clamp(v, 0.0, 1.0), 0.000001);
+        let screened = vec3<f32>(1.0) - (vec3<f32>(1.0) - color.rgb) * (vec3<f32>(1.0) - gstr);
         return vec4<f32>(clamp(screened, vec3<f32>(0.0), vec3<f32>(1.0)), oa);
     }
     let rgb = min(color.rgb * oa + ray * oa, vec3<f32>(1.0));
@@ -2720,7 +2730,7 @@ fn fx_god_mask(s: vec4<f32>, th: f32, knee: f32) -> f32 {
 }
 fn fx_stock_god_rays(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, tint: vec3<f32>, res: vec2<f32>) -> vec4<f32> {
     let inten = p0.x;
-    if (inten <= 0.01 || color.a <= 0.0) {
+    if (inten <= 0.01) {
         return color;
     }
     let cx = max(res.x, 1.0) * p0.w / 100.0;
@@ -2765,7 +2775,13 @@ fn fx_stock_god_rays(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<f3
         return color;
     }
     let oa = color.a;
-    let rgb = min(color.rgb * oa + (v * tint) * oa, vec3<f32>(1.0));
+    let ray = v * tint;
+    if (oa <= 0.0) {
+        let a = clamp(v, 0.0, 1.0);
+        let pm = clamp(ray, vec3<f32>(0.0), vec3<f32>(1.0));
+        return vec4<f32>(pm / max(a, 0.000001), a);
+    }
+    let rgb = min(color.rgb * oa + ray * oa, vec3<f32>(1.0));
     return vec4<f32>(rgb / max(oa, 0.000001), oa);
 }"#
     )
@@ -2820,7 +2836,7 @@ fn fx_flare_mask_straight(lum: f32, threshold: f32) -> f32 {
 }
 fn fx_stock_lens_flare(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<f32>, p2: vec4<f32>, tint: vec3<f32>, res: vec2<f32>) -> vec4<f32> {
     let inten = p0.x;
-    if (inten <= 0.01 || color.a <= 0.0) {
+    if (inten <= 0.01) {
         return color;
     }
     let w = max(res.x, 1.0);
@@ -2867,14 +2883,15 @@ fn fx_stock_lens_flare(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<
     let X = uv * res - vec2<f32>(0.5);
     let k = clamp(inten / 100.0, 0.0, 2.0);
     let oa = color.a;
-    let g = min(k * gate * oa, 1.5);
+    let g = min(k * gate, 1.5);
     let add0 = fx_flare_add(X, hx, hy, cx, cy, ghosts, dispersal, halo_w, halo_k, chroma, min_d);
-    var pr = color.r * oa + add0.x * g * tint.r;
-    var pg = color.g * oa + add0.y * g * tint.g;
-    var pb = color.b * oa + add0.z * g * tint.b;
-    // Anamorphic streak stage samples the *flared* buffer like the CPU
-    // tail (which snapshots buf after the main loop): per tap evaluate
-    // the analytic main add, threshold its straight luminance at 60.
+    let ar = clamp(add0.x * g * tint.r, 0.0, 1.0);
+    let ag = clamp(add0.y * g * tint.g, 0.0, 1.0);
+    let ab = clamp(add0.z * g * tint.b, 0.0, 1.0);
+    var pr = color.r * oa + ar;
+    var pg = color.g * oa + ag;
+    var pb = color.b * oa + ab;
+    var na = min(oa + max(ar, max(ag, ab)), 1.0);
     if (streak_k > 0.01 && streak_len > 0.5) {
         let slen = max(streak_len, 8.0);
         let taps = i32(clamp(floor(slen), 2.0, 48.0));
@@ -2885,14 +2902,20 @@ fn fx_stock_lens_flare(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<
             }
             let tt = (f32(i) / max(f32(taps - 1), 1.0) - 0.5) * slen;
             let tp = vec2<f32>(X.x + tt, X.y);
-            let s = fx_sample_cpu(tp, res);
             var m = 0.0;
-            if (s.a > 0.0) {
+            // Taps outside the source frame have no highlight mask on CPU;
+            // analytic flare there must not self-normalize into a streak.
+            if (tp.x >= 0.0 && tp.y >= 0.0 && tp.x < res.x && tp.y < res.y) {
+                let s = fx_sample_cpu(tp, res);
                 let addt = fx_flare_add(tp, hx, hy, cx, cy, ghosts, dispersal, halo_w, halo_k, chroma, min_d);
-                let g2 = min(k * gate * s.a, 1.5);
-                let fr = s.rgb * s.a + addt * g2 * tint;
-                let lum = dot(fr / max(s.a, 0.000001), vec3<f32>(0.299, 0.587, 0.114));
-                m = fx_flare_mask_straight(lum, 60.0) * s.a;
+                let g2 = min(k * gate, 1.5);
+                let at = clamp(addt * g2 * tint, vec3<f32>(0.0), vec3<f32>(1.0));
+                let ns = min(s.a + max(at.x, max(at.y, at.z)), 1.0);
+                if (ns > 0.0) {
+                    let fr = s.rgb * s.a + at;
+                    let lum = dot(fr / max(ns, 0.000001), vec3<f32>(0.299, 0.587, 0.114));
+                    m = fx_flare_mask_straight(lum, 60.0) * ns;
+                }
             }
             acc += vec4<f32>(m, m, m, m);
         }
@@ -2900,19 +2923,27 @@ fn fx_stock_lens_flare(uv: vec2<f32>, color: vec4<f32>, p0: vec4<f32>, p1: vec4<
         if (st.a > 0.0) {
             let sk = streak_k * gate * 0.7;
             let ib = 1.0 / max(st.a, 0.000001);
-            let ioa = 1.0 / max(oa, 0.000001);
-            var sr = pr * ioa;
-            var sg = pg * ioa;
-            var sb = pb * ioa;
-            sr = 1.0 - (1.0 - sr) * (1.0 - (st.r * ib) * sk);
-            sg = 1.0 - (1.0 - sg) * (1.0 - (st.g * ib) * sk);
-            sb = 1.0 - (1.0 - sb) * (1.0 - (st.b * ib) * sk);
-            pr = sr * oa;
-            pg = sg * oa;
-            pb = sb * oa;
+            if (na <= 0.0) {
+                let a = clamp(st.a * sk, 0.0, 1.0);
+                pr = st.r * ib * a;
+                pg = st.g * ib * a;
+                pb = st.b * ib * a;
+                na = a;
+            } else {
+                let ioa = 1.0 / max(na, 0.000001);
+                var sr = pr * ioa;
+                var sg = pg * ioa;
+                var sb = pb * ioa;
+                sr = 1.0 - (1.0 - sr) * (1.0 - (st.r * ib) * sk);
+                sg = 1.0 - (1.0 - sg) * (1.0 - (st.g * ib) * sk);
+                sb = 1.0 - (1.0 - sb) * (1.0 - (st.b * ib) * sk);
+                pr = sr * na;
+                pg = sg * na;
+                pb = sb * na;
+            }
         }
     }
-    return vec4<f32>(clamp(vec3<f32>(pr, pg, pb), vec3<f32>(0.0), vec3<f32>(1.0)) / max(oa, 0.000001), oa);
+    return vec4<f32>(clamp(vec3<f32>(pr, pg, pb), vec3<f32>(0.0), vec3<f32>(1.0)) / max(na, 0.000001), na);
 }"#
     )
 }

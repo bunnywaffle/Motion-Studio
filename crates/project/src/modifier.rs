@@ -426,32 +426,171 @@ pub fn eval_float_curve(points: &[[f32; 2]], x: f32) -> f32 {
 /// fixed-size work buffer. Mirrors `layer_effect_padding`'s TransformFx
 /// and Glow math (x/y are UV offsets, scale a multiplier, rotation radians).
 pub fn graph_padding(graph: &ModifierGraph, base_w: f32, base_h: f32) -> f32 {
-    let mut pad = 0.0f32;
-    for node in &graph.nodes {
-        match &node.kind {
-            NodeKind::Transform {
-                x,
-                y,
-                scale,
-                rotation,
-            } => {
-                let s = scale.abs().max(1e-6);
-                let (sn, cs) = (rotation.sin().abs(), rotation.cos().abs());
-                let hw = (base_w * cs + base_h * sn) / (2.0 * s);
-                let hh = (base_w * sn + base_h * cs) / (2.0 * s);
-                pad = pad
-                    .max(x.abs() * base_w)
-                    .max(y.abs() * base_h)
-                    .max(hw - base_w / 2.0)
-                    .max(hh - base_h / 2.0);
-            }
-            NodeKind::Glow { radius, .. } | NodeKind::Bloom { radius, .. } => {
-                pad = pad.max(radius.abs() * base_w.max(base_h));
-            }
-            _ => {}
+    let bw = base_w.max(1e-3);
+    let bh = base_h.max(1e-3);
+    let Some(out) = graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.kind, NodeKind::Output))
+    else {
+        return 0.0;
+    };
+    let mut memo: HashMap<String, UvBox> = HashMap::new();
+    let mut visiting: HashSet<String> = HashSet::new();
+    let b = node_uv_box(graph, &out.id, bw, bh, &mut memo, &mut visiting);
+    if !b.valid {
+        return 0.0;
+    }
+    (-b.x0 * bw)
+        .max((b.x1 - 1.0) * bw)
+        .max(-b.y0 * bh)
+        .max((b.y1 - 1.0) * bh)
+        .max(0.0)
+}
+
+/// UV-space output support of a graph node relative to its original
+/// content rectangle [0, 1]² (padding propagation inside
+/// [`graph_padding`]).
+#[derive(Clone, Copy)]
+struct UvBox {
+    valid: bool,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl UvBox {
+    fn unit() -> Self {
+        Self {
+            valid: true,
+            x0: 0.0,
+            y0: 0.0,
+            x1: 1.0,
+            y1: 1.0,
         }
     }
-    pad.max(0.0)
+    fn empty() -> Self {
+        Self {
+            valid: false,
+            x0: 0.0,
+            y0: 0.0,
+            x1: 0.0,
+            y1: 0.0,
+        }
+    }
+    fn union(mut self, o: UvBox) -> Self {
+        if !o.valid {
+            return self;
+        }
+        if !self.valid {
+            return o;
+        }
+        self.x0 = self.x0.min(o.x0);
+        self.y0 = self.y0.min(o.y0);
+        self.x1 = self.x1.max(o.x1);
+        self.y1 = self.y1.max(o.y1);
+        self
+    }
+    fn expand(self, px: f32, py: f32, bw: f32, bh: f32) -> Self {
+        if !self.valid {
+            return self;
+        }
+        Self {
+            x0: self.x0 - px / bw,
+            y0: self.y0 - py / bh,
+            x1: self.x1 + px / bw,
+            y1: self.y1 + py / bh,
+            ..self
+        }
+    }
+}
+
+fn node_uv_box(
+    graph: &ModifierGraph,
+    id: &str,
+    bw: f32,
+    bh: f32,
+    memo: &mut HashMap<String, UvBox>,
+    visiting: &mut HashSet<String>,
+) -> UvBox {
+    if let Some(b) = memo.get(id) {
+        return *b;
+    }
+    if !visiting.insert(id.to_string()) {
+        return UvBox::empty();
+    }
+    let Some(node) = graph.get_node(id) else {
+        visiting.remove(id);
+        return UvBox::empty();
+    };
+    let mut inputs = UvBox::empty();
+    for c in &graph.connections {
+        if c.to_node == id {
+            inputs = inputs.union(node_uv_box(graph, &c.from_node, bw, bh, memo, visiting));
+        }
+    }
+    if !inputs.valid {
+        inputs = UvBox::unit();
+    }
+    let out = match &node.kind {
+        NodeKind::Output | NodeKind::BaseValueIn | NodeKind::Constant { .. } => inputs,
+        NodeKind::Transform {
+            x,
+            y,
+            scale,
+            rotation,
+        } => {
+            // Shader samples R*(uv-0.5)/s + 0.5 - (x,y); map the input box
+            // forward through the inverse to get output support corners.
+            let s = if scale.abs() < 1e-6 { 1.0 } else { *scale };
+            let (sn, cs) = (rotation.sin(), rotation.cos());
+            // R = [[cs, sn], [-sn, cs]] (row-major as used in WGSL mat2x2).
+            // Inverse is R^T = [[cs, -sn], [sn, cs]].
+            let corners = [
+                (inputs.x0, inputs.y0),
+                (inputs.x1, inputs.y0),
+                (inputs.x0, inputs.y1),
+                (inputs.x1, inputs.y1),
+            ];
+            let mut b = UvBox::empty();
+            for (px, py) in corners {
+                let qx = px - 0.5 + *x;
+                let qy = py - 0.5 + *y;
+                let ox = (cs * qx + sn * qy) * s + 0.5;
+                let oy = (-sn * qx + cs * qy) * s + 0.5;
+                b = b.union(UvBox {
+                    valid: true,
+                    x0: ox,
+                    y0: oy,
+                    x1: ox,
+                    y1: oy,
+                });
+            }
+            b
+        }
+        NodeKind::Glow { radius, .. } | NodeKind::Bloom { radius, .. } => {
+            // fx_ring offsets uv by radius in both axes.
+            inputs.expand(radius.abs() * bw, radius.abs() * bh, bw, bh)
+        }
+        NodeKind::Tile { .. } => UvBox::unit(),
+        NodeKind::StockOp { plugin, params } => {
+            if plugin.descriptor().spatial {
+                let pad = crate::stock::stock_plugin_padding(*plugin, params, bw, bh);
+                if pad > 0.0 {
+                    inputs.expand(pad, pad, bw, bh)
+                } else {
+                    inputs
+                }
+            } else {
+                inputs
+            }
+        }
+        _ => inputs,
+    };
+    visiting.remove(id);
+    memo.insert(id.to_string(), out);
+    out
 }
 
 /// Solve `graph_padding` when only the already-padded buffer size is known
@@ -1857,12 +1996,90 @@ mod tests {
                 ),
                 ModifierNode::new("out", 100.0, 0.0, NodeKind::Output),
             ],
-            connections: vec![],
+            connections: vec![
+                NodeConnection::new("in", "value", "xf", "color"),
+                NodeConnection::new("xf", "value", "glow", "color"),
+                NodeConnection::new("glow", "value", "out", "result"),
+            ],
         };
-        assert!((graph_padding(&graph, 200.0, 100.0) - 20.0).abs() < 1e-5);
-        let padded_pad = graph_padding_from_padded(&graph, 240.0, 140.0);
-        assert!((padded_pad - 20.0).abs() < 0.01, "inverse got {padded_pad}");
+        // xf shifts support to [0.1, 1.1]; glow radius 0.05 expands to
+        // [0.05, 1.15] → right overflow 0.15 * 200 = 30.
+        assert!((graph_padding(&graph, 200.0, 100.0) - 30.0).abs() < 1e-5);
+        let padded_pad = graph_padding_from_padded(&graph, 260.0, 160.0);
+        assert!((padded_pad - 30.0).abs() < 0.01, "inverse got {padded_pad}");
         assert!(graph_padding(&ModifierGraph::default_passthrough(), 200.0, 100.0) == 0.0);
+    }
+
+    #[test]
+    fn graph_padding_ignores_unreachable_nodes_and_scales_correctly() {
+        let unreachable = ModifierGraph {
+            nodes: vec![
+                ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
+                ModifierNode::new(
+                    "xf",
+                    0.0,
+                    0.0,
+                    NodeKind::Transform {
+                        x: 0.5,
+                        y: 0.0,
+                        scale: 1.0,
+                        rotation: 0.0,
+                    },
+                ),
+                ModifierNode::new("out", 100.0, 0.0, NodeKind::Output),
+            ],
+            connections: vec![NodeConnection::new("in", "value", "out", "result")],
+        };
+        assert_eq!(graph_padding(&unreachable, 200.0, 100.0), 0.0);
+
+        let wired = |scale: f32, rotation: f32| {
+            let mut g = unreachable.clone();
+            g.nodes[1].kind = NodeKind::Transform {
+                x: 0.0,
+                y: 0.0,
+                scale,
+                rotation,
+            };
+            g.connections = vec![
+                NodeConnection::new("in", "value", "xf", "color"),
+                NodeConnection::new("xf", "value", "out", "result"),
+            ];
+            g
+        };
+        // Scale 1.5 around center maps content to [-0.25, 1.25]: pad 0.25*200.
+        assert!((graph_padding(&wired(1.5, 0.0), 200.0, 100.0) - 50.0).abs() < 1e-4);
+        // Scale 0.5 shrinks support inside content: no padding.
+        assert_eq!(graph_padding(&wired(0.5, 0.0), 200.0, 100.0), 0.0);
+        // 45deg rotation of the unit square in UV about its center: the
+        // corner reaches (0.5 + sqrt(2)/2) → overflow 0.2071*200 px.
+        let rot = std::f32::consts::FRAC_PI_4;
+        let want = (0.5 * std::f32::consts::SQRT_2 - 0.5) * 200.0;
+        assert!((graph_padding(&wired(1.0, rot), 200.0, 100.0) - want).abs() < 1e-3);
+    }
+
+    #[test]
+    fn graph_padding_includes_spatial_stock_ops() {
+        let graph = ModifierGraph {
+            nodes: vec![
+                ModifierNode::new("in", 0.0, 0.0, NodeKind::BaseValueIn),
+                ModifierNode::new(
+                    "wave",
+                    80.0,
+                    0.0,
+                    NodeKind::StockOp {
+                        plugin: crate::StockPlugin::Wave,
+                        params: vec![20.0, 64.0, 90.0],
+                    },
+                ),
+                ModifierNode::new("out", 160.0, 0.0, NodeKind::Output),
+            ],
+            connections: vec![
+                NodeConnection::new("in", "value", "wave", "in"),
+                NodeConnection::new("wave", "value", "out", "result"),
+            ],
+        };
+        let pad = graph_padding(&graph, 200.0, 200.0);
+        assert!((pad - 21.0).abs() < 1e-4, "wave pad was {pad}");
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! (snapshot remap, box/1D blur, highlight masks, value noise, morphology).
 //! Per-pixel stock math lives in `compositor::fx`; WGSL twins in
 //! `renderer::effect_filters`. All three agree on param order (descriptor
-//! index) — see the parity notes on each kernel.
+//! index) â€” see the parity notes on each kernel.
 
 use super::buffer::{blur_buffer, FloatBuf};
 use super::effects::RasterFx;
@@ -18,21 +18,45 @@ fn snap(buf: &FloatBuf) -> FloatBuf {
         w: buf.w,
         h: buf.h,
         px: buf.px.clone(),
+        pad: buf.pad,
     }
 }
 
-/// Resample `buf` through an inverse map: `f(x, y)` returns the source
-/// coords (buffer px) for output pixel `(x, y)`.
+/// Run a content-only kernel on an unpadded copy of the content rect and
+/// write it back, leaving the transparent padding untouched.
+pub(crate) fn with_content(buf: &mut FloatBuf, f: impl FnOnce(&mut FloatBuf)) {
+    if buf.pad == 0 {
+        return f(buf);
+    }
+    let (cw, ch, p) = (buf.cw(), buf.ch(), buf.pad);
+    let mut tmp = FloatBuf::clear(cw, ch);
+    for y in 0..ch {
+        for x in 0..cw {
+            tmp.px[(y * cw + x) as usize] = buf.px[((y + p) * buf.w + x + p) as usize];
+        }
+    }
+    f(&mut tmp);
+    for y in 0..ch {
+        for x in 0..cw {
+            buf.px[((y + p) * buf.w + x + p) as usize] = tmp.px[(y * cw + x) as usize];
+        }
+    }
+}
+
+/// Resample `buf` through an inverse map: `f(x, y, w, h)` returns the
+/// source coords (content px) for output content pixel `(x, y)`. Output
+/// padding pixels are evaluated in content coords too so expanding warps
+/// paint the border.
 fn remap(buf: &mut FloatBuf, f: impl Fn(f32, f32, f32, f32) -> (f32, f32)) {
     if buf.w == 0 || buf.h == 0 {
         return;
     }
     let src = snap(buf);
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let (p, cw, ch) = (buf.pad as f32, buf.cw() as f32, buf.ch() as f32);
     for y in 0..buf.h {
         for x in 0..buf.w {
-            let (sx, sy) = f(x as f32, y as f32, w, h);
-            buf.px[(y * buf.w + x) as usize] = src.sample(sx, sy);
+            let (sx, sy) = f(x as f32 - p, y as f32 - p, cw, ch);
+            buf.px[(y * buf.w + x) as usize] = src.sample(sx + p, sy + p);
         }
     }
 }
@@ -129,7 +153,7 @@ pub fn dir_blur(buf: &mut FloatBuf, angle_deg: f32, length: f32) {
 /// agrees bitwise with the GPU extract twin (which reads u8 texture
 /// bytes): without this, a threshold-edge pixel flips presence on one
 /// path only, and the screen merge's alpha normalization amplifies that
-/// single LSB into full white. Sub-LSB elsewhere — invisible.
+/// single LSB into full white. Sub-LSB elsewhere â€” invisible.
 fn highlights(src: &FloatBuf, threshold: f32) -> FloatBuf {
     let th = (threshold / 100.0).clamp(0.0, 1.0);
     let mut m = FloatBuf::clear(src.w, src.h);
@@ -151,7 +175,16 @@ fn highlights(src: &FloatBuf, threshold: f32) -> FloatBuf {
 /// Screen-blend `glow` over `buf` scaled by `k`.
 fn screen_over(buf: &mut FloatBuf, glow: &FloatBuf, k: f32) {
     for (d, g) in buf.px.iter_mut().zip(glow.px.iter()) {
-        if d.a <= 0.0 || g.a <= 0.0 {
+        if g.a <= 0.0 {
+            continue;
+        }
+        if d.a <= 0.0 {
+            // Transparent backdrop (padding or unfilled frame): the glow
+            // establishes both premultiplied colour and alpha.
+            d.r = (g.r * k).clamp(0.0, 1.0);
+            d.g = (g.g * k).clamp(0.0, 1.0);
+            d.b = (g.b * k).clamp(0.0, 1.0);
+            d.a = (g.a * k).clamp(0.0, 1.0);
             continue;
         }
         let ia = 1.0 / d.a.max(1e-6);
@@ -217,8 +250,9 @@ fn k_radial(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, zoom: bool) {
         return;
     }
     let src = snap(buf);
-    let (w, h) = (buf.w as f32, buf.h as f32);
-    let (cx, cy) = (w * 0.5, h * 0.5);
+    let p = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
+    let (cx, cy) = (p + w * 0.5, p + h * 0.5);
     let max_r = w.min(h) * 0.5;
     let taps = 16;
     for y in 0..buf.h {
@@ -474,7 +508,14 @@ fn k_light_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
         screen_over(buf, &rays, 1.0);
     } else {
         for (d, g) in buf.px.iter_mut().zip(rays.px.iter()) {
-            if d.a <= 0.0 || g.a <= 0.0 {
+            if g.a <= 0.0 {
+                continue;
+            }
+            if d.a <= 0.0 {
+                d.r = g.r.min(1.0);
+                d.g = g.g.min(1.0);
+                d.b = g.b.min(1.0);
+                d.a = g.a;
                 continue;
             }
             d.r = (d.r + g.r * d.a).min(1.0);
@@ -515,8 +556,9 @@ fn k_god_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Colo
             a: m * s.a,
         };
     }
-    let (w, h) = (buf.w as f32, buf.h as f32);
-    let (cx, cy) = (w * ccx, h * ccy);
+    let p = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
+    let (cx, cy) = (p + w * ccx, p + h * ccy);
     let density = 0.5 + dens / 100.0 * 1.5;
     let dk = decay_p.clamp(0.8, 1.0);
     let k = (inten / 100.0).clamp(0.0, 2.0) * (0.3 + weight * 1.4) * (0.4 + exposure);
@@ -557,7 +599,14 @@ fn k_god_rays(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Colo
         }
     }
     for (d, g) in buf.px.iter_mut().zip(rays.px.iter()) {
-        if d.a <= 0.0 || g.a <= 0.0 {
+        if g.a <= 0.0 {
+            continue;
+        }
+        if d.a <= 0.0 {
+            d.r = g.r.min(1.0);
+            d.g = g.g.min(1.0);
+            d.b = g.b.min(1.0);
+            d.a = g.a;
             continue;
         }
         d.r = (d.r + g.r * d.a).min(1.0);
@@ -573,7 +622,8 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
     }
     let pos = stock_p(plugin, p, 1);
     let k = (inten / 100.0).clamp(0.0, 2.0);
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let padf = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
     let ccx = stock_p(plugin, p, 3) / 100.0;
     let ccy = stock_p(plugin, p, 4) / 100.0;
     let threshold = stock_p(plugin, p, 5);
@@ -587,16 +637,26 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
     // Hot-spot slides with Position along the top third (legacy behavior);
     // explicit center overrides the auto frame center.
     let t = (pos / 100.0).clamp(0.0, 1.0);
-    let (hx, hy) = (w * (0.2 + 0.6 * t), h * 0.35);
-    let (cx, cy) = (w * ccx, h * ccy);
+    let (hx, hy) = (padf + w * (0.2 + 0.6 * t), padf + h * 0.35);
+    let (cx, cy) = (padf + w * ccx, padf + h * ccy);
     let ghosts = stock_p(plugin, p, 2).round().clamp(0.0, 10.0) as usize;
     // Gate the whole flare on scene heat so dark frames stay clean
     // (threshold over mean luminance, Chapman bright-pass idea).
     let mut mean = 0.0;
-    let mut n = 0;
-    for s in snap(buf).px.iter().step_by(16) {
-        mean += pluma(s) * s.a;
-        n += 1;
+    let mut n = 0usize;
+    {
+        let src = snap(buf);
+        let (pu, cw, ch) = (buf.pad, buf.cw(), buf.ch());
+        let total = (cw * ch) as usize;
+        let mut kk = 0usize;
+        while kk < 1024 && kk * 16 < total {
+            let idx = kk * 16;
+            let sx = buf.w * (pu + (idx as u32 / cw).min(ch - 1)) + pu + (idx as u32 % cw);
+            let s = &src.px[sx as usize];
+            mean += pluma(s) * s.a;
+            n += 1;
+            kk += 1;
+        }
     }
     let heat = (((mean / n.max(1) as f32) - threshold / 100.0) * 4.0 + 0.5).clamp(0.0, 1.0);
     let gate = heat * heat * (3.0 - 2.0 * heat);
@@ -607,9 +667,6 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
     for y in 0..buf.h {
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
-            if buf.px[idx].a <= 0.0 {
-                continue;
-            }
             let mut ar = 0.0;
             let mut ag = 0.0;
             let mut ab = 0.0;
@@ -640,10 +697,14 @@ fn k_lens_flare(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Co
             ag += halo * 0.9;
             ab += halo * 0.8;
             let p = &mut buf.px[idx];
-            let g = (k * gate * p.a).min(1.5);
-            p.r = (p.r + ar * g * tint.r).min(1.0);
-            p.g = (p.g + ag * g * tint.g).min(1.0);
-            p.b = (p.b + ab * g * tint.b).min(1.0);
+            let g = (k * gate).min(1.5);
+            let rr = (ar * g * tint.r).clamp(0.0, 1.0);
+            let gg = (ag * g * tint.g).clamp(0.0, 1.0);
+            let bb = (ab * g * tint.b).clamp(0.0, 1.0);
+            p.r = (p.r + rr).min(1.0);
+            p.g = (p.g + gg).min(1.0);
+            p.b = (p.b + bb).min(1.0);
+            p.a = (p.a + rr.max(gg).max(bb)).min(1.0);
         }
     }
     // Anamorphic streaks off the highlights reuse the 1D smear helper.
@@ -664,10 +725,11 @@ fn k_light_leak(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     if k <= 0.001 {
         return;
     }
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let p = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
     let t = (pos / 100.0).clamp(0.0, 1.0);
     // Leak origin slides along the top edge; falloff is diagonal.
-    let (ox, oy) = (w * t, -h * 0.1);
+    let (ox, oy) = (p + w * t, p - h * 0.1);
     let diag = (w * w + h * h).sqrt();
     // Warm the leak color via the hue kernel on orange.
     let warm = process_color_stock(
@@ -679,11 +741,17 @@ fn k_light_leak(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
             let d = buf.px[idx];
-            if d.a <= 0.0 {
-                continue;
-            }
             let dist = ((x as f32 - ox).powi(2) + (y as f32 - oy).powi(2)).sqrt() / diag;
             let m = ((1.0 - dist * 1.6).clamp(0.0, 1.0)).powf(1.5) * k;
+            if d.a <= 0.0 {
+                buf.px[idx] = Px {
+                    r: warm.r * m,
+                    g: warm.g * m,
+                    b: warm.b * m,
+                    a: m,
+                };
+                continue;
+            }
             let ia = 1.0 / d.a.max(1e-6);
             let s = |a: f32, b: f32| 1.0 - (1.0 - a) * (1.0 - b * m);
             buf.px[idx] = Px {
@@ -719,23 +787,26 @@ fn k_halo(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
     if k <= 0.001 {
         return;
     }
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let padf = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
     let r0 = (radius / 100.0).clamp(0.02, 1.0) * w.min(h) * 0.5;
     let wt = warmth / 100.0;
     for y in 0..buf.h {
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
-            let d = buf.px[idx];
-            if d.a <= 0.0 {
+            let dc = (((x as f32 - padf) - w * 0.5).powi(2)
+                + ((y as f32 - padf) - h * 0.5).powi(2))
+            .sqrt();
+            let ring = (-((dc - r0) * (dc - r0)) / (2.0 * (r0 * 0.45 + 1.0).powi(2))).exp();
+            let m = (ring * k).min(1.0);
+            if m <= 0.001 {
                 continue;
             }
-            let dc = ((x as f32 - w * 0.5).powi(2) + (y as f32 - h * 0.5).powi(2)).sqrt();
-            let ring = (-((dc - r0) * (dc - r0)) / (2.0 * (r0 * 0.45 + 1.0).powi(2))).exp();
-            let m = (ring * k * d.a).min(1.0);
             let p = &mut buf.px[idx];
             p.r = (p.r + m * (0.7 + 0.3 * wt)).min(1.0);
             p.g = (p.g + m * 0.6).min(1.0);
             p.b = (p.b + m * (0.55 - 0.3 * wt)).min(1.0);
+            p.a = (p.a + m).min(1.0);
         }
     }
 }
@@ -745,7 +816,7 @@ fn k_halo(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 // ---------------------------------------------------------------------------
 
 /// Flat-extrusion long shadow: for each pixel take the max mask alpha
-/// along the shadow ray, fade with distance, tint near→far. Modes:
+/// along the shadow ray, fade with distance, tint nearâ†’far. Modes:
 /// 0 behind, 1 cutout (source punched out), 2 shadow only.
 fn k_long_shadow(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color]) {
     let angle = stock_p(plugin, p, 0).to_radians();
@@ -807,7 +878,7 @@ fn k_long_shadow(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[C
                 if mode != 2 && sa > 0.5 {
                     continue;
                 }
-                // ponytail: single lerp near→far, no multi-stop ramp
+                // ponytail: single lerp nearâ†’far, no multi-stop ramp
                 let a = (best * opacity * strength).min(1.0);
                 shadow.px[(y * buf.w + x) as usize] = Px {
                     r: (near.r + (far.r - near.r) * best_t) * a,
@@ -875,21 +946,32 @@ fn k_saber(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color],
     let mut max_a = 0.0f32;
     let mut min_lum = 1.0f32;
     let mut max_lum = 0.0f32;
-    let step = ((buf.w * buf.h) / 256).max(1) as usize;
-    for px in src.px.iter().step_by(step) {
-        min_a = min_a.min(px.a);
-        max_a = max_a.max(px.a);
-        let lum = pluma(px);
-        min_lum = min_lum.min(lum);
-        max_lum = max_lum.max(lum);
+    let (padu, cw, ch) = (buf.pad, buf.cw(), buf.ch());
+    let step = ((cw * ch) / 256).max(1) as usize;
+    let mut seen = 0usize;
+    for y in padu..padu + ch {
+        for x in padu..padu + cw {
+            if !seen.is_multiple_of(step) {
+                seen += 1;
+                continue;
+            }
+            seen += 1;
+            let px = &src.px[(y * buf.w + x) as usize];
+            min_a = min_a.min(px.a);
+            max_a = max_a.max(px.a);
+            let lum = pluma(px);
+            min_lum = min_lum.min(lum);
+            max_lum = max_lum.max(lum);
+        }
     }
     // If alpha is uniformly flat (transparent layer or solid color layer without shapes),
     // Saber generates its laser beam:
     let is_beam_mode = (max_a - min_a) < 0.1 && (max_a <= 0.05 || (max_lum - min_lum) < 0.1);
 
-    // Beam line segment coordinates in buffer space:
-    let (p1x, p1y) = (buf.w as f32 * 0.15, buf.h as f32 * 0.5);
-    let (p2x, p2y) = (buf.w as f32 * 0.85, buf.h as f32 * 0.5);
+    // Beam line segment coordinates in content space (raw coords offset by pad):
+    let padf = buf.pad as f32;
+    let (p1x, p1y) = (padf + cw as f32 * 0.15, padf + ch as f32 * 0.5);
+    let (p2x, p2y) = (padf + cw as f32 * 0.85, padf + ch as f32 * 0.5);
     let seg_dx = p2x - p1x;
     let seg_dy = p2y - p1y;
     let seg_len_sq = (seg_dx * seg_dx + seg_dy * seg_dy).max(1e-4);
@@ -899,23 +981,24 @@ fn k_saber(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color],
     let eff_core_w = core_w.max(1.5);
     for y in 0..buf.h {
         for x in 0..buf.w {
-            let min_dim = (buf.w.min(buf.h) as f32).max(16.0);
+            let min_dim = (cw.min(ch) as f32).max(16.0);
             let disp_limit = (d_amt * glow_w.max(8.0)).min(min_dim * 0.2);
+            let cx = x as f32 - padf;
+            let cy = y as f32 - padf;
             let nx = if d_amt > 0.001 {
-                (vnoise(x as f32 * s + evo * 0.05, y as f32 * s, evo * 0.01) - 0.5) * disp_limit
+                (vnoise(cx * s + evo * 0.05, cy * s, evo * 0.01) - 0.5) * disp_limit
             } else {
                 0.0
             };
             let ny = if d_amt > 0.001 {
-                (vnoise(x as f32 * s, y as f32 * s + evo * 0.05, evo * 0.01 + 5.0) - 0.5)
-                    * disp_limit
+                (vnoise(cx * s, cy * s + evo * 0.05, evo * 0.01 + 5.0) - 0.5) * disp_limit
             } else {
                 0.0
             };
 
             let m = if is_beam_mode {
-                let px = x as f32 + nx;
-                let py = y as f32 + ny;
+                let px = padf + cx + nx;
+                let py = padf + cy + ny;
                 let t = (((px - p1x) * seg_dx + (py - p1y) * seg_dy) / seg_len_sq).clamp(0.0, 1.0);
                 let qx = p1x + t * seg_dx;
                 let qy = p1y + t * seg_dy;
@@ -924,7 +1007,7 @@ fn k_saber(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin, colors: &[Color],
                 let d_norm = dist / eff_core_w;
                 (-d_norm * d_norm * 2.0).exp()
             } else {
-                let sm = src.sample(x as f32 + nx, y as f32 + ny);
+                let sm = src.sample(padf + cx + nx, padf + cy + ny);
                 // Source edge/luma: for textured/alpha layers, key from alpha or luma above threshold
                 let l = if sm.a < 0.99 { sm.a } else { pluma(&sm) };
                 let val = ((l - threshold) / 0.15 + 0.5).clamp(0.0, 1.0);
@@ -1140,9 +1223,10 @@ fn k_chromatic(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
                 continue;
             }
             // Radial-scaled lateral shift: stronger toward the edges.
-            let (w, h) = (buf.w as f32, buf.h as f32);
-            let ex = ((x as f32 - w * 0.5) / w).abs() * 2.0;
-            let ey = ((y as f32 - h * 0.5) / h).abs() * 2.0;
+            let padf = buf.pad as f32;
+            let (w, h) = (buf.cw() as f32, buf.ch() as f32);
+            let ex = (((x as f32 - padf) - w * 0.5) / w).abs() * 2.0;
+            let ey = (((y as f32 - padf) - h * 0.5) / h).abs() * 2.0;
             let e = (ex + ey) * 0.5;
             let o = amt * 0.15 * (0.25 + e);
             let r = src.sample(x as f32 + dx * o, y as f32 + dy * o);
@@ -1291,8 +1375,10 @@ fn k_halftone(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
             }
             let l = pluma(&d);
             // Rotated dot screen: dot radius grows with darkness.
-            let u = (x as f32 * ca - y as f32 * sa) / size;
-            let v = (x as f32 * sa + y as f32 * ca) / size;
+            let padf = buf.pad as f32;
+            let (cx, cy) = (x as f32 - padf, y as f32 - padf);
+            let u = (cx * ca - cy * sa) / size;
+            let v = (cx * sa + cy * ca) / size;
             let cell = ((u - u.floor() - 0.5).powi(2) + (v - v.floor() - 0.5).powi(2)).sqrt() * 2.0;
             let dot = if cell < (1.0 - l) * 1.1 { 1.0 } else { 0.06 };
             buf.px[idx] = Px {
@@ -1750,20 +1836,24 @@ fn morph_alpha(buf: &mut FloatBuf, radius: f32, dilate: bool) {
         return;
     }
     let src = snap(buf);
-    // Straight-alpha field for clean min/max.
-    let field: Vec<f32> = src.px.iter().map(|p| p.a).collect();
-    let at = |x: i32, y: i32| -> f32 {
-        let x = x.clamp(0, buf.w as i32 - 1) as usize;
-        let y = y.clamp(0, buf.h as i32 - 1) as usize;
-        field[y * buf.w as usize + x]
-    };
+    let (rw, rh) = (buf.w as i32, buf.h as i32);
     for y in 0..buf.h {
         for x in 0..buf.w {
             let mut v = if dilate { 0.0f32 } else { 1.0f32 };
+            let mut best = Px::clear();
             for dy in -r..=r {
                 for dx in -r..=r {
-                    let a = at(x as i32 + dx, y as i32 + dy);
-                    v = if dilate { v.max(a) } else { v.min(a) };
+                    let sx = (x as i32 + dx).clamp(0, rw - 1) as u32;
+                    let sy = (y as i32 + dy).clamp(0, rh - 1) as u32;
+                    let p = &src.px[(sy * buf.w + sx) as usize];
+                    if dilate {
+                        if p.a > v {
+                            v = p.a;
+                            best = *p;
+                        }
+                    } else {
+                        v = v.min(p.a);
+                    }
                 }
             }
             let idx = (y * buf.w + x) as usize;
@@ -1771,12 +1861,18 @@ fn morph_alpha(buf: &mut FloatBuf, radius: f32, dilate: bool) {
             if d.a <= 0.0 && v <= 0.0 {
                 continue;
             }
-            // Rescale stored color to the new alpha (preserve straight rgb).
-            let ia = 1.0 / d.a.max(1e-6);
+            // Newly covered pixels (dilation into transparent space) take
+            // their straight colour from the strongest contributing texel.
+            let (sr, sg, sb, sa) = if d.a > 0.0 {
+                (d.r, d.g, d.b, d.a)
+            } else {
+                (best.r, best.g, best.b, best.a)
+            };
+            let ia = 1.0 / sa.max(1e-6);
             buf.px[idx] = Px {
-                r: (d.r * ia).min(1.0) * v,
-                g: (d.g * ia).min(1.0) * v,
-                b: (d.b * ia).min(1.0) * v,
+                r: (sr * ia).min(1.0) * v,
+                g: (sg * ia).min(1.0) * v,
+                b: (sb * ia).min(1.0) * v,
                 a: v,
             };
         }
@@ -1799,12 +1895,26 @@ fn blur_alpha(buf: &mut FloatBuf, radius: f32) {
         };
     }
     blur_buffer(&mut a, r);
-    for (d, s) in buf.px.iter_mut().zip(a.px.iter()) {
-        if d.a <= 0.0 && s.r <= 0.0 {
+    let mut cb = buf.clone();
+    blur_buffer(&mut cb, r);
+    for ((d, s), c) in buf.px.iter_mut().zip(a.px.iter()).zip(cb.px.iter()) {
+        let na = s.r.clamp(0.0, 1.0);
+        if d.a <= 0.0 && na <= 0.0 {
+            continue;
+        }
+        if d.a <= 0.0 {
+            // Softened matte reaching transparent space: colour comes from
+            // the alpha-weighted blur instead of producing black fringes.
+            let k = na / c.a.max(1e-6);
+            *d = Px {
+                r: (c.r * k).min(1.0),
+                g: (c.g * k).min(1.0),
+                b: (c.b * k).min(1.0),
+                a: na,
+            };
             continue;
         }
         let ia = 1.0 / d.a.max(1e-6);
-        let na = s.r.clamp(0.0, 1.0);
         *d = Px {
             r: (d.r * ia).min(1.0) * na,
             g: (d.g * ia).min(1.0) * na,
@@ -1849,7 +1959,7 @@ fn k_key_cleaner(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
 
 // ---------------------------------------------------------------------------
 // Transform / spatial kernels (buffer-space remaps; TransformFx folds into
-// the blit map instead — see rasterize_layer / rasterize_comp)
+// the blit map instead â€” see rasterize_layer / rasterize_comp)
 // ---------------------------------------------------------------------------
 
 fn k_crop(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
@@ -1909,7 +2019,7 @@ fn k_card_3d(buf: &mut FloatBuf, p: &[f32], plugin: StockPlugin) {
         return;
     }
     let vals = compositor::fx::stock_params_resolved(plugin, p);
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
     match compositor::fx::card_3d_plan(&vals, w, h) {
         compositor::fx::Card3dPlan::Identity | compositor::fx::Card3dPlan::Keep => {}
         compositor::fx::Card3dPlan::Clear => {
@@ -2492,30 +2602,32 @@ pub fn apply_stock(
         S::MeshWarp => k_mesh_warp(buf, params, plugin),
         S::Liquify => k_liquify(buf, params, plugin),
         // Stylize
-        S::EdgeDetect => k_edge(buf, params, plugin),
-        S::Cartoon => k_cartoon(buf, params, plugin),
-        S::Halftone => k_halftone(buf, params, plugin),
-        S::Sketch => k_sketch(buf, params, plugin),
-        S::Emboss => k_emboss(buf, params, plugin),
-        S::Pixelate => k_pixelate(buf, params, plugin, 0.0),
-        S::Mosaic => k_pixelate(buf, params, plugin, stock_p(plugin, params, 1)),
-        S::Vhs => k_vhs(buf, params, plugin, ctx),
-        S::RgbSplit => k_rgb_split(buf, params, plugin),
-        S::Scanlines => k_scanlines(buf, params, plugin),
-        S::Glitch => k_glitch(buf, params, plugin, ctx),
+        S::EdgeDetect => with_content(buf, |b| k_edge(b, params, plugin)),
+        S::Cartoon => with_content(buf, |b| k_cartoon(b, params, plugin)),
+        S::Halftone => with_content(buf, |b| k_halftone(b, params, plugin)),
+        S::Sketch => with_content(buf, |b| k_sketch(b, params, plugin)),
+        S::Emboss => with_content(buf, |b| k_emboss(b, params, plugin)),
+        S::Pixelate => with_content(buf, |b| k_pixelate(b, params, plugin, 0.0)),
+        S::Mosaic => with_content(buf, |b| {
+            k_pixelate(b, params, plugin, stock_p(plugin, params, 1))
+        }),
+        S::Vhs => with_content(buf, |b| k_vhs(b, params, plugin, ctx)),
+        S::RgbSplit => with_content(buf, |b| k_rgb_split(b, params, plugin)),
+        S::Scanlines => with_content(buf, |b| k_scanlines(b, params, plugin)),
+        S::Glitch => with_content(buf, |b| k_glitch(b, params, plugin, ctx)),
         // Noise / film
-        S::FilmGrain => k_film_grain(buf, params, plugin, ctx),
-        S::FractalNoise => {
-            k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
-        }
-        S::Turbulence => {
-            k_fractal_noise(buf, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
-        }
-        S::Dust => k_dust(buf, params, plugin, ctx),
-        S::Scratches => k_scratches(buf, params, plugin, ctx),
-        S::FilmDamage => k_film_damage(buf, params, plugin, ctx),
-        S::Flicker => k_flicker(buf, params, plugin, ctx),
-        S::GateWeave => k_gate_weave(buf, params, plugin, ctx),
+        S::FilmGrain => with_content(buf, |b| k_film_grain(b, params, plugin, ctx)),
+        S::FractalNoise => with_content(buf, |b| {
+            k_fractal_noise(b, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
+        }),
+        S::Turbulence => with_content(buf, |b| {
+            k_fractal_noise(b, params, plugin, ctx, false, Color::BLACK, Color::WHITE)
+        }),
+        S::Dust => with_content(buf, |b| k_dust(b, params, plugin, ctx)),
+        S::Scratches => with_content(buf, |b| k_scratches(b, params, plugin, ctx)),
+        S::FilmDamage => with_content(buf, |b| k_film_damage(b, params, plugin, ctx)),
+        S::Flicker => with_content(buf, |b| k_flicker(b, params, plugin, ctx)),
+        S::GateWeave => with_content(buf, |b| k_gate_weave(b, params, plugin, ctx)),
         // Key / matte
         S::MatteChoker => k_matte_choker(buf, params, plugin),
         S::MatteBlur => blur_alpha(buf, stock_p(plugin, params, 0)),
@@ -2524,28 +2636,28 @@ pub fn apply_stock(
         S::KeyCleaner => k_key_cleaner(buf, params, plugin),
         // Transform / spatial
         S::TransformFx => {}
-        S::Crop => k_crop(buf, params, plugin),
+        S::Crop => with_content(buf, |b| k_crop(b, params, plugin)),
         S::CornerPin => k_corner_pin(buf, params, plugin),
         S::Card3d => k_card_3d(buf, params, plugin),
-        S::Mirror => k_mirror(buf, params, plugin),
-        S::Repeat => k_repeat(buf, params, plugin),
-        S::Offset => k_offset(buf, params, plugin),
-        S::Reframe => k_reframe(buf, params, plugin),
+        S::Mirror => with_content(buf, |b| k_mirror(b, params, plugin)),
+        S::Repeat => with_content(buf, |b| k_repeat(b, params, plugin)),
+        S::Offset => with_content(buf, |b| k_offset(b, params, plugin)),
+        S::Reframe => with_content(buf, |b| k_reframe(b, params, plugin)),
         // Cleanup
-        S::Denoise => k_denoise(buf, params, plugin),
-        S::Deband => k_deband(buf, params, plugin),
-        S::Degrain => k_degrain(buf, params, plugin),
-        S::Deblur => k_deblur(buf, params, plugin),
-        S::DustRemoval => k_dust_removal(buf, params, plugin),
-        S::ScratchRemoval => k_scratch_removal(buf, params, plugin),
-        S::DeadPixel => k_dead_pixel(buf, params, plugin),
+        S::Denoise => with_content(buf, |b| k_denoise(b, params, plugin)),
+        S::Deband => with_content(buf, |b| k_deband(b, params, plugin)),
+        S::Degrain => with_content(buf, |b| k_degrain(b, params, plugin)),
+        S::Deblur => with_content(buf, |b| k_deblur(b, params, plugin)),
+        S::DustRemoval => with_content(buf, |b| k_dust_removal(b, params, plugin)),
+        S::ScratchRemoval => with_content(buf, |b| k_scratch_removal(b, params, plugin)),
+        S::DeadPixel => with_content(buf, |b| k_dead_pixel(b, params, plugin)),
         // Generators
-        S::Solid => k_solid(buf, params, plugin, colors),
-        S::FractalGen => k_fractal_gen(buf, params, plugin, colors, ctx),
-        S::GridGen => k_grid(buf, params, plugin, colors),
-        S::Shapes => k_shapes(buf, params, plugin, colors),
-        S::PlasmaGen => k_plasma(buf, params, plugin, colors, ctx),
-        S::Particles => k_particles(buf, params, plugin, colors, ctx),
+        S::Solid => with_content(buf, |b| k_solid(b, params, plugin, colors)),
+        S::FractalGen => with_content(buf, |b| k_fractal_gen(b, params, plugin, colors, ctx)),
+        S::GridGen => with_content(buf, |b| k_grid(b, params, plugin, colors)),
+        S::Shapes => with_content(buf, |b| k_shapes(b, params, plugin, colors)),
+        S::PlasmaGen => with_content(buf, |b| k_plasma(b, params, plugin, colors, ctx)),
+        S::Particles => with_content(buf, |b| k_particles(b, params, plugin, colors, ctx)),
     }
 }
 
@@ -2750,7 +2862,7 @@ mod tests {
     #[test]
     fn long_shadow_extends_and_saber_adds_light() {
         use project::{stock_color_slots, stock_default_color};
-        // Opaque 8x8 block top-left of a 32x32 buffer; shadow at 0° (+x).
+        // Opaque 8x8 block top-left of a 32x32 buffer; shadow at 0Â° (+x).
         let mut buf = FloatBuf::clear(32, 32);
         for y in 4..12 {
             for x in 4..12 {
@@ -2801,7 +2913,7 @@ mod tests {
             &cols,
             &ctx_for(0),
         );
-        // Shadow-only: no source compositing — the extrusion volume covers
+        // Shadow-only: no source compositing â€” the extrusion volume covers
         // the source footprint too, while far pixels stay clean.
         assert!(only.px[(8 * 32 + 8) as usize].a > 0.05);
         assert!(only.px[(8 * 32 + 20) as usize].a > 0.05);

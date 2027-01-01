@@ -460,6 +460,7 @@ pub fn rasterize_comp(args: RasterizeCompArgs<'_>) -> FloatBuf {
             if pad > 0.0 {
                 let pad_u = pad as u32;
                 let mut padded = FloatBuf::clear(work.w + pad_u * 2, work.h + pad_u * 2);
+                padded.pad = pad_u;
                 for y in 0..work.h {
                     for x in 0..work.w {
                         padded.put(

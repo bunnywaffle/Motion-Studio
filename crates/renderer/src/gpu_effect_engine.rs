@@ -50,6 +50,8 @@ pub struct GpuEffectEngine {
     aura_ok: bool,
     /// Whether the last chain pass served the aura stages on GPU.
     aura_handled: bool,
+    /// Padding (px) of the work buffer for the current fx chain call.
+    frame_pad: f32,
 }
 
 /// Reusable MAP_READ staging buffer for texture readbacks.
@@ -104,6 +106,7 @@ impl GpuEffectEngine {
             readback: None,
             aura_ok: true,
             aura_handled: false,
+            frame_pad: 0.0,
         })
     }
 
@@ -342,6 +345,9 @@ impl GpuEffectEngine {
     /// Gate whether the next chain pass may serve aura stages.
     pub fn set_aura_ok(&mut self, ok: bool) {
         self.aura_ok = ok;
+    }
+    pub fn set_frame_pad(&mut self, pad: f32) {
+        self.frame_pad = pad;
     }
     /// Clear the per-call aura-handled marker.
     pub fn reset_aura_handled(&mut self) {
@@ -614,6 +620,7 @@ impl GpuEffectEngine {
         effects: &[EvaluatedEffect],
         time_s: f32,
     ) -> Result<Vec<u8>, GpuError> {
+        let frame_pad = self.frame_pad;
         let active_effects: Vec<&EvaluatedEffect> = effects.iter().filter(|e| e.enabled).collect();
         if active_effects.is_empty() || width == 0 || height == 0 {
             return Ok(src_rgba.to_vec());
@@ -737,7 +744,9 @@ impl GpuEffectEngine {
                     // culled/degenerate bail to the exact CPU path via Err.
                     if *plugin == StockPlugin::Card3d {
                         use compositor::fx::{card_3d_plan, Card3dPlan};
-                        match card_3d_plan(params, width as f32, height as f32) {
+                        let cw = (width as f32 - 2.0 * frame_pad).max(1.0);
+                        let ch = (height as f32 - 2.0 * frame_pad).max(1.0);
+                        match card_3d_plan(params, cw, ch) {
                             Card3dPlan::Identity => continue,
                             Card3dPlan::Clear | Card3dPlan::Keep => {
                                 return Err(GpuError::Declined(
@@ -758,7 +767,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     );
                                     pass.record_into(
                                         &self.gpu,
@@ -797,7 +806,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     );
                                     pass.record_into(
                                         &self.gpu,
@@ -832,7 +841,7 @@ impl GpuEffectEngine {
                                 time_s,
                                 width as f32,
                                 height as f32,
-                                0.0,
+                                frame_pad,
                             );
                             march.record_into(
                                 &self.gpu,
@@ -863,7 +872,7 @@ impl GpuEffectEngine {
                                     time_s,
                                     width as f32,
                                     height as f32,
-                                    0.0,
+                                    frame_pad,
                                 ),
                             );
                         }
@@ -874,7 +883,7 @@ impl GpuEffectEngine {
                                 time_s,
                                 width as f32,
                                 height as f32,
-                                0.0,
+                                frame_pad,
                             );
                             merge.record_into(
                                 &self.gpu,
@@ -897,7 +906,7 @@ impl GpuEffectEngine {
                                     time_s,
                                     width as f32,
                                     height as f32,
-                                    0.0,
+                                    frame_pad,
                                 ),
                             );
                         }
@@ -914,7 +923,7 @@ impl GpuEffectEngine {
                             time_s,
                             width as f32,
                             height as f32,
-                            0.0,
+                            frame_pad,
                         );
                         pass.record_into(
                             &self.gpu,
@@ -939,21 +948,15 @@ impl GpuEffectEngine {
                             .get(&key)
                             .map(|p| p.graph_params.clone())
                             .unwrap_or_default();
+                        let _ = graph;
                         if let Some(pass) = self.graph_pass_cache.get(&key) {
-                            // Recover the graph's work-buffer padding so
-                            // its UV-space offsets stay in content units.
-                            let pad = project::modifier::graph_padding_from_padded(
-                                graph,
-                                width as f32,
-                                height as f32,
-                            );
                             let uniforms = FxUniforms::pack(
                                 &packed,
                                 &[],
                                 time_s,
                                 width as f32,
                                 height as f32,
-                                pad,
+                                frame_pad,
                             );
                             pass.record_into(
                                 &self.gpu,
@@ -996,7 +999,7 @@ impl GpuEffectEngine {
                                     time_s,
                                     width as f32,
                                     height as f32,
-                                    0.0,
+                                    frame_pad,
                                 );
                                 fill.record_into(
                                     &self.gpu,
@@ -1028,7 +1031,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     ),
                                 );
                             }
@@ -1045,7 +1048,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     ),
                                 );
                             }
@@ -1061,7 +1064,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     ),
                                 );
                             }
@@ -1088,7 +1091,7 @@ impl GpuEffectEngine {
                                     time_s,
                                     width as f32,
                                     height as f32,
-                                    0.0,
+                                    frame_pad,
                                 );
                                 fill.record_into(
                                     &self.gpu,
@@ -1119,7 +1122,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     ),
                                 );
                             }
@@ -1135,7 +1138,7 @@ impl GpuEffectEngine {
                                         time_s,
                                         width as f32,
                                         height as f32,
-                                        0.0,
+                                        frame_pad,
                                     ),
                                 );
                             }
@@ -1157,7 +1160,7 @@ impl GpuEffectEngine {
                                     time_s,
                                     width as f32,
                                     height as f32,
-                                    0.0,
+                                    frame_pad,
                                 );
                                 self.blur_pipeline.record_blur(
                                     &self.gpu,
@@ -1592,7 +1595,7 @@ impl GpuEffectEngine {
                             time_s,
                             width as f32,
                             height as f32,
-                            0.0,
+                            frame_pad,
                         );
                         pass.record_into(
                             &self.gpu,
@@ -1714,6 +1717,7 @@ impl GpuEffectEngine {
         height: u32,
         radius: f32,
     ) -> Result<Vec<u8>, GpuError> {
+        self.frame_pad = 0.0;
         let eff = EvaluatedEffect {
             id: "blur".to_string(),
             name: "Gaussian Blur".to_string(),

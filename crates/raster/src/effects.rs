@@ -30,8 +30,8 @@ pub fn apply_effect_pixels(
     fx: &EvaluatedEffectType,
     ctx: &RasterFx,
 ) {
-    let w = buf.w as f32;
-    let h = buf.h as f32;
+    let _w = buf.w as f32;
+    let _h = buf.h as f32;
     match fx {
         EvaluatedEffectType::Checkerboard {
             size,
@@ -39,28 +39,31 @@ pub fn apply_effect_pixels(
             color_b,
         } => {
             let s = (*size).max(2.0);
-            for y in 0..buf.h {
-                for x in 0..buf.w {
-                    // Local-px cells (scale-aware via base mapping below).
-                    let lx = x as f32 / w * base_w;
-                    let ly = y as f32 / h * base_h;
-                    let cell = ((lx / s).floor() + (ly / s).floor()) as i32;
-                    let c = if cell & 1 == 0 { *color_a } else { *color_b };
-                    let dst = buf.get(x as i32, y as i32);
-                    if dst.a > 0.0 {
-                        buf.put(
-                            x as i32,
-                            y as i32,
-                            Px {
-                                r: c.r * dst.a,
-                                g: c.g * dst.a,
-                                b: c.b * dst.a,
-                                a: dst.a,
-                            },
-                        );
+            super::stock::with_content(buf, |buf| {
+                let (w, h) = (buf.w as f32, buf.h as f32);
+                for y in 0..buf.h {
+                    for x in 0..buf.w {
+                        // Local-px cells (scale-aware via base mapping below).
+                        let lx = x as f32 / w * base_w;
+                        let ly = y as f32 / h * base_h;
+                        let cell = ((lx / s).floor() + (ly / s).floor()) as i32;
+                        let c = if cell & 1 == 0 { *color_a } else { *color_b };
+                        let dst = buf.get(x as i32, y as i32);
+                        if dst.a > 0.0 {
+                            buf.put(
+                                x as i32,
+                                y as i32,
+                                Px {
+                                    r: c.r * dst.a,
+                                    g: c.g * dst.a,
+                                    b: c.b * dst.a,
+                                    a: dst.a,
+                                },
+                            );
+                        }
                     }
                 }
-            }
+            });
         }
         EvaluatedEffectType::GradientRamp {
             gradient,
@@ -83,14 +86,16 @@ pub fn apply_effect_pixels(
                 * 0.5
                 * (radius / 71.0).clamp(0.02, 3.0).max(1e-3);
             let dk = (dither / 100.0).clamp(0.0, 1.0) / 255.0 * 2.0;
-            for y in 0..buf.h {
-                for x in 0..buf.w {
+            let (pp, cw, ch) = (buf.pad, buf.cw(), buf.ch());
+            let (w, h) = (cw as f32, ch as f32);
+            for y in pp..pp + ch {
+                for x in pp..pp + cw {
                     let dst = buf.get(x as i32, y as i32);
                     if !fill_alpha && dst.a <= 0.0 {
                         continue;
                     }
-                    let lx = x as f32 / w * base_w;
-                    let ly = y as f32 / h * base_h;
+                    let lx = (x - pp) as f32 / w * base_w;
+                    let ly = (y - pp) as f32 / h * base_h;
                     let mut c = if radial {
                         let dx = lx - rcx;
                         let dy = ly - rcy;
@@ -111,7 +116,8 @@ pub fn apply_effect_pixels(
                     let a = if *fill_alpha { c.a } else { dst.a };
                     // IGN dither against 8-bit banding on smooth ramps.
                     if dk > 0.0001 {
-                        let n = (super::stock::hash2(x as f32, y as f32, 11.0) - 0.5) * dk;
+                        let n = (super::stock::hash2((x - pp) as f32, (y - pp) as f32, 11.0) - 0.5)
+                            * dk;
                         c = Color::rgba(
                             (c.r + n).clamp(0.0, 1.0),
                             (c.g + n).clamp(0.0, 1.0),
@@ -150,14 +156,14 @@ pub fn apply_effect_pixels(
             let amt = (*amount / 100.0).clamp(0.0, 1.0);
             let src = buf.px.clone();
             let sw = buf.w;
-            let sh = buf.h;
-            let w_f = buf.w.max(1) as f32;
-            let h_f = buf.h.max(1) as f32;
+            let (pp, cw, ch) = (buf.pad, buf.cw(), buf.ch());
+            let w_f = cw.max(1) as f32;
+            let h_f = ch.max(1) as f32;
 
-            for y in 0..buf.h {
-                for x in 0..buf.w {
-                    let u = x as f32 / w_f;
-                    let v = y as f32 / h_f;
+            for y in pp..pp + ch {
+                for x in pp..pp + cw {
+                    let u = (x - pp) as f32 / w_f;
+                    let v = (y - pp) as f32 / h_f;
 
                     let (cell_id_x, cell_id_y, mut local_u, mut local_v) = match mode {
                         project::TileMode::Radial => {
@@ -301,10 +307,12 @@ pub fn apply_effect_pixels(
                     if !inside {
                         buf.px[idx] = Px::clear();
                     } else {
-                        let sx = ((sample_u.clamp(0.0, 1.0) * (sw as f32 - 1.0)).round() as u32)
-                            .min(sw - 1);
-                        let sy = ((sample_v.clamp(0.0, 1.0) * (sh as f32 - 1.0)).round() as u32)
-                            .min(sh - 1);
+                        let sx = ((sample_u.clamp(0.0, 1.0) * (cw as f32 - 1.0)).round() as u32)
+                            .min(cw - 1)
+                            + pp;
+                        let sy = ((sample_v.clamp(0.0, 1.0) * (ch as f32 - 1.0)).round() as u32)
+                            .min(ch - 1)
+                            + pp;
                         buf.px[idx] = src[(sy * sw + sx) as usize];
                     }
                 }
@@ -321,10 +329,13 @@ pub fn apply_effect_pixels(
             if amp >= 0.25 {
                 let freq = (*scale).clamp(0.1, 10.0) * 0.05;
                 let src = buf.px.clone();
+                let padf = buf.pad as f32;
                 for y in 0..buf.h {
                     for x in 0..buf.w {
-                        let ox = ((y as f32 * freq).sin() * amp) as i32;
-                        let oy = ((x as f32 * freq * 1.3 + 1.7).sin() * amp) as i32;
+                        let cx = x as f32 - padf;
+                        let cy = y as f32 - padf;
+                        let ox = ((cy * freq).sin() * amp) as i32;
+                        let oy = ((cx * freq * 1.3 + 1.7).sin() * amp) as i32;
                         let sx = (x as i32 + ox).clamp(0, buf.w as i32 - 1);
                         let sy = (y as i32 + oy).clamp(0, buf.h as i32 - 1);
                         buf.px[(y * buf.w + x) as usize] =
@@ -343,6 +354,7 @@ pub fn apply_effect_pixels(
                     w: buf.w,
                     h: buf.h,
                     px: src,
+                    pad: buf.pad,
                 };
                 for y in 0..buf.h {
                     for x in 0..buf.w {
@@ -378,6 +390,7 @@ pub fn apply_effect_pixels(
                     w: buf.w,
                     h: buf.h,
                     px: src,
+                    pad: buf.pad,
                 };
                 for y in 0..buf.h {
                     for x in 0..buf.w {
@@ -443,18 +456,20 @@ pub fn apply_effect_pixels(
             shadow_tint,
             shadow_tint_amount,
         } => {
-            apply_cel_shade(
-                buf,
-                *levels,
-                *edge,
-                *highlight_intensity,
-                *shadow_intensity,
-                (*highlight_tint, *highlight_tint_amount),
-                (*shadow_tint, *shadow_tint_amount),
-            );
+            super::stock::with_content(buf, |b| {
+                apply_cel_shade(
+                    b,
+                    *levels,
+                    *edge,
+                    *highlight_intensity,
+                    *shadow_intensity,
+                    (*highlight_tint, *highlight_tint_amount),
+                    (*shadow_tint, *shadow_tint_amount),
+                )
+            });
         }
         EvaluatedEffectType::OilPaint { radius, amount } => {
-            apply_oil_paint(buf, *radius, *amount);
+            super::stock::with_content(buf, |b| apply_oil_paint(b, *radius, *amount));
         }
         EvaluatedEffectType::InnerGlow {
             size,
@@ -462,7 +477,9 @@ pub fn apply_effect_pixels(
             color,
             blend,
         } => {
-            apply_inner_glow(buf, *size, *intensity, *color, *blend);
+            super::stock::with_content(buf, |b| {
+                apply_inner_glow(b, *size, *intensity, *color, *blend)
+            });
         }
         EvaluatedEffectType::InnerShadow {
             distance,
@@ -473,19 +490,21 @@ pub fn apply_effect_pixels(
             color,
             blend,
         } => {
-            apply_inner_shadow(
-                buf,
-                *distance,
-                *angle,
-                *size,
-                *smoothness,
-                *intensity,
-                *color,
-                *blend,
-            );
+            super::stock::with_content(buf, |b| {
+                apply_inner_shadow(
+                    b,
+                    *distance,
+                    *angle,
+                    *size,
+                    *smoothness,
+                    *intensity,
+                    *color,
+                    *blend,
+                )
+            });
         }
         EvaluatedEffectType::Dither { amount, levels } => {
-            apply_dither(buf, *amount, *levels);
+            super::stock::with_content(buf, |b| apply_dither(b, *amount, *levels));
         }
         EvaluatedEffectType::RimLight {
             mode,
@@ -496,15 +515,17 @@ pub fn apply_effect_pixels(
             blend,
         } => {
             let directional = matches!(mode, project::RimMode::Directional);
-            apply_rim_light(
-                buf,
-                directional,
-                *direction,
-                *width,
-                *color,
-                *intensity,
-                *blend,
-            );
+            super::stock::with_content(buf, |b| {
+                apply_rim_light(
+                    b,
+                    directional,
+                    *direction,
+                    *width,
+                    *color,
+                    *intensity,
+                    *blend,
+                )
+            });
         }
         EvaluatedEffectType::MatchColor {
             amount,
@@ -560,7 +581,7 @@ pub fn apply_effect_pixels(
             // content dispatch, never per-pixel.
         }
         EvaluatedEffectType::Vignette { amount, softness } => {
-            apply_vignette(buf, *amount, *softness);
+            super::stock::with_content(buf, |b| apply_vignette(b, *amount, *softness));
         }
         EvaluatedEffectType::GlslShader { .. }
         | EvaluatedEffectType::GaussianBlur { .. }
@@ -759,6 +780,7 @@ pub fn apply_animated_noise(buf: &mut FloatBuf, amount: f32, monochrome: bool, f
         return;
     }
     let seed = (frame as f32 + 1.0) * 0.6180339;
+    let padf = buf.pad as f32;
     for y in 0..buf.h {
         for x in 0..buf.w {
             let idx = (y * buf.w + x) as usize;
@@ -766,21 +788,17 @@ pub fn apply_animated_noise(buf: &mut FloatBuf, amount: f32, monochrome: bool, f
             if p.a <= 0.0 {
                 continue;
             }
+            let (x, y) = (x as f32 - padf, y as f32 - padf);
             // Deterministic per-pixel, per-frame hash in [0, 1).
-            let h1 = ((x as f32 * 12.9898 + y as f32 * 78.233 + seed * 45.164).sin() * 43_758.547)
-                .fract();
+            let h1 = ((x * 12.9898 + y * 78.233 + seed * 45.164).sin() * 43_758.547).fract();
             if monochrome {
                 let n = (h1 - 0.5) * k;
                 p.r = (p.r + n).clamp(0.0, 1.0);
                 p.g = (p.g + n).clamp(0.0, 1.0);
                 p.b = (p.b + n).clamp(0.0, 1.0);
             } else {
-                let h2 = ((x as f32 * 39.346 + y as f32 * 11.135 + seed * 93.422).sin()
-                    * 24_634.635)
-                    .fract();
-                let h3 = ((x as f32 * 73.156 + y as f32 * 5.317 + seed * 17.123).sin()
-                    * 56_445.234)
-                    .fract();
+                let h2 = ((x * 39.346 + y * 11.135 + seed * 93.422).sin() * 24_634.635).fract();
+                let h3 = ((x * 73.156 + y * 5.317 + seed * 17.123).sin() * 56_445.234).fract();
                 p.r = (p.r + (h1 - 0.5) * k).clamp(0.0, 1.0);
                 p.g = (p.g + (h2 - 0.5) * k).clamp(0.0, 1.0);
                 p.b = (p.b + (h3 - 0.5) * k).clamp(0.0, 1.0);
@@ -863,15 +881,17 @@ pub fn apply_displacement_full(buf: &mut FloatBuf, args: DisplacementArgs) {
         w: buf.w,
         h: buf.h,
         px: src.clone(),
+        pad: buf.pad,
     };
-    let (w, h) = (buf.w as f32, buf.h as f32);
+    let padf = buf.pad as f32;
+    let (w, h) = (buf.cw() as f32, buf.ch() as f32);
     // ponytail: single noise octave for the map, finer detail is what max_h/v are for
     let map_at = |x: f32, y: f32, ch: f32| -> f32 {
         if noise {
             super::stock::vnoise(x * s + evo * 0.13, y * s, evo * 0.031 + ch * 7.0)
         } else {
-            let sx = x.clamp(0.0, w - 1.0).round() as usize;
-            let sy = y.clamp(0.0, h - 1.0).round() as usize;
+            let sx = (x.clamp(0.0, w - 1.0).round() as u32 + buf.pad) as usize;
+            let sy = (y.clamp(0.0, h - 1.0).round() as u32 + buf.pad) as usize;
             displace_channel(&src[sy * buf.w as usize + sx], ch)
         }
     };
@@ -895,12 +915,14 @@ pub fn apply_displacement_full(buf: &mut FloatBuf, args: DisplacementArgs) {
             if src[idx].a <= 0.0 {
                 continue;
             }
-            let mh = map_at(x as f32, y as f32, channel_h);
-            let mv = map_at(x as f32, y as f32, channel_v);
+            let cx = x as f32 - padf;
+            let cy = y as f32 - padf;
+            let mh = map_at(cx, cy, channel_h);
+            let mv = map_at(cx, cy, channel_v);
             let ox = (mh - 0.5) * max_horizontal;
             let oy = (mv - 0.5) * max_vertical;
-            let sx = wrap_coord(x as f32 - ox, w);
-            let sy = wrap_coord(y as f32 - oy, h);
+            let sx = wrap_coord(cx - ox, w) + padf;
+            let sy = wrap_coord(cy - oy, h) + padf;
             buf.px[idx] = if wm == 0 {
                 snap.sample(sx, sy)
             } else {
@@ -923,6 +945,7 @@ pub fn apply_sharpen(buf: &mut FloatBuf, amount: f32, radius: f32) {
         w: buf.w,
         h: buf.h,
         px: buf.px.clone(),
+        pad: buf.pad,
     };
     blur_buffer(&mut blurred, radius.max(0.5));
     for (dst, avg) in buf.px.iter_mut().zip(blurred.px.iter()) {
@@ -1002,6 +1025,7 @@ pub fn apply_cel_shade(
         w: buf.w,
         h: buf.h,
         px: src,
+        pad: buf.pad,
     };
     for y in 0..buf.h {
         for x in 0..buf.w {
@@ -1081,6 +1105,7 @@ pub fn apply_oil_paint(buf: &mut FloatBuf, radius: f32, amount: f32) {
         w: buf.w,
         h: buf.h,
         px: src,
+        pad: buf.pad,
     };
     let straight = |x: i32, y: i32| -> (f32, f32, f32) {
         if x < 0 || y < 0 || x >= snap.w as i32 || y >= snap.h as i32 {
@@ -1634,6 +1659,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 32,
             h: 32,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.4,
@@ -1665,6 +1691,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 64,
             h: 64,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.4,
@@ -1711,6 +1738,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 64,
             h: 64,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.8,
@@ -1823,6 +1851,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 16,
             h: 16,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.0,
@@ -1908,6 +1937,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 2,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.5,
@@ -1961,6 +1991,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.1,
@@ -1986,6 +2017,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.9,
@@ -2014,6 +2046,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.5,
@@ -2046,6 +2079,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 2,
+            pad: 0,
             px: (0..16)
                 .map(|i| Px {
                     r: i as f32 / 15.0,
@@ -2077,6 +2111,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 4,
             h: 1,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.1,
@@ -2123,6 +2158,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 8,
             h: 8,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.2,
@@ -2144,6 +2180,7 @@ mod tests {
         let mut noisy = FloatBuf {
             w: 8,
             h: 8,
+            pad: 0,
             px: (0..64)
                 .map(|i| Px {
                     r: (i as f32 % 7.0) / 7.0,
@@ -2170,6 +2207,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 100,
             h: 100,
+            pad: 0,
             px: vec![
                 Px {
                     r: 1.0,
@@ -2220,6 +2258,7 @@ mod tests {
             let mut buf = FloatBuf {
                 w: 60,
                 h: 60,
+                pad: 0,
                 px: vec![
                     Px {
                         r: 0.8,
@@ -2457,6 +2496,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 32,
             h: 32,
+            pad: 0,
             px: vec![
                 Px {
                     r: 1.0,
@@ -2498,6 +2538,7 @@ mod tests {
         let mut glow = FloatBuf {
             w: 32,
             h: 32,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.4,
@@ -2524,6 +2565,7 @@ mod tests {
         let mut rim = FloatBuf {
             w: 32,
             h: 32,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.4,
@@ -2595,6 +2637,7 @@ mod tests {
         let mut buf = FloatBuf {
             w: 16,
             h: 16,
+            pad: 0,
             px: vec![
                 Px {
                     r: 0.2,

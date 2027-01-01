@@ -648,6 +648,81 @@ pub fn stock_params_resolved(plugin: StockPlugin, params: &[f32]) -> [f32; STOCK
     out
 }
 
+/// Outward reach (px) a spatial stock plug-in needs outside the content
+/// box so its output is not clipped by the fixed-size work buffer. Shared
+/// by layer rendering (buffer allocation / output box) and modifier-graph
+/// padding propagation. Bounded remaps return 0: they stay inside content.
+pub fn stock_plugin_padding(plugin: StockPlugin, params: &[f32], base_w: f32, base_h: f32) -> f32 {
+    use StockPlugin as S;
+    let v = stock_params_resolved(plugin, params);
+    let min_d = base_w.min(base_h).max(1.0);
+    match plugin {
+        S::BoxBlur => v[0].clamp(0.0, 60.0),
+        S::DirectionalBlur | S::MotionBlur => v[1].clamp(0.0, 200.0) * 0.5 + 1.0,
+        S::RadialBlur | S::ZoomBlur => min_d * 0.12 * (v[0] / 100.0).clamp(0.0, 1.0),
+        S::Defocus => v[0].clamp(0.0, 40.0) * 1.7 + 1.0,
+        S::Bokeh => v[0].clamp(0.0, 40.0) * 2.3 + 1.0,
+        S::Bilateral => v[0].clamp(0.0, 10.0).min(4.0),
+        S::Glow => v[1].clamp(0.0, 60.0) * 2.0,
+        S::Glare => v[1].clamp(0.0, 200.0) * 1.5,
+        S::Glint => (8.0 + v[1].clamp(0.0, 100.0) * 1.6) * 0.5 + 2.0,
+        S::LightRays => {
+            let density = 0.4 + v[5].clamp(0.0, 100.0) / 100.0 * 1.4;
+            v[1].clamp(0.0, 200.0) * density * 0.5 + 1.0
+        }
+        S::GodRays => {
+            let density = 0.5 + v[1].clamp(0.0, 100.0) / 100.0 * 1.5;
+            min_d * (0.25 + (density - 1.0).max(0.0) * 0.5)
+        }
+        S::LensFlare => min_d * 0.75,
+        S::Halo => min_d * 0.5,
+        S::LongShadow => v[1].clamp(0.0, 1024.0) + v[5].clamp(0.0, 60.0) * 2.0,
+        S::Saber => v[1].clamp(0.0, 200.0),
+        S::TurbulentDisplace => v[0].clamp(0.0, 200.0) * 0.02 * min_d * 0.5 + 1.0,
+        S::Wave | S::Ripple => v[0].clamp(0.0, 200.0) + 1.0,
+        S::LensDistortion => {
+            let zoom = (v[1] / 100.0).max(0.5);
+            let amt = v[0] / 100.0;
+            // Inverse map samples source at n * s(n); s < 1 magnifies, so
+            // the padded border must cover half*(1/s - 1) content growth.
+            let s_lo = 1.0 / (1.0 + amt.max(0.0) * 8.0).max(0.2) / zoom;
+            if s_lo < 1.0 {
+                let half = 0.5 * (base_w * base_w + base_h * base_h).sqrt();
+                (half * (1.0 / s_lo - 1.0) + 1.0).min(512.0)
+            } else {
+                0.0
+            }
+        }
+        S::ChromaticAberration => 0.0,
+        S::MeshWarp => (v[1].clamp(0.0, 100.0) + v[2].clamp(0.0, 100.0)) * 0.02 * min_d * 0.5 + 1.0,
+        S::Liquify => min_d * 0.2 * (v[3] / 100.0).abs().clamp(0.0, 1.0) + 1.0,
+        S::EdgeDetect | S::Cartoon | S::Sketch | S::Emboss => 0.0,
+        S::MatteBlur => v[0].clamp(0.0, 64.0) * 2.0,
+        S::Erode | S::Dilate => v[0].clamp(0.0, 100.0) * 0.4,
+        S::Card3d => {
+            if v[0].abs() > 0.01 || v[1].abs() > 0.01 {
+                min_d * 0.5
+            } else {
+                0.0
+            }
+        }
+        S::TransformFx => {
+            let tx = v[0].abs();
+            let ty = v[1].abs();
+            let s = (v[2] / 100.0).max(0.0);
+            let r = v[3].to_radians();
+            let (sn, cs) = (r.sin().abs(), r.cos().abs());
+            let hw = (base_w * cs + base_h * sn) / 2.0 * s;
+            let hh = (base_w * sn + base_h * cs) / 2.0 * s;
+            tx.max(ty)
+                .max(hw - base_w / 2.0)
+                .max(hh - base_h / 2.0)
+                .max(0.0)
+        }
+        _ => 0.0,
+    }
+}
+
 /// Names of the non-animatable color slots a stock plug-in carries
 /// (parallel to `EffectType::Stock.colors`). Generators use these; all
 /// other plug-ins carry none.

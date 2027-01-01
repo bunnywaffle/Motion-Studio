@@ -6,9 +6,13 @@ use project::Color;
 
 #[derive(Clone, Debug)]
 pub struct FloatBuf {
+    /// Storage width (content + 2 * pad).
     pub w: u32,
     pub h: u32,
     pub px: Vec<Px>,
+    /// Transparent border in px on every side; kernels work in content
+    /// coordinates (0..cw, 0..ch) and offset by pad when touching storage.
+    pub pad: u32,
 }
 
 impl FloatBuf {
@@ -17,7 +21,22 @@ impl FloatBuf {
             w,
             h,
             px: vec![Px::clear(); (w.max(1) * h.max(1)) as usize],
+            pad: 0,
         }
+    }
+
+    pub fn cw(&self) -> u32 {
+        self.w.saturating_sub(self.pad.saturating_mul(2)).max(1)
+    }
+
+    pub fn ch(&self) -> u32 {
+        self.h.saturating_sub(self.pad.saturating_mul(2)).max(1)
+    }
+
+    /// Bilinear sample in content-pixel coordinates (adds pad for storage).
+    pub fn sample_c(&self, x: f32, y: f32) -> Px {
+        let p = self.pad as f32;
+        self.sample(x + p, y + p)
     }
 
     #[inline]
@@ -277,6 +296,7 @@ pub fn gpu_fx_chain(
         .collect();
     let rgba = buf.to_rgba8();
     engine.reset_aura_handled();
+    engine.set_frame_pad(buf.pad as f32);
     let Ok(out) = engine.process_rgba_frame(&rgba, buf.w, buf.h, &resolved, time_s) else {
         return (false, false);
     };
